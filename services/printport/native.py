@@ -97,6 +97,7 @@ class Native:
         from services.printport_inventory import app as inv_app
         from services.printport_inventory import engine as eng
         self.mount.state = 'starting'
+        engine = None
         try:
             v1, authority, engine = inv_app.build(url)
             self.info = await eng.upgrade(engine)
@@ -105,6 +106,8 @@ class Native:
             self.mount.state = 'ready'
         except Exception:
             self.mount.state = 'failed'
+            if engine is not None and self.engine is not engine:
+                await engine.dispose()            # a failed start leaves no pooled connection behind
             raise
 
     async def bootstrap_new_installation(self, has_external_source: bool) -> bool:

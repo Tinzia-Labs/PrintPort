@@ -57,6 +57,8 @@ def classify(slot: dict, spool: dict | None, *, unit_connected: bool = True, fre
         printer_state = 'unknown'
     presence = slot.get('presence') if slot.get('presence') in ('present', 'absent') else 'unknown'
     sensor = slot.get('sensor') if slot.get('sensor') in ('detected', 'not_detected') else 'unknown'
+    if printer_state in ('disconnected', 'unknown') and (not unit_connected or not fresh):
+        presence = sensor = 'unknown'             # an offline or stale reading is not shown as current
     remaining = _num((spool or {}).get('remaining_weight'))
     nominal, nominal_source = nominal_weight(spool)
     fill = max(0.0, min(1.0, remaining / nominal)) if remaining is not None and nominal else None

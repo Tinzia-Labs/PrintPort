@@ -369,6 +369,16 @@ class ProfileBuilderApiTests(_Base):
         r = o.json()['result']
         self.assertEqual((r['before_photos'], r['after_photos'], r['changes'], r['before_values']),
                          ([img], [after], {'retraction_length': 1.0}, {'retraction_length': 0.8}))
+        # a text-only outcome is recorded even where image uploads are not configured
+        from fastapi import HTTPException
+
+        def no_uploads(_request):
+            raise HTTPException(503, 'Image uploads are not configured')
+        with patch('services.printport.api_profilegen._uploads', no_uploads):
+            o2 = self.c.post(out, json={'adjustment_id': cals[0]['id'], 'outcome': 'improved', 'note': 'Text only'}, headers=W)
+            self.assertEqual(o2.status_code, 201, o2.text)
+            self.assertEqual(self.c.post(out, json={'adjustment_id': cals[0]['id'], 'outcome': 'improved', 'photos': [after]},
+                                         headers=W).status_code, 503)
         p2 = self.c.get(f'/api/profiles/{prof["id"]}').json()['profile']
         self.assertEqual((p2['state'], p2['settings']['retraction_length']), ('suggested', 1.0))   # nothing else changed
         # an owner lock blocks applying a diagnosis to that field

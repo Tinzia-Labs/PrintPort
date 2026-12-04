@@ -78,7 +78,9 @@ def readme(fmt: str, manifest: dict) -> str:
                   for n, i in open_issues]
     lines += ['', 'How to import', '-------------']
     lines += [f'{n}. {t}' for n, t in enumerate(instructions(fmt, False), 1)]
-    lines += ['', 'Custom G-code and settings imported from your slicer are written back exactly as imported.', '']
+    lines += ['', 'For the same slicer, custom G-code and other imported settings that Printport does not manage are written '
+              'back as imported, except where a correction listed above was approved. A conversion to another slicer '
+              'leaves out settings that only the original slicer understands.', '']
     return '\n'.join(lines)
 
 

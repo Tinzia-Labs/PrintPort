@@ -355,7 +355,7 @@ def check(kind: str, key: str, value, ctx: dict, settings: dict) -> tuple[str, l
                 warn(f'Unusual for {fam} (typical {TYPICAL_NOZZLE[fam][0]}–{TYPICAL_NOZZLE[fam][1]} °C); no manufacturer range is recorded')
         lo_b, hi_b = spec.get('bed_temp_min'), spec.get('bed_temp_max')
         if key in ('bed_temp', 'bed_temp_initial'):
-            if lo_b is not None and hi_b and not lo_b - 0.01 <= value <= hi_b + 0.01:
+            if lo_b is not None and hi_b is not None and not lo_b - 0.01 <= value <= hi_b + 0.01:
                 reject(f'Outside the manufacturer range {lo_b:g}–{hi_b:g} °C')
             elif hi_b is None and fam and not TYPICAL_BED[fam][0] - 10 <= value <= TYPICAL_BED[fam][1] + 10:
                 warn(f'Unusual for {fam} (typical {TYPICAL_BED[fam][0]}–{TYPICAL_BED[fam][1]} °C)')
@@ -944,7 +944,7 @@ def parse_preset(content: str | bytes, fmt_hint: str | None = None) -> dict:
                 raw_v = data[sk]
                 if SCHEMAS[kind][canon]['kind'] == 'enum':
                     raw_v = enum_in(fmt, canon, _first(raw_v))
-                    if not enum_ok(canon, raw_v, fmt):
+                    if not isinstance(raw_v, str) or not enum_ok(canon, raw_v, fmt):
                         ignored.append(sk)
                         continue
                 v = coerce(SCHEMAS[kind][canon], raw_v)

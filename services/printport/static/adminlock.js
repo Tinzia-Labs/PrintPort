@@ -86,12 +86,17 @@
   }
   window.printportPersonalSignIn = askPersonal;
   window.printportPersonalSignOut = async () => {
-    await origFetch('/api/auth/personal/end', {method: 'POST', credentials: 'same-origin', headers: {'X-Printport-Request': '1'}});
+    const r = await origFetch('/api/auth/personal/end', {method: 'POST', credentials: 'same-origin', headers: {'X-Printport-Request': '1'}});
+    if (!r.ok) throw new Error(`Sign-out failed (${r.status}). You are still signed in; try again.`);
     window.dispatchEvent(new CustomEvent('printport:person'));
   };
   let noLogin = null;
   const isNoLogin = async () => {
-    if (noLogin === null) noLogin = await origFetch('/api/auth/session').then(r => r.json()).then(d => d.mode === 'none' && !!d.personal_sign_in).catch(() => false);
+    if (noLogin !== null) return noLogin;
+    // only a successful answer is remembered; after a failure the next challenge asks again
+    const d = await origFetch('/api/auth/session').then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!d || typeof d !== 'object') return false;
+    noLogin = d.mode === 'none' && !!d.personal_sign_in;
     return noLogin;
   };
   window.fetch = async (input, init) => {

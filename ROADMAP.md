@@ -29,5 +29,18 @@ Printport is in beta (0.9). Planned, in rough order:
   authority in their own transaction. Printport-only records (profiles, product specifications) are still gated on the
   mode chosen at startup; check the current mode there too, so a running instance stops all writes after a move to
   shadow or retirement.
+- **Review follow-ups for 0.9.x** (from the initial import review; none affects authentication, credentials or stored
+  data, because the server checks every write with expected values, versions and idempotency keys):
+  - Browser state races: stale results in the add-spool wizard (manual search, code-image decoding, identification
+    controls), AI Import history and photo bench (six-photo limit across concurrent selections, results after Back),
+    and the enrollment form's double submit.
+  - Interface details: keep zero values from labels, re-enable an Ask AI proposal after an edit, list slots by
+    occupancy in “Loaded in printer”, keep custom anchors with their own bundled image, show bundled-photo credits
+    beside the Live printer photo.
+  - Server polish: SemVer build metadata in the update feed and serialized feed refreshes; Anthropic 503 cooldown;
+    comparison runs excluded from fallback statistics; identification links checked over the full time window;
+    sign-in helper socket timeouts; barcode lookup without a manufacturer; relative data-sheet links; camera URL
+    check when a printer's address changes; a total deadline for relay probes.
+  - The `filament_lab` development prototype (not shipped in the image): input validation and its label format.
 
 Not planned: printer control beyond the chamber light, firmware or printer settings changes.

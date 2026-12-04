@@ -177,7 +177,9 @@ export function initAIProviders({$, h}) {
   function personalControl() {
     if (session.mode !== 'none' || !session.personal_sign_in) return null;
     if (session.person) return h('button', {class: 'btn sm ghost', type: 'button', title: 'End the personal sign-in in this browser',
-      onclick: () => window.printportPersonalSignOut?.()}, `Signed in as ${session.person.name} · Sign out`);
+      onclick: e => Promise.resolve(window.printportPersonalSignOut?.()).catch(err => {
+        e.target.textContent = err.message; e.target.classList.add('danger');
+      })}, `Signed in as ${session.person.name} · Sign out`);
     return h('button', {class: 'btn sm', type: 'button', onclick: () => window.printportPersonalSignIn?.(
       'Your own ChatGPT plan is used only while you are signed in as yourself.')}, 'Sign in as yourself');
   }

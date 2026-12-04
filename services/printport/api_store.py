@@ -178,6 +178,8 @@ def printer_identity(db: Store, reported: dict) -> dict:
                 actor='system', action='printers.discover')
         except Exception:
             row = db.one('SELECT * FROM printers WHERE hostname=?', (hostname,))
+            if row is None:                       # the insert failed for another reason: no identity, not an error
+                return {}
     return {'record_id': row['id'], 'display_name': row['name'], 'hostname': hostname,
             'manufacturer': row['manufacturer'], 'model_name': row['model']}
 

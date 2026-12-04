@@ -488,7 +488,7 @@ async def _avg_humidity(c, printer_id, unit, start, end) -> dict:
 
 
 async def maintenance_log(engine, printer_id: str | None, unit: str | None, limit: int = 100,
-                          window_hours: float = 24, now: float | None = None) -> list[dict]:
+                          window_hours: float = 24, now: float | None = None, entry_id: int | None = None) -> list[dict]:
     """Desiccant log, newest first, with average humidity in the window before and after each entry. 'After'
     is reported as incomplete until the window has passed."""
     now = now or time.time()
@@ -496,6 +496,9 @@ async def maintenance_log(engine, printer_id: str | None, unit: str | None, limi
     if printer_id:
         where.append('printer_id = :p')
         params['p'] = printer_id
+    if entry_id is not None:                      # one entry, independent of how many newer entries exist
+        where.append('id = :i')
+        params['i'] = entry_id
     async with engine.connect() as c:
         rows = (await c.execute(text('SELECT id, printer_id, data, actor, at FROM pp_event WHERE ' + ' AND '.join(where) +
                                      ' ORDER BY at DESC LIMIT :l'), params)).mappings().all()

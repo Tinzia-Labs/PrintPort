@@ -216,7 +216,10 @@ class SpoolmanWriter:
             raise SpoolmanWriteError(404, 'Not found in the inventory')
         if r.status_code != 200:
             raise SpoolmanWriteError(502, 'Inventory error')
-        return r.json()
+        try:
+            return r.json()
+        except ValueError as exc:
+            raise SpoolmanWriteError(502, 'The inventory answered without readable data') from exc
 
     async def _send(self, method, path, body):
         try:

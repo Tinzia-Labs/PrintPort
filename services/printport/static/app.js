@@ -793,14 +793,16 @@ function renderLight() {
   btn.setAttribute('aria-checked', String(on));
   wrap.classList.toggle('is-on', on); wrap.classList.toggle('is-unknown', L.on === null);
   $('light-label').textContent = L.on === null ? '—' : on ? 'On' : 'Off';
-  btn.disabled = lightBusy || !L.allowed || L.on === null || dashboard.printer?.connection !== 'online';
+  btn.disabled = lightBusy || !L.allowed || L.on === null || dashboard.printer?.connection !== 'online'
+    || (!!livePrinter && livePrinter !== dashboard.printer?.printer_id);
   wrap.classList.toggle('is-busy', lightBusy); wrap.classList.toggle('is-disabled', btn.disabled && !lightBusy);
   btn.title = !L.allowed ? 'Turn on chamber light control in Settings → Printers' : on ? 'Switch the chamber light off' : 'Switch the chamber light on';
   if (!lightBusy) note.textContent = !L.allowed ? 'Light control is off for this printer (Settings → Printers).' : L.on === null ? 'Light state not reported yet.' : '';
 }
 $('light-toggle')?.addEventListener('click', async () => {
   const L = dashboard?.printer?.light, pid = dashboard?.printer?.printer_id;
-  if (!L?.allowed || lightBusy || !pid) return;
+  // the dashboard can still show the previous printer right after the selector changed: never command that one
+  if (!L?.allowed || lightBusy || !pid || (livePrinter && livePrinter !== pid)) return;
   lightBusy = true; $('light-note').textContent = L.on ? 'Switching off…' : 'Switching on…'; renderLight();
   try {
     const r = await fetch(`/api/printport/v1/printers/${encodeURIComponent(pid)}/light`, {method: 'PUT', headers: {'Content-Type': 'application/json', 'X-Printport-Request': '1'}, body: JSON.stringify({on: !L.on})});

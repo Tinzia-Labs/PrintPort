@@ -371,7 +371,7 @@ async def environment_now(request: Request, printer_id: str | None = None) -> di
         obs = svc.latest.get(p['id']) or {}
         t = ((obs.get('temperatures') or {}).get('chamber') or {}).get('actual')
         chamber.append({'printer_id': p['id'], 'name': p.get('name'), 'temperature_c': t,
-                        'status': 'ok' if svc.fresh(p['id']) and t is not None else 'stale' if obs else 'unavailable'})
+                        'status': 'unavailable' if t is None else 'ok' if svc.fresh(p['id']) else 'stale'})
     alerts = [a for a in svc.environment.active_alerts() if not printer_id or a['printer_id'] == printer_id]
     reminders = [r for r in svc.environment.reminders() if not printer_id or r['printer_id'] == printer_id]
     return {'units': units, 'chamber': chamber, 'alerts': alerts, 'reminders': reminders}
@@ -533,8 +533,9 @@ async def post_environment_maintenance(body: MaintenanceIn, request: Request) ->
                                        audit={'actor': actor, 'action': 'environment.maintenance.add',
                                               'target': f'{body.printer_id}/{body.unit}', 'detail': {'action': body.action}})
     await svc.environment.refresh_maintenance()
-    entries = await envmod.maintenance_log(native.engine, body.printer_id, body.unit, 500)
-    return next(e for e in entries if e['id'] == eid)
+    entries = await envmod.maintenance_log(native.engine, body.printer_id, body.unit, 1, entry_id=eid)
+    return entries[0] if entries else {'id': eid, 'printer_id': body.printer_id, 'unit': body.unit, 'action': body.action,
+                                       'note': note, 'at': at}
 
 
 @api.delete('/environment/maintenance/{entry_id}', status_code=204,

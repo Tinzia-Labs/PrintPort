@@ -62,9 +62,11 @@ def _record_audit(request: Request, *records: tuple) -> None:
                 raise RuntimeError('no audit store')
             audit(*record)
         except Exception:
+            # JSON escapes control characters; the replace calls keep the record on one log line regardless
+            entry = json.dumps({'actor': record[0], 'action': record[1], 'target': record[2], 'detail': record[3]},
+                               default=str, sort_keys=True)
             log.exception('Audit record not written for a committed change: %s',
-                          json.dumps({'actor': record[0], 'action': record[1], 'target': record[2], 'detail': record[3]},
-                                     default=str, sort_keys=True))
+                          entry.replace('\r', '').replace('\n', ''))
 
 
 async def _filament(request: Request, filament_id: int) -> dict:
@@ -396,7 +398,8 @@ async def _filament_event(filament_id: int) -> None:
         async for db in inventory_db.get_db_session():
             await filament_db.filament_changed(await filament_db.get_by_id(db, filament_id), EventType.UPDATED)
     except Exception:
-        log.exception('Could not notify inventory subscribers about filament %s', filament_id)
+        log.exception('Could not notify inventory subscribers about filament %s',
+                      str(filament_id).replace('\r', '').replace('\n', ''))
 
 
 # -- spool history ---------------------------------------------------------------------------

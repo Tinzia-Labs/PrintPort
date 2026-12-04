@@ -75,7 +75,11 @@
     document.title = 'Two-factor setup · Printport';
     $('auth-intro').textContent = 'An administrator requires two-factor authentication for every Printport account. Set it up now to continue.';
     $('enrol-password').focus();
-    $('enrol-signout').onclick = async () => { await fetch('/api/auth/logout', {method: 'POST', headers: W}).catch(() => {}); location.replace('/login'); };
+    $('enrol-signout').onclick = async () => {
+      const r = await fetch('/api/auth/logout', {method: 'POST', headers: W}).catch(() => null);
+      if (!r || !r.ok) { $('enrol-status').textContent = 'Sign-out failed; you are still signed in. Try again.'; return; }
+      location.replace('/login');
+    };
     $('enrol-pw').onsubmit = e => {
       e.preventDefault(); $('enrol-status').textContent = '';
       const host = $('enrol-host');

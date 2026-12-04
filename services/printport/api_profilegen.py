@@ -717,7 +717,7 @@ async def record_outcome(profile_id: str, request: Request):
     photos = body.get('photos') if isinstance(body.get('photos'), list) else []
     if len(photos) > 4 or any(not isinstance(x, str) for x in photos):
         raise HTTPException(400, 'Up to four photos')
-    store = _uploads(request)
+    store = _uploads(request) if photos else None     # a text-only outcome needs no upload store
     for x in photos:
         try:
             if store.read(x) is None:

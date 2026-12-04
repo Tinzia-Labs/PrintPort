@@ -81,7 +81,7 @@ def _anchors(value) -> list[dict]:
         try:
             x, y = float(a['x']), float(a['y'])
             r = float(a.get('r', 0.07))
-        except (KeyError, TypeError, ValueError) as exc:
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise HTTPException(400, 'anchors: x and y are numbers between 0 and 1') from exc
         if not (0 <= x <= 1 and 0 <= y <= 1 and 0.01 <= r <= 0.3):
             raise HTTPException(400, 'anchors: x and y between 0 and 1, r between 0.01 and 0.3')
