@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import socket
 from urllib.parse import urlsplit
 
 import websockets
@@ -51,11 +52,20 @@ class CrealityStatusClient:
         from services.printport_printers import netguard
         ip = await netguard.resolve(self.hostname, self.port)      # connect only to the checked address
         target = f"ws://[{ip}]:{self.port}" if ":" in ip else f"ws://{ip}:{self.port}"
+        # The TCP connection is opened here, to the checked address, and handed over: with a preexisting socket
+        # the websocket client never follows a redirect, so a printer cannot send it to another address.
+        sock = socket.socket(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM)
+        sock.setblocking(False)
+        try:
+            await asyncio.wait_for(asyncio.get_running_loop().sock_connect(sock, (ip, self.port)), timeout=3)
+        except BaseException:
+            sock.close()
+            raise
         async with websockets.connect(
-            target, open_timeout=3, close_timeout=1, max_size=1_048_576,
+            target, sock=sock, open_timeout=3, close_timeout=1, max_size=1_048_576,
             ping_interval=None,
-        ) as socket:
-            raw = await asyncio.wait_for(socket.recv(), timeout=4)
+        ) as ws:
+            raw = await asyncio.wait_for(ws.recv(), timeout=4)
         if isinstance(raw, bytes):
             raw = raw.decode("utf-8")
         frame = json.loads(raw)

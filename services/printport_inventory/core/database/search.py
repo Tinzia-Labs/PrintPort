@@ -482,11 +482,10 @@ async def _search_vendors(db: AsyncSession, terms: list[str], limit: int) -> lis
 
 def _filament_color_distance(filament: models.Filament, query_lab: list[float]) -> float:
     """Smallest CIELAB delta-E between the query color and any of the filament's colors."""
-    if filament.color_hex is not None:
-        colors = [filament.color_hex]
-    elif filament.multi_color_hexes is not None:
-        colors = filament.multi_color_hexes.split(",")
-    else:
+    # every color the membership lookup (find_by_color) accepts: legacy rows can carry both forms
+    colors = [filament.color_hex] if filament.color_hex else []
+    colors += [c.strip() for c in (filament.multi_color_hexes or "").split(",") if c.strip()]
+    if not colors:
         return float("inf")
     return min(delta_e(query_lab, rgb_to_lab(hex_to_rgb(color))) for color in colors)
 

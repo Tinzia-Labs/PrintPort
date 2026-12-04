@@ -793,6 +793,7 @@ async def _bundle(request: Request, body) -> tuple[str, dict[str, dict], list[di
         raise HTTPException(400, 'Choose OrcaSlicer or Creality Print')
     fmt, engine = body['format'], _engine(request)
     fixes = body.get('fixes') if isinstance(body.get('fixes'), dict) else {}
+    versions = body.get('versions') if isinstance(body.get('versions'), dict) else {}
     parts: dict[str, dict] = {}
     for kind in ('machine', 'process', 'filament'):
         pid = body.get(kind)
@@ -808,6 +809,12 @@ async def _bundle(request: Request, body) -> tuple[str, dict[str, dict], list[di
         keys = _fix_keys(fixes.get(pid) if isinstance(fixes.get(pid), list) else [])
         applied = []
         if keys:
+            # corrections apply to the version that was checked, as for a single export
+            reviewed = versions.get(pid)
+            if not isinstance(reviewed, int) or isinstance(reviewed, bool):
+                raise HTTPException(400, f'Corrections for "{p["name"]}" need the profile version they were reviewed for')
+            if reviewed != p.get('version'):
+                raise HTTPException(409, f'"{p["name"]}" changed after the check: check the set again to review the corrections')
             try:
                 data, applied = slicercompat.apply_fixes(fmt, data, report, keys, profilegen.NOTES_KEY[kind])
             except ValueError as exc:

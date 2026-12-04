@@ -127,7 +127,9 @@ async def import_spoolman(args) -> int:
     """Copy an existing Spoolman database into an empty Printport installation."""
     from services.printport_inventory import engine as eng, migrate
     source = make_url(args.source)
-    if source.password:
+    # also a password in the query (?password=…), which the driver would use and which overrides the file/stdin one
+    query_secret = any(k.lower() in ('password', 'passfile', 'sslpassword') for k in source.query)
+    if source.password or query_secret:
         print('Do not put the password in --source (other programs and the shell history can read command lines). '
               'Use --source-password-file or --source-password-stdin.', file=sys.stderr)
         return 2

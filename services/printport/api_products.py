@@ -333,6 +333,12 @@ async def apply_research(filament_id: int, request: Request):
                 columns[key], column_sources[key] = value, src
             else:
                 spec_groups.setdefault(tuple(sorted(src.items())), {})[key] = value
+        # cross-field ranges (min ≤ max) for the result of the whole request, before the first write: one source
+        # group or the inventory columns are never committed when a later group would be refused
+        incoming = {k: v for group in spec_groups.values() for k, v in group.items()}
+        if incoming:
+            products.check_ranges({**products.flat(await products.get_spec(engine, filament_id)), **incoming},
+                                  changed=set(incoming))
     except products.ProductError as exc:
         _raise(exc)
     applied, skipped = [], {}

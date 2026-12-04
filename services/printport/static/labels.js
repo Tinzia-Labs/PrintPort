@@ -18,7 +18,7 @@ const SIZES = {
   standard: {label: 'Standard', w: 58, h: 40},
   compact: {label: 'Compact', w: 40, h: 30},
   large: {label: 'Large', w: 70, h: 50},
-  sheet: {label: 'Sheet (2×4)', w: 99, h: 67, sheet: true},
+  sheet: {label: 'Sheet (2×4)', w: 99.1, h: 67.7, sheet: true},     // A4 2×4 stock: 99.1 × 67.7 mm labels
   custom: {label: 'Custom', w: 50, h: 30},
 };
 const FIELDS = [
@@ -262,7 +262,8 @@ export function initLabels(ctx) {
   async function printLabels(spools, kind = 'print') {
     if (!spools.length || !window.printportQR) return;
     const root = $('print-root'); root.replaceChildren();
-    root.className = settings.mode === 'sheet' ? 'sheet' : 'thermal';
+    // the fixed 2×4 grid is for the predefined stock only; custom sizes on a sheet flow at their own size
+    root.className = settings.mode !== 'sheet' ? 'thermal' : settings.size === 'sheet' ? 'sheet' : 'sheet-custom';
     const snapshot = new Date();
     for (const s of spools) root.append(labelNode(s, {snapshot}));
     const {w, h: hh} = dims();

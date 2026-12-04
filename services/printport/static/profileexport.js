@@ -85,7 +85,9 @@ export function initExport({$, h, icon, json}) {
       building = true; go.disabled = true; status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' Building the set…');
       try {
         const r = await fetch('/api/profiles/bundle', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Printport-Request': '1'},
-          body: JSON.stringify({...payload(), packaging: packaging === 'zip' || !checked.native.supported ? 'zip' : 'native'})});
+          // the versions the corrections were reviewed for: a profile changed since is refused (409), not recalculated
+          body: JSON.stringify({...payload(), versions: Object.fromEntries((checked.profiles || []).map(p => [p.id, p.version])),
+                                packaging: packaging === 'zip' || !checked.native.supported ? 'zip' : 'native'})});
         if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(typeof d.detail === 'string' ? d.detail : `Export failed (${r.status})`); }
         const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '')?.[1] || 'printport-profiles.zip';
         const url = URL.createObjectURL(await r.blob());

@@ -94,6 +94,10 @@ def check_base_url(url: str, allow_private: bool) -> str:
     if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password \
             or parts.query or parts.fragment or len(url) > 300:
         raise AIError(400, 'Enter a plain http(s) base URL without credentials or query')
+    try:
+        parts.port                                     # 0–65535, else ValueError
+    except ValueError:
+        raise AIError(400, 'Enter a valid port in the base URL') from None
     if not allow_private and parts.scheme != 'https':
         raise AIError(400, 'Public endpoints must use https')
     return url.rstrip('/')

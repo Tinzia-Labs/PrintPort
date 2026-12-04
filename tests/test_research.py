@@ -157,5 +157,19 @@ class ResearchApiTests(ProductEnv):
             {'key': 'fan_min', 'value': 50, 'source': {'source': 'manual'}}]}).status_code, 400)
 
 
+    def test_a_refused_range_writes_nothing(self):
+        reg = self.register()
+        fid = reg['filament_id']
+        before = self.c.get(f'/api/inventory/spool/{reg["spool_ids"][0]}').json()['spool']['filament']
+        src = {'source': 'product-page', 'url': 'https://example.com/p', 'evidence': 'synthetic'}
+        r = self.c.post(f'/api/inventory/product/{fid}/research/apply', headers=W, json={
+            'items': [{'key': 'density', 'value': 1.31, 'source': src},
+                      {'key': 'nozzle_temp_min', 'value': 250, 'source': src},
+                      {'key': 'nozzle_temp_max', 'value': 230, 'source': src}],
+            'expected': {'density': before.get('density')}})
+        self.assertEqual(r.status_code, 400, r.text)
+        after = self.c.get(f'/api/inventory/spool/{reg["spool_ids"][0]}').json()['spool']['filament']
+        self.assertEqual(after.get('density'), before.get('density'), 'the inventory column was not changed')
+
 if __name__ == '__main__':
     unittest.main()

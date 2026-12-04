@@ -63,6 +63,7 @@ class FaultTransport(httpx.AsyncBaseTransport):
         self.drop_after_send = 0   # number of upcoming spool POSTs whose response is lost
         self.refuse = 0            # number of upcoming spool POSTs refused before sending
         self.posts = 0
+        self.created: list[int] = []   # ids of spools Spoolman created, also when the answer was lost
 
     async def handle_async_request(self, request):
         is_spool_post = request.method == 'POST' and request.url.path.endswith('/api/v1/spool')
@@ -72,6 +73,9 @@ class FaultTransport(httpx.AsyncBaseTransport):
         response = await self.inner.handle_async_request(request)
         if is_spool_post:
             self.posts += 1
+            await response.aread()
+            if response.status_code < 300:
+                self.created.append(response.json()['id'])
             if self.drop_after_send:
                 self.drop_after_send -= 1
                 await response.aread()
@@ -192,13 +196,16 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.transport.drop_after_send = 1
         with self.assertRaises(Uncertain):
             await self.writer.register(a, 'alice')                    # A created a spool, the answer was lost
+        a_id = set(self.transport.created)
         b = {**a, 'request_id': rid()}
         self.transport.drop_after_send = 1
         with self.assertRaises(Uncertain):
             await self.writer.register(b, 'bob')                      # B too
+        b_id = set(self.transport.created) - a_id
         out_b = await self.writer.register(b, 'bob')
         out_a = await self.writer.register(a, 'alice')
-        self.assertEqual(len(set(out_a['spool_ids']) | set(out_b['spool_ids'])), 2)
+        self.assertEqual((len(a_id), len(b_id)), (1, 1))
+        self.assertEqual((set(out_a['spool_ids']), set(out_b['spool_ids'])), (a_id, b_id), 'each recovers its own spool')
         self.assertEqual(len(await self.spools_of(out_a['filament_id'])), 2, 'each adopted only its own spool')
 
     async def test_unreadable_success_is_uncertain(self):

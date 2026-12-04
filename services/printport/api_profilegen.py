@@ -255,7 +255,7 @@ async def generate(request: Request):
     # a printer Printport has no family for is identified by its own label (two unknown printers are not one family)
     families = {profilegen.printer_model({'name': prof['printer_model']}) or _printer_label(prof['printer_model'])
                 for prof in (printport, machine_profile) if prof is not None and prof.get('printer_model') and kind != 'filament'}
-    if printer is None and len(families) > 1:
+    if len(families) > 1:               # also with a registered printer that Printport has no family for
         raise HTTPException(400, 'The base profile and the machine profile are for different printers. '
                                  'Choose profiles for the same printer.')
     for label, prof in (('base profile', printport), ('machine profile', machine_profile)):

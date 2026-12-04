@@ -142,9 +142,10 @@ class WebsocketAuthorizationTests(unittest.TestCase):
         try:
             with c.websocket_connect('ws://printport.test:8080' + path, headers=headers or {}) as ws:
                 ws.send_text('ping')
-                return ws.receive_json() != {'status': 'healthy'}
+                ws.receive_json()
+                return False                  # any message means the handshake was accepted: not a refusal
         except WebSocketDisconnect as exc:
-            return exc.code == 1008
+            return exc.code == 1008           # only the policy close counts as a refusal
 
     def test_local_mode(self):
         with TestClient(app, base_url=ORIGIN) as c:
@@ -316,6 +317,20 @@ class ProfileRuleTests(unittest.TestCase):
 
 
 class ResearchUnitTests(unittest.TestCase):
+    def test_a_range_endpoint_is_never_assigned_to_the_other_field(self):
+        from services.printport import research
+        page = 'Minimum nozzle temperature: 200 °C; maximum: 240 °C. Bed 55 °C.'
+        quote = 'Minimum nozzle temperature: 200 °C; maximum: 240 °C'
+        wanted = ['nozzle_temp_min', 'nozzle_temp_max']
+        bad = {'values': [{'key': 'nozzle_temp_min', 'value': 240, 'quote': quote},
+                          {'key': 'nozzle_temp_max', 'value': 200, 'quote': quote}]}
+        ok, rejected = research.verify_page_answer(bad, page, 'https://example.com/p', wanted, 'fake')
+        self.assertEqual((ok, sorted(rejected)), ([], sorted(wanted)))
+        good = {'values': [{'key': 'nozzle_temp_min', 'value': 200, 'quote': quote},
+                           {'key': 'nozzle_temp_max', 'value': 240, 'quote': quote}]}
+        ok, rejected = research.verify_page_answer(good, page, 'https://example.com/p', wanted, 'fake')
+        self.assertEqual((sorted(k for k, _ in ok), rejected), (sorted(wanted), []))
+
     def test_fahrenheit_ranges_and_partial_numbers_are_not_accepted(self):
         from services.printport import research as r
         self.assertIsNone(r.PATTERNS[0][1].search('Nozzle temperature: 392–428 °F'))
@@ -403,6 +418,30 @@ class InventoryBackupTests(unittest.TestCase):
         with patch.object(self.dbm.shutil, 'move', fail_publication), self.assertRaises(OSError):
             self.db.backup_and_rotate(folder, num_backups=3)
         self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, before)
+
+    def test_a_failed_undo_never_overwrites_a_restore_point(self):
+        import shutil
+        from unittest.mock import patch
+        folder = self.root / 'backups'
+        for i in range(4):
+            self.write(f'v{i}'); self.db._last_rotation = None
+            self.db.backup_and_rotate(folder, num_backups=3)
+        before = sorted(p.read_bytes() for p in folder.iterdir())
+        real, undo = shutil.move, []
+
+        def faults(src, dst, *a, **kw):
+            if str(src).endswith('.pending'):
+                raise OSError('disk full')                  # publication fails
+            if str(dst).endswith('.db') or (str(src).endswith('.1') and str(dst).endswith('.db')):
+                undo.append(dst)
+                raise OSError('still failing')              # and so does the first undo move
+            return real(src, dst, *a, **kw)
+        self.write('v9'); self.db._last_rotation = None
+        with patch.object(self.dbm.shutil, 'move', faults), self.assertRaises(OSError):
+            self.db.backup_and_rotate(folder, num_backups=3)
+        self.assertTrue(undo, 'the undo was attempted')
+        after = sorted(p.read_bytes() for p in folder.iterdir())
+        self.assertEqual(after, before, 'every restore point still exists (some shifted, none replaced)')
 
     def test_backup_has_an_overall_deadline(self):
         import sqlite3

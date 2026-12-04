@@ -241,6 +241,20 @@ def _quote_states(key: str, value: float, quote: str) -> bool:
     return False
 
 
+def _endpoint_ok(key: str, value: float, quote: str) -> bool:
+    """For a minimum or maximum field, the value must be that endpoint of the numbers the quote gives in the field's
+    unit: with "Minimum nozzle temperature: 200 °C; maximum: 240 °C" (or "200–240 °C"), 240 is never the minimum.
+    The same unit filter as _quote_states applies (°F is already refused for temperatures)."""
+    if not key.endswith(('_min', '_max')):
+        return True
+    low, high = FIELDS[key][3], FIELDS[key][4]       # numbers outside the field's plausible range are other values
+    nums = [n for n in (float(t.replace(',', '.')) for t in re.findall(r'(?<![\d.,])\d+(?:[.,]\d+)?(?![\d.,]*\d)', quote))
+            if low <= n <= high]
+    if len(nums) < 2:
+        return True                      # a single number: the quote naming the field (checked separately) decides
+    return abs(value - (min(nums) if key.endswith('_min') else max(nums))) < 1e-9
+
+
 def verify_page_answer(raw: Any, text: str, url: str, wanted: list[str], model: str | None) -> tuple[list, list]:
     """Accept an AI page reading only where its quote is really in the page and contains the value."""
     page = _norm(text)
@@ -253,7 +267,8 @@ def verify_page_answer(raw: Any, text: str, url: str, wanted: list[str], model: 
         if value is None or len(quote) < 6 or quote.strip('…. ') not in page:
             rejected.append(key)
             continue
-        if FIELDS[key][2] == 'num' and not (_quote_names(key, quote) and _quote_states(key, value, quote)):
+        if FIELDS[key][2] == 'num' and not (_quote_names(key, quote) and _quote_states(key, value, quote)
+                                             and _endpoint_ok(key, value, quote)):
             rejected.append(key)
             continue
         f = finding(key, value, 'product-page', url=url, confidence='medium', model=model,

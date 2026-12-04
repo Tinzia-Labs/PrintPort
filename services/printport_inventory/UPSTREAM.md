@@ -28,6 +28,9 @@ serving), `spoolman/main.py` (process entry point) and `spoolman/bump.py`.
 `schema.py`, never by changing upstream migrations.
 
 ## Updating upstream
-Clone the new tag, rsync the same paths, re-run the import rewrite, re-apply the two
-marked env.py changes, bump `engine.UPSTREAM_HEAD`, then run the differential
-compatibility test (`tests/test_inventory_compat.py`) against genuine Spoolman.
+Before replacing anything, save Printport's changes to `core/` as a patch: diff the current `core/` against the
+upstream tag it came from (after the import rewrite). Then clone the new tag, rsync the same paths, re-run the
+import rewrite, re-apply the two marked env.py changes and the saved `core/` patch (resolve every conflict; none of
+those changes may be dropped), bump `engine.UPSTREAM_HEAD`, and run the full test suite, which covers those
+changes, as well as the differential compatibility test (`tests/test_inventory_compat.py`) against genuine
+Spoolman.

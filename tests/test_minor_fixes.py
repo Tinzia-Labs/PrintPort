@@ -19,6 +19,24 @@ class PureTests(unittest.TestCase):
                 webimport.check_url(bad)
             self.assertEqual(ctx.exception.status, 400, bad)
 
+    def test_base_url_with_an_invalid_port_is_a_client_error(self):
+        from services.printport import ai
+        with self.assertRaises(ai.AIError) as ctx:
+            ai.check_base_url('https://example.invalid:65536/v1', allow_private=False)
+        self.assertEqual(ctx.exception.status, 400)
+
+    def test_import_refuses_a_password_in_the_source_query(self):
+        import asyncio
+        import contextlib
+        import types
+        from services.printport import admin
+        args = types.SimpleNamespace(source='postgresql://user@db.invalid/spoolman?password=synthetic-only', yes=True,
+                                     source_password_file=None, source_password_stdin=False)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(asyncio.run(admin.import_spoolman(args)), 2)
+        self.assertIn('Do not put the password', err.getvalue())
+        self.assertNotIn('synthetic-only', err.getvalue())
+
     def test_non_ascii_digits_are_not_a_code(self):
         secret = mfa.new_secret()
         self.assertIsNone(mfa.verify(secret, '١٢٣٤٥٦'))            # Arabic-Indic digits: refused, no exception

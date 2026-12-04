@@ -26,6 +26,7 @@ from services.printport.api_native import _native, _person, _rows, api
 from services.printport.imaging import ImageRejected, sanitize
 
 CAMERA_MODES = ('none', 'relay', 'snapshot', 'mjpeg')
+_EDIT_LOCKS: dict[str, asyncio.Lock] = {}      # one edit per printer at a time (credential rotation)
 
 
 def _secret_name(printer_id: str) -> str:
@@ -314,21 +315,24 @@ async def patch_printer(printer_id: str, body: PrinterPatch, request: Request) -
     # The printer row and its credential change together: the secret is written inside the row's transaction, so a
     # failed secret write leaves the address and configuration unchanged (and the poller consistent with them); if
     # the commit fails after the secret was written, the previous secret is put back.
-    previous = store.reveal_secret(_secret_name(printer_id)) if body.secret else None
-    try:
-        async with _native(request).engine.begin() as c:
-            if sets:
-                await c.execute(text('UPDATE pp_printer SET ' + ', '.join(f'{k} = :{k}' for k in sets) + ', updated_at = :t '
-                                     'WHERE id = :i'), {**sets, 't': time.time(), 'i': printer_id})
-            if body.secret:
-                store.set_secret(_secret_name(printer_id), body.secret, who)
-    except Exception:
-        if body.secret and store.reveal_secret(_secret_name(printer_id)) != previous:
-            if previous is None:
-                store.delete_secret(_secret_name(printer_id), who)
-            else:
-                store.set_secret(_secret_name(printer_id), previous, who)
-        raise
+    # One edit per printer at a time (this process serves the API): the value put back on failure is then never
+    # another request's newer credential.
+    async with _EDIT_LOCKS.setdefault(printer_id, asyncio.Lock()):
+        previous = store.reveal_secret(_secret_name(printer_id)) if body.secret else None
+        try:
+            async with _native(request).engine.begin() as c:
+                if sets:
+                    await c.execute(text('UPDATE pp_printer SET ' + ', '.join(f'{k} = :{k}' for k in sets) + ', updated_at = :t '
+                                         'WHERE id = :i'), {**sets, 't': time.time(), 'i': printer_id})
+                if body.secret:
+                    store.set_secret(_secret_name(printer_id), body.secret, who)
+        except Exception:
+            if body.secret and store.reveal_secret(_secret_name(printer_id)) != previous:
+                if previous is None:
+                    store.delete_secret(_secret_name(printer_id), who)
+                else:
+                    store.set_secret(_secret_name(printer_id), previous, who)
+            raise
     if sets.get('enabled') is False:
         await svc.stop_printer(printer_id)
     elif set(sets) - {'name', 'manufacturer', 'model'} or body.secret:

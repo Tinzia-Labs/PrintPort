@@ -622,7 +622,13 @@ class PreflightBundleTests(_Base):
         self.assertEqual([i['key'] for p in chk['profiles'] for i in p['preflight']['issues']], ['retraction_distances_when_cut'])
         self.assertTrue(all('summary' in p['calibration'] and p['version'] for p in chk['profiles']))
         self.assertFalse([c for c in chk['compatibility'] if c['level'] == 'error'])
-        r = self.c.post('/api/profiles/bundle', json={**body, 'packaging': 'native', 'fixes': {m['id']: ['retraction_distances_when_cut']}}, headers=W)
+        fix = {'packaging': 'native', 'fixes': {m['id']: ['retraction_distances_when_cut']}}
+        reviewed = {p['id']: p['version'] for p in chk['profiles']}
+        # corrections need the reviewed versions; a stale one is refused instead of recalculated
+        self.assertEqual(self.c.post('/api/profiles/bundle', json={**body, **fix}, headers=W).status_code, 400)
+        stale = self.c.post('/api/profiles/bundle', json={**body, **fix, 'versions': {**reviewed, m['id']: reviewed[m['id']] - 1}}, headers=W)
+        self.assertEqual(stale.status_code, 409, stale.text)
+        r = self.c.post('/api/profiles/bundle', json={**body, **fix, 'versions': reviewed}, headers=W)
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn('My K2 Combo.orca_printer', r.headers['content-disposition'])
         z = zipfile.ZipFile(io.BytesIO(r.content))

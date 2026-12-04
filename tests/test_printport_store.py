@@ -150,7 +150,8 @@ class StoreTests(unittest.TestCase):
             self.store.restore(old)
         self.assertEqual(self.store.get_settings()['k'], 'live')
         self.assertEqual(self.store.schema_version(), LATEST)
-        self.assertFalse([p for p in Path(self.dir.name).iterdir() if p.name.startswith('.restore-')])
+        # staged copies live beside the store file
+        self.assertFalse([p for p in Path(self.store.path).parent.iterdir() if p.name.startswith('.restore-')])
 
     def test_restore_rejects_corrupt_backup(self):
         bad = Path(self.dir.name) / 'corrupt.sqlite3'

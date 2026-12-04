@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
@@ -331,6 +331,22 @@ class LocalMfaTests(unittest.TestCase):
         secret = r.json()['secret'].replace(' ', '')
         self.assertIn('secret=' + secret, r.json()['uri'])
         return secret
+
+    def test_enrolment_finished_elsewhere_is_not_replaced(self):
+        """Two overlapping first-time enrolments: the one confirmed second must not replace the first authenticator,
+        even when its own early check still saw MFA off (the check is repeated inside the write transaction)."""
+        from services.printport import auth as pp_auth
+        with TestClient(app, base_url=ORIGIN) as c:
+            self._setup(c)
+            secret = self._enrol(c)
+            uid = self._sql("SELECT id FROM pp_user WHERE username = 'owner'")[0][0]
+            # the other enrolment committed in the meantime
+            self._sql('INSERT INTO pp_user_mfa (user_id, secret, enabled, last_counter, created_at, enabled_at, updated_at) '
+                      "VALUES (:u, 'other-device', true, 0, 1, 1, 1)", {'u': uid})
+            with patch.object(pp_auth.LocalAuthenticator, '_mfa_enabled', AsyncMock(return_value=False)):
+                r = c.post('/api/auth/mfa/confirm', json={'code': self._now_code(secret)}, headers=W)
+            self.assertEqual(r.status_code, 403, r.text)
+            self.assertEqual(self._sql('SELECT secret FROM pp_user_mfa')[0][0], 'other-device', 'first authenticator kept')
 
     def test_enrolment_login_recovery_policy_and_reset(self):
         with TestClient(app, base_url=ORIGIN) as c:

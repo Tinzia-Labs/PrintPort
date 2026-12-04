@@ -155,7 +155,7 @@ def validate_registration(body: Any) -> dict:
         filament.setdefault('density', 1.24)
         hexes = filament_in.get('multi_color_hexes')
         if hexes:
-            if not isinstance(hexes, list) or not 2 <= len(hexes) <= 8 or not all(isinstance(x, str) for x in hexes):
+            if not isinstance(hexes, list) or not 2 <= len(hexes) <= 8 or not all(isinstance(x, str) and x.strip() for x in hexes):
                 raise SpoolmanWriteError(400, 'Invalid multi-colour list')
             filament['multi_color_hexes'] = ','.join(_hex(h, 'colour') for h in hexes)
             filament['multi_color_direction'] = 'coaxial'
@@ -291,7 +291,10 @@ class SpoolmanWriter:
             try:
                 return await self._advance(journal, reg, actor)
             except SpoolmanWriteError as exc:
-                status = 'uncertain' if isinstance(exc, Uncertain) else 'failed'
+                # an earlier attempt whose outcome is still open stays 'uncertain' (so the next retry adopts its
+                # spools instead of creating more), even when this attempt failed with a definite error
+                unresolved = (journal or {}).get('status') in ('uncertain', 'creating')
+                status = 'uncertain' if isinstance(exc, Uncertain) or unresolved else 'failed'
                 self._journal(reg['request_id'], status=status, error=str(exc))
                 raise
 

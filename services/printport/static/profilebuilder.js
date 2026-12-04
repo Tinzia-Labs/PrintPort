@@ -109,7 +109,7 @@ export function initBuilder(ctx) {
       if (f.kind === 'filament' && !f.filament_id && !f.spool_id) { st.error = 'Choose a filament product or spool.'; render(host); return; }
       if (f.objective === 'custom' && !f.requirements.trim()) { st.error = 'Describe your custom requirements.'; render(host); return; }
       st.busy = true; st.error = null;
-      const ticket = st.requestTicket = (st.requestTicket || 0) + 1, sent = JSON.stringify(f); = host.querySelectorAll('.pb-go'); btns.forEach(b => { b.disabled = true; });
+      const ticket = st.requestTicket = (st.requestTicket || 0) + 1, sent = JSON.stringify(f), btns = host.querySelectorAll('.pb-go'); btns.forEach(b => { b.disabled = true; });
       status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' ', useAI ? 'Collecting evidence and asking the AI… this can take up to a minute.' : 'Collecting evidence…');
       try {
         const proposal = await json('POST', '/api/profiles/ai/generate', {kind: f.kind, slicer: f.slicer, printer_id: f.printer_id || null, nozzle: f.nozzle,

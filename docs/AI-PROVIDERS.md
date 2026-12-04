@@ -68,7 +68,8 @@ Settings → AI providers → **Which provider does what** controls routing (`ai
 - **Recommended setup:**
   - ChatGPT plan as default.
   - Ollama as fallback.
-  - The Claude API only for explicit comparisons, or as an authorised last resort.
+  - The Claude API only when you choose it for a request or a comparison. Separately billed providers are never
+    used as automatic fallbacks, so listing one as a fallback has no effect.
 
 ## Usage limits and pauses
 When a provider fails, Printport pauses it (setting `ai_provider_state`) and sends requests to the next provider in the fallback order:

@@ -3,7 +3,7 @@ import asyncio
 import ipaddress
 import socket
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 
@@ -107,6 +107,35 @@ class NetGuardTests(unittest.TestCase):
                 with self.assertRaises(netguard.BlockedAddress):
                     await bambu.fetch_report('printer.example', 'SYNTHETIC0001', 'code', timeout=2)
         asyncio.run(run())
+
+    def test_creality_websocket_never_follows_a_redirect(self):
+        from services.printport_cfs.creality import CrealityStatusClient
+        hits = {'target': 0}
+
+        async def run():
+            async def target(reader, writer):                 # where the redirect points: must never be reached
+                hits['target'] += 1
+                writer.close()
+
+            async def printer(reader, writer):                # the "printer": answers the handshake with a redirect
+                await reader.readuntil(b'\r\n\r\n')
+                port = tsrv.sockets[0].getsockname()[1]
+                writer.write(f'HTTP/1.1 302 Found\r\nLocation: ws://127.0.0.1:{port}/\r\nContent-Length: 0\r\n\r\n'.encode())
+                await writer.drain()
+                writer.close()
+            tsrv = await asyncio.start_server(target, '127.0.0.1', 0)
+            psrv = await asyncio.start_server(printer, '127.0.0.1', 0)
+            port = psrv.sockets[0].getsockname()[1]
+            # the guard is bypassed only for the first hop (loopback test servers); the redirect must not be taken
+            with patch.object(netguard, 'resolve', AsyncMock(return_value='127.0.0.1')):
+                with self.assertRaises(Exception) as ctx:
+                    await CrealityStatusClient('http://printer.example', port=port).observation()
+            self.assertNotIsInstance(ctx.exception, AssertionError)
+            for srv in (tsrv, psrv):
+                srv.close()
+                await srv.wait_closed()
+        asyncio.run(run())
+        self.assertEqual(hits['target'], 0, 'the redirected address was contacted')
 
 
 if __name__ == '__main__':

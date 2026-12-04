@@ -632,7 +632,8 @@ def finalize(kind: str, proposal: dict, decisions: dict) -> tuple[dict, dict, li
 def _kept(field: dict, source: str, url: bool = True) -> dict:
     """Provenance for a value kept as it was. Review shows a measurement as 'calibrated'; the stored source is
     'calibration' (with its reference), which later reviews and diagnoses protect."""
-    out = {'source': 'calibration' if source == 'calibrated' else source}
+    # the review labels map back to the stored sources, so a kept value keeps its provenance
+    out = {'source': {'calibrated': 'calibration', 'imported': 'import'}.get(source, source)}
     if url and field.get('url'):
         out['url'] = field['url']
     if out['source'] == 'calibration':

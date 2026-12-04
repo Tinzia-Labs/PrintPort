@@ -36,8 +36,8 @@ was not chosen.
 | Official trixie image + `gosu` rebuilt with Go 1.26.11 + GnuPG removed + Debian updates | 1 | 64 | **drop-in**: identical PostgreSQL binaries and glibc; verified on an existing volume (no collation warning) | would be a third published image (`printport-db`) to maintain; the remaining findings have no Debian fix |
 | Official Alpine image + rebuilt `gosu` + `apk upgrade`, initialised with ICU (`--locale-provider=icu --icu-locale=und`) | 0 | 0 | **new installations only**; existing Debian-created volumes need dump/restore (`docs/BACKUP.md`), never a volume swap | Printport's PostgreSQL test suite passes; locale-aware ordering through ICU; also a third published image |
 
-Releases newer than 16.16 or other PostgreSQL majors would need `pg_upgrade` for existing data and are not
-considered for this release. Hardened third-party images (for example Chainguard) are not used: they are not the
+Later PostgreSQL 16 minor releases keep the same storage format and are adopted as they ship. Other major
+versions would need `pg_upgrade` (or a dump and restore) for existing data and are not considered for this release. Hardened third-party images (for example Chainguard) are not used: they are not the
 official PostgreSQL distribution, the free tier offers only the newest major version (no PostgreSQL 16 line), and their data layout and entry
 point differ. The choice between the shipped image and a derived one is a maintainer decision recorded in the
 roadmap; until then the official image is used unchanged.

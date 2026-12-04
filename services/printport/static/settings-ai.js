@@ -120,7 +120,7 @@ export function initAIProviders({$, h}) {
       catch (e) { status.textContent = e.message; }
     }}, 'Save routing');
     return h('section', {class: 'ai-routing'},
-      h('p', {class: 'small muted'}, 'Choose a default provider, optionally a different provider or model per task, and what to try when the first choice is unavailable (for example a ChatGPT usage limit). Printport never switches to a separately billed API on its own unless you allow that provider below.'),
+      h('p', {class: 'small muted'}, 'Choose a default provider, optionally a different provider or model per task, and what to try when the first choice is unavailable (for example a ChatGPT usage limit). Printport never switches to a separately billed API on its own: such a provider runs only when it is the default, chosen for a task, or chosen for a single request.'),
       h('div', {class: 'field'}, h('label', {}, 'Default provider'), def),
       h('table', {class: 'spool-table compact route-table'}, h('thead', {}, h('tr', {}, h('th', {}, 'Task'), h('th', {}, 'Provider'), h('th', {}, 'Model (optional)'))), h('tbody', {}, taskRows)),
       h('div', {class: 'field', style: 'margin-top:10px'}, h('label', {}, 'Fallback order'), fbList, add,

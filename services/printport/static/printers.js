@@ -172,9 +172,9 @@ export function initPrintersPage(ctx) {
         h('div', {class: 'field'}, h('label', {for: 'wz-user'}, 'PrusaLink user'), h('input', {class: 'input', id: 'wz-user', value: w.username || 'maker', maxlength: 60, autocomplete: 'off', oninput: e => { w.username = e.target.value.trim(); connectionChanged(e); }})),
         h('div', {class: 'field'}, h('label', {for: 'wz-secret'}, 'Password'), h('input', {class: 'input', id: 'wz-secret', type: 'password', value: w.secret, maxlength: 60, autocomplete: 'off', oninput: e => { w.secret = e.target.value; connectionChanged(e); }}))),
       h('p', {class: 'small faint'}, 'Shown on the printer under Settings → Network → PrusaLink. Stored encrypted.'));
-    const canDetect = w.brand && adapter !== 'anycubic-cloud' && (w.mode === 'manual' || (w.mode === 'discover' ? w.picked : w.address.trim()));
+    const canDetect = detectable(w);
     const c2 = col(2, 'Connection Details', 'Enter the connection information for your printer.', seg, body2, ...creds,
-      w.brand && adapter !== 'anycubic-cloud' ? h('div', {class: 'wz-col-actions'}, h('button', {class: 'btn primary', type: 'button', disabled: !canDetect || w.busy, onclick: detect}, w.busy === 'detect' ? 'Detecting…' : w.mode === 'manual' ? 'Continue' : 'Detect printer')) : null,
+      w.brand && adapter !== 'anycubic-cloud' ? h('div', {class: 'wz-col-actions'}, h('button', {class: 'btn primary', type: 'button', id: 'wz-detect', disabled: !canDetect || w.busy, onclick: detect}, w.busy === 'detect' ? 'Detecting…' : w.mode === 'manual' ? 'Continue' : 'Detect printer')) : null,
       w.error && w.step < 4 ? h('p', {class: 'status-line bad-text', role: 'alert'}, w.error) : null);
 
     // 3. detected systems and configuration
@@ -229,9 +229,17 @@ export function initPrintersPage(ctx) {
     w.busy = false; renderWizard();
   }
   // a detection result belongs to the inputs it was made from: any change makes it stale
+  function detectable(w) {
+    const adapter = adapterFor(w);
+    return !!(w.brand && adapter !== 'anycubic-cloud' && (w.mode === 'manual' || (w.mode === 'discover' ? w.picked : w.address.trim())));
+  }
   function connectionChanged(e) {
     const w = st.wizard;
-    if (!w.detected) return;
+    if (!w.detected) {                       // nothing to invalidate: only keep Detect in step with the input
+      const btn = document.getElementById('wz-detect');
+      if (btn) btn.disabled = !detectable(w) || !!w.busy;
+      return;
+    }
     w.detected = null; w.step = Math.min(w.step, 2);
     const id = e.target.id, pos = e.target.selectionStart;
     renderWizard();
@@ -530,7 +538,7 @@ export function initPrintersPage(ctx) {
       if (camSel.value !== cam.mode || camUrl.value.trim() !== (cam.url || '')) body.camera = {mode: camSel.value, url: camUrl.value.trim() || null};
       if (secret?.value) body.secret = secret.value;
       if (serial && serial.value.trim() !== (p.config?.serial || '')) body.serial = serial.value.trim();
-      if (!Object.keys(body).length) { status.textContent = 'No changes.'; return; }
+      if (!Object.keys(body).length) { status.textContent = 'No changes.'; st.editing = false; return; }   // polling resumes
       save.disabled = true;
       try { st.detail = {...await json('PATCH', `/printers/${p.id}`, body), live: p.live, slots: p.slots}; status.textContent = 'Saved.'; await refreshDetail(); }
       catch (e) { status.textContent = e.message; save.disabled = false; }

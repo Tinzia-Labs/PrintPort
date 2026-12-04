@@ -493,13 +493,19 @@ class LocalAuthenticator:
         if counter is None:
             await self._audit('mfa.enrol.failed', 'user:' + uid, {}, actor=actor)
             raise PermissionError('The code does not match. Check the time on your phone and try again.')
-        replacing = await self._mfa_enabled(uid)
-        if replacing and not p.get('replaces'):
-            self._pending.pop(uid, None)
-            raise PermissionError('Two-factor authentication was turned on meanwhile. Start again.')
         enc, now = self._fernet().encrypt(p['secret'].encode()).decode(), time.time()
         codes = mfa.new_recovery_codes()
         async with self.engine.begin() as c:
+            # Checked and written in one serialized transaction: two overlapping enrolments cannot both see
+            # "not enabled" and the second silently replace the first authenticator. PostgreSQL: advisory lock;
+            # SQLite: the no-op update takes the database write lock before the read.
+            await self._serialize(c, 'mfa:' + uid)
+            await c.execute(text('UPDATE pp_user SET id = id WHERE id = :u'), {'u': uid})
+            row = (await c.execute(text('SELECT enabled FROM pp_user_mfa WHERE user_id = :u'), {'u': uid})).first()
+            replacing = bool(row and row[0])
+            if replacing and not p.get('replaces'):
+                self._pending.pop(uid, None)
+                raise PermissionError('Two-factor authentication was turned on meanwhile. Start again.')
             await c.execute(text('DELETE FROM pp_user_mfa WHERE user_id = :u'), {'u': uid})
             await c.execute(text('INSERT INTO pp_user_mfa (user_id, secret, enabled, last_counter, created_at, enabled_at, updated_at) '
                                  'VALUES (:u, :s, true, :n, :t, :t, :t)'), {'u': uid, 's': enc, 'n': counter, 't': now})

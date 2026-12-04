@@ -214,12 +214,19 @@ class Database:
 
     @staticmethod
     def _unrotate(moves: list[tuple[Path, Path]]) -> None:
-        """Undo a rotation, newest move first, so the previous restore set is back in place."""
+        """Undo a rotation, newest move first, so the previous restore set is back in place.
+
+        Stops at the first move that fails: the next undo would move an older restore point onto the slot that is
+        still occupied, replacing it. Restore points may then stay shifted by one, but none is overwritten."""
         for source, target in reversed(moves):
             try:
+                if source.exists():
+                    raise FileExistsError(source)       # never replace a restore point that is still there
                 shutil.move(target, source)
             except OSError:
-                logger.exception("Could not move backup %s back to %s", target, source)
+                logger.exception("Could not move backup %s back to %s; leaving the remaining backups in place",
+                                 target, source)
+                return
 
     def backup_and_rotate(
         self,
