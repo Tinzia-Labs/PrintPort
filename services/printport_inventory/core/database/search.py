@@ -485,9 +485,13 @@ def _filament_color_distance(filament: models.Filament, query_lab: list[float]) 
     # every color the membership lookup (find_by_color) accepts: legacy rows can carry both forms
     colors = [filament.color_hex] if filament.color_hex else []
     colors += [c.strip() for c in (filament.multi_color_hexes or "").split(",") if c.strip()]
-    if not colors:
-        return float("inf")
-    return min(delta_e(query_lab, rgb_to_lab(hex_to_rgb(color))) for color in colors)
+    distances = []
+    for color in colors:
+        try:
+            distances.append(delta_e(query_lab, rgb_to_lab(hex_to_rgb(color))))
+        except (ValueError, TypeError):      # a malformed stored colour is skipped, as find_by_color skips it
+            continue
+    return min(distances, default=float("inf"))
 
 
 async def _color_matches(db: AsyncSession, color_hex: str, threshold: float, limit: int) -> list[FilamentMatch]:

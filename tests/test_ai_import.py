@@ -185,11 +185,20 @@ class AIRouteTests(unittest.TestCase):
             fake = AsyncMock(return_value=({'manufacturer': 'Elegoo', 'name': 'PLA+ Space Grey', 'material': 'PLA+',
                                             'net_weight_g': 1000, 'is_filament': True,
                                             'confidence': {'manufacturer': 'high'}}, {'provider': 'Ollama', 'model': 'v'}))
+            # A successful baseline read of a known spool list (never a 503 compared with a 503), and every inventory
+            # write path watched: identification reads and proposes, it never writes.
+            stock = [{'id': 1, 'filament': {'id': 1, 'name': 'PLA', 'vendor': {'id': 1, 'name': 'V'}}, 'used_weight': 0}]
+            c.app.state.spoolman.list_spools = AsyncMock(return_value=stock)
+            send = AsyncMock(side_effect=AssertionError('identification must not write to the inventory'))
+
             def inventory():                 # what identification must never change
                 r = c.get('/api/inventory')
-                return r.status_code, r.json()
+                self.assertEqual(r.status_code, 200, r.text)
+                return r.json()
             before = inventory()
-            with patch('services.printport.ai.AIClient.complete_json', fake):
+            self.assertTrue(before)
+            with patch('services.printport.ai.AIClient.complete_json', fake), \
+                    patch('services.printport.spoolman_writer.SpoolmanWriter._send', send):
                 r = c.post('/api/ai/identify/photo', headers=WRITE, json={'images': [up.json()['id']]})
                 self.assertEqual(inventory(), before)
                 self.assertEqual(r.status_code, 200, r.text)
@@ -199,6 +208,7 @@ class AIRouteTests(unittest.TestCase):
                 self.assertTrue(again['cached'])
                 self.assertEqual(fake.await_count, 1)
                 self.assertEqual(inventory(), before)
+            send.assert_not_awaited()
             self.assertEqual(c.get('/api/inventory/status').json()['writes_enabled'], False)  # nothing saved to inventory
 
     def test_url_import_without_ai_uses_structured_data(self):

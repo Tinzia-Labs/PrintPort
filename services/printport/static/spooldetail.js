@@ -64,12 +64,16 @@ export function initSpoolDetail(ctx) {
   const kv = rows => h('dl', {class: 'kv'}, rows.filter(Boolean).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   const card = (title, ico, ...body) => h('article', {class: 'card'}, h('div', {class: 'card-head'}, ico ? h('span', {html: icon(ico, 'class="ico"')}).firstChild : null, h('h2', {}, title), h('span', {class: 'grow'})), ...body);
 
-  // Each loader writes into the state object of the spool it was started for: a late answer (or failure) for
-  // spool A never replaces what is shown for spool B.
-  async function loadProduct(fid) {
-    const mine = state;
-    try { mine.product = await json('GET', `/api/inventory/product/${fid}`); }
-    catch (e) { mine.product = {error: e.message}; }
+  // Each loader writes into the state of the spool it was started for (owner, captured before any request): a late
+  // answer (or failure) for spool A never replaces what is shown for spool B. If A is shown again by then (a new state
+  // object), the answer goes to that one. Returns whether the owner's spool is still the one displayed.
+  async function loadProduct(fid, owner = state) {
+    let product;
+    try { product = await json('GET', `/api/inventory/product/${fid}`); }
+    catch (e) { product = {error: e.message}; }
+    const target = state.id === owner.id ? state : owner;
+    target.product = product;
+    return target === state;
   }
   async function loadHistory(id) {
     const mine = state;
@@ -203,6 +207,7 @@ export function initSpoolDetail(ctx) {
     const file = h('input', {type: 'file', accept: 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,.jpg,.jpeg,.png,.webp', hidden: true});
     const target = h('select', {class: 'input sd-target', 'aria-label': 'Photo belongs to'}, h('option', {value: 'spool'}, 'This spool'), h('option', {value: 'product'}, 'The product'));
     file.addEventListener('change', async () => {
+      const owner = state;
       const f = file.files?.[0]; file.value = '';
       if (!f) return;
       if (!(/^image\/(png|jpeg|webp|heic|heif)$/i.test(f.type) || /\.(heic|heif|hif|jpe?g|png|webp)$/i.test(f.name || '')) || f.size > 12 * 1024 * 1024) { status.textContent = 'Use a JPEG, PNG, WebP, HEIC or HEIF photo under 12 MB.'; return; }
@@ -214,13 +219,14 @@ export function initSpoolDetail(ctx) {
         const url = target.value === 'spool' ? `/api/inventory/spool/${s.id}/images` : `/api/inventory/product/${s.filament.id}/images`;
         await json('POST', url, {image: body.id});
         status.textContent = 'Photo added. Location data was removed from the file.';
-        await loadProduct(s.filament.id); await refresh(s.id); render();
+        const shown = await loadProduct(s.filament.id, owner); await refresh(s.id); if (shown) render();
       } catch (e) { status.textContent = `Not added: ${e.message}`; }
     });
     const remove = h('button', {class: 'btn sm ghost', type: 'button', hidden: !all.length, onclick: async () => {
       const img = all[current]; if (!img) return;
       if (!confirm(img.kind === 'spool_photo' ? 'Remove this photo from the spool?' : 'Remove this photo from the product? It is shared by every spool of the product.')) return;
-      try { await json('DELETE', `/api/inventory/images/${img.id}`); await loadProduct(s.filament.id); await refresh(s.id); render(); }
+      const owner = state;
+      try { await json('DELETE', `/api/inventory/images/${img.id}`); const shown = await loadProduct(s.filament.id, owner); await refresh(s.id); if (shown) render(); }
       catch (e) { status.textContent = `Not removed: ${e.message}`; }
     }}, 'Remove');
     const canEdit = writesEnabled() && s.filament?.id;
@@ -272,12 +278,13 @@ export function initSpoolDetail(ctx) {
       current, locked: spec.locks || [], manual: Object.keys(prov).filter(k => prov[k]?.source === 'manual'),
       applyLabel: shared > 1 ? `Save to the product (${shared} spools)` : 'Save selected',
       onApply: async items => {
+        const owner = state;
         const expected = {};
         for (const it of items) if (['density', 'diameter', 'weight', 'spool_weight'].includes(it.key)) expected[it.key] = f[it.key] ?? null;
         const r = await json('POST', `/api/inventory/product/${f.id}/research/apply`, {
           items: items.map(({key, value, edited, source}) => ({key, value, edited, source: Object.fromEntries(Object.entries(source).filter(([, v]) => v))})),
           expected, overwrite_manual: items.filter(i => i.overwrite).map(i => i.key)});
-        await loadProduct(f.id); render();
+        if (await loadProduct(f.id, owner)) render();
         if (r.applied.some(k => ['density', 'diameter', 'weight', 'spool_weight'].includes(k))) await refresh(s.id);
         const skipped = Object.entries(r.skipped || {});
         return `Saved ${r.applied.length} value${r.applied.length === 1 ? '' : 's'}${skipped.length ? `; kept ${skipped.length} (${skipped.map(([k, why]) => `${k}: ${why}`).join(', ')})` : ''}.`;
@@ -322,9 +329,10 @@ export function initSpoolDetail(ctx) {
       const shared = state.product?.spool_ids?.length || 1;
       if (shared > 1 && !confirm(`These product specifications apply to all ${shared} spools of this product. Apply?`)) return;
       apply.disabled = true;
+      const owner = state;
       try {
         await json('PUT', `/api/inventory/product/${s.filament.id}/spec`, {mode: 'replace', values, overwrite_manual: Object.keys(values).filter(manual), source: {source: c.provenance === 'Open Filament Database' ? 'open-filament-database' : 'spoolmandb', url: c.source_url, ref: String(c.variant_id || c.source_id || '').slice(0, 64)}});
-        await loadProduct(s.filament.id); render();
+        if (await loadProduct(s.filament.id, owner)) render();
       } catch (e) { status.textContent = `Not applied: ${e.message}`; apply.disabled = false; }
     }}, 'Apply selected');
     out.replaceChildren(h('p', {class: 'small', style: 'margin-top:8px'}, h('strong', {}, `${c.manufacturer} ${c.name} · ${c.color_name || ''}`), h('span', {class: 'faint'}, ` — ${c.attribution || c.provenance}`)), table,
@@ -370,7 +378,8 @@ export function initSpoolDetail(ctx) {
       if (!Object.keys(values).length && !locksChanged) { status.textContent = 'No changes to save.'; return; }
       if (shared > 1 && Object.keys(values).length && !confirm(`Product specifications apply to all ${shared} spools of this product. Save?`)) return;
       save.disabled = true; status.textContent = 'Saving…';
-      try { await json('PUT', `/api/inventory/product/${s.filament.id}/spec`, {values, locks: newLocks}); await loadProduct(s.filament.id); status.textContent = 'Saved.'; render(); }
+      const owner = state;   // captured before the save: a late answer goes to this spool, not the one shown by then
+      try { await json('PUT', `/api/inventory/product/${s.filament.id}/spec`, {values, locks: newLocks}); status.textContent = 'Saved.'; if (await loadProduct(s.filament.id, owner)) render(); }
       catch (e) { status.textContent = `Not saved: ${e.message}`; save.disabled = false; }
     }}, 'Save specifications');
     return h('article', {class: 'card'}, h('h3', {class: 'edit-h'}, 'Product specifications'),

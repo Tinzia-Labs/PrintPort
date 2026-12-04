@@ -411,7 +411,8 @@ def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
                 min_val_str, max_val_str = parsed_value.split(":", 1)
                 int_conditions = []
                 try:
-                    stored = sqlalchemy.cast(field_table.value, sqlalchemy.Integer)
+                    # NUMERIC, not INTEGER: the validator accepts any JSON integer (2147483648 included)
+                    stored = sqlalchemy.cast(field_table.value, sqlalchemy.Numeric)
                     if min_val_str:
                         int_conditions.append(stored >= int(min_val_str))
                     if max_val_str:
@@ -423,8 +424,9 @@ def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
                 field_condition = sqlalchemy.and_(*int_conditions)
             else:
                 try:
-                    # compared as integers, not by stored spelling (" 42 ", "-0" and "42" are the same value)
-                    field_condition = sqlalchemy.cast(field_table.value, sqlalchemy.Integer) == int(parsed_value)
+                    # compared as numbers, not by stored spelling (" 42 ", "-0" and "42" are the same value), in a
+                    # type wide enough for every integer the validator accepts
+                    field_condition = sqlalchemy.cast(field_table.value, sqlalchemy.Numeric) == int(parsed_value)
                 except ValueError as exc:
                     raise ValueError(f"Invalid integer filter value for '{field_key}': {parsed_value}") from exc
         elif field_type == ExtraFieldType.float:
@@ -557,7 +559,7 @@ async def find_extra_field_values(
 def extra_field_sort_expr(value: ColumnElement, field_type: ExtraFieldType) -> ColumnElement:
     """Turn a stored extra-field value into the expression to order by, typed so numbers sort numerically."""
     if field_type == ExtraFieldType.integer:
-        return sqlalchemy.cast(value, sqlalchemy.Integer)
+        return sqlalchemy.cast(value, sqlalchemy.Numeric)
     if field_type == ExtraFieldType.float:
         return sqlalchemy.cast(value, sqlalchemy.Float)
     if field_type in (ExtraFieldType.integer_range, ExtraFieldType.float_range):

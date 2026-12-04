@@ -2,6 +2,7 @@
 test fails on the revision before its fix."""
 import asyncio
 import tempfile
+import os
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -49,11 +50,14 @@ class WebImportParserTests(unittest.TestCase):
         def handler(req):
             seen.append(req.headers.get('cookie'))
             if req.url.path == '/a':
-                return httpx.Response(302, headers={'Location': 'https://93.184.215.14/b', 'Set-Cookie': 'sid=abc; Path=/'})
+                return httpx.Response(302, headers={'Location': 'https://shop.example/b', 'Set-Cookie': 'sid=abc; Path=/'})
             return httpx.Response(200, headers={'Content-Type': 'text/html'}, text='<p>ok</p>')
 
-        # a public address literal: no name lookup is needed
-        asyncio.run(webimport._fetch('https://93.184.215.14/a', httpx.MockTransport(handler)))
+        # Synthetic names only: the address checks (which resolve names) are replaced, so both hops reach the mock
+        # transport and nothing is looked up or sent. The checks themselves are tested in test_ai_import.
+        with patch.object(webimport, 'check_url', lambda url: url), \
+                patch.object(webimport, 'PublicTransport', lambda inner: inner):
+            asyncio.run(webimport._fetch('https://shop.example/a', httpx.MockTransport(handler)))
         self.assertEqual(seen, [None, None])
 
 
@@ -314,6 +318,22 @@ class InventoryApiTests(ProductEnv):
                  if v['name'].endswith(' vendor')]
         self.assertEqual(names, ['C vendor', 'A vendor', 'B vendor'])
 
+    def test_spool_sort_fields_apply_in_the_requested_order(self):
+        r = self.c.post('/api/v1/field/spool/rank', json={'name': 'Rank', 'field_type': 'integer'}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        ids = {}
+        for location, rank in (('Shelf B', 1), ('Shelf A', 2), ('Shelf C', 3)):
+            sid = self.register()['spool_ids'][0]
+            r = self.c.patch(f'/api/v1/spool/{sid}', json={'location': location, 'extra': {'rank': str(rank)}}, headers=W)
+            self.assertEqual(r.status_code, 200, r.text)
+            ids[sid] = location
+
+        def order(sort):
+            return [ids[s['id']] for s in self.c.get('/api/v1/spool', params={'sort': sort}).json() if s['id'] in ids]
+        self.assertEqual(order('location:asc,extra.rank:desc'), ['Shelf A', 'Shelf B', 'Shelf C'])
+        self.assertEqual(order('extra.rank:desc,location:asc'), ['Shelf C', 'Shelf A', 'Shelf B'])
+        self.assertEqual(order('extra.rank:asc,location:desc'), ['Shelf B', 'Shelf A', 'Shelf C'])
+
     def test_diagnosis_inputs_of_the_wrong_type_are_400(self):
         fid = self.register()['filament_id']
         prof = self.c.post('/api/profiles', json={'name': 'Mine', 'filament_id': fid, 'nozzle': '0.4',
@@ -384,11 +404,70 @@ class InventoryApiTests(ProductEnv):
         r = self.c.patch(f'/api/v1/filament/{fid}', json={'multi_color_direction': 'longitudinal'}, headers=W)
         self.assertEqual(r.status_code, 200, r.text)
 
+    def test_concurrent_colour_patches_never_leave_both_colour_fields_set(self):
+        import asyncio as aio
+        from unittest.mock import patch as mpatch
+        from sqlalchemy.ext.asyncio import async_sessionmaker
+        from services.printport.app import app
+        from services.printport_inventory.core.api.v1.models import MultiColorDirection
+        from services.printport_inventory.core.database import filament as fdb
+        fid = self.register()['filament_id']
+        self._filament_row(fid, color_hex='34276E', multi_color_hexes=None, multi_color_direction=None)
+        read = fdb.get_by_id
+
+        async def slow_read(db, filament_id):
+            row = await read(db, filament_id)
+            await aio.sleep(0.3)                     # both requests have read before either commits, unless serialized
+            return row
+
+        async def go():
+            maker = async_sessionmaker(app.state.native.engine, expire_on_commit=False)
+
+            async def patch_with(data):
+                async with maker() as db:
+                    try:
+                        await fdb.update(db=db, filament_id=fid, data=data)
+                        return 'ok'
+                    except ValueError:
+                        return 'refused'
+            with mpatch.object(fdb, 'get_by_id', slow_read):
+                return await aio.gather(
+                    patch_with({'color_hex': None, 'multi_color_hexes': 'FF0000,00FF00',
+                                'multi_color_direction': MultiColorDirection.COAXIAL}),
+                    patch_with({'color_hex': '0000FF'}))
+        results = aio.run(go())
+        row = self.c.get(f'/api/v1/filament/{fid}').json()
+        self.assertFalse(row.get('color_hex') and row.get('multi_color_hexes'), (results, row))
+        self.assertIn('ok', results)
+
+    def test_a_malformed_stored_colour_does_not_break_colour_ranking(self):
+        fid = self.register()['filament_id']
+        self._filament_row(fid, color_hex=None, multi_color_hexes='0000ff,ZZZZZZ', multi_color_direction='coaxial')
+        r = self.c.get('/api/v1/search', params={'q': '#0000ff'})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn(fid, [m['filament']['id'] for m in r.json().get('filaments', [])])
+
     def test_colour_lookup_matches_a_multi_colour_value_on_a_legacy_row(self):
         fid = self.register()['filament_id']
         self._filament_row(fid, color_hex='34276E', multi_color_hexes='FFFF00,00FFFF', multi_color_direction='coaxial')
         ids = [f['id'] for f in self.c.get('/api/v1/filament', params={'color_hex': 'FFFF00'}).json()]
         self.assertIn(fid, ids)
+
+    def test_a_weight_patch_with_a_change_to_its_basis_changes_nothing(self):
+        res = self.register()
+        sid, fid = res['spool_ids'][0], res['filament_id']
+        self._filament_row(fid, weight=None)
+        self.assertEqual(self.c.patch(f'/api/v1/spool/{sid}', json={'initial_weight': 1000}, headers=W).status_code, 200)
+        before = self.c.get(f'/api/v1/spool/{sid}').json()
+        r = self.c.patch(f'/api/v1/spool/{sid}', json={'remaining_weight': 900, 'initial_weight': None,
+                                                       'location': 'Shelf Z'}, headers=W)
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertEqual(self.c.get(f'/api/v1/spool/{sid}').json(), before)
+        # each change on its own still works
+        self.assertEqual(self.c.patch(f'/api/v1/spool/{sid}', json={'remaining_weight': 900, 'location': 'Shelf Z'},
+                                      headers=W).status_code, 200)
+        after = self.c.get(f'/api/v1/spool/{sid}').json()
+        self.assertEqual((after['used_weight'], after['location']), (100, 'Shelf Z'))
 
     def test_boolean_extra_field_values_are_filter_spellings(self):
         r = self.c.post('/api/v1/field/spool/dried', json={'name': 'Dried', 'field_type': 'boolean'}, headers=W)
@@ -411,6 +490,73 @@ class InventoryApiTests(ProductEnv):
             self.assertIn(sid, ids, q)
         values = self.c.get('/api/v1/field/spool/shelf_no/values').json()
         self.assertTrue(all(isinstance(v, str) for v in values), values)
+
+
+class ArchiveImportScopeTests(unittest.TestCase):
+    """Source guard until the browser harness exists (ROADMAP): the archive read for the preview stays in scope for
+    the import action, which sends it again. A block-scoped binding made every import fail with a ReferenceError."""
+
+    def test_the_archive_data_is_declared_at_function_scope(self):
+        import re
+        from pathlib import Path
+        src = (Path(__file__).resolve().parent.parent / 'services/printport/static/profiles.js').read_text()
+        body = src[src.index('async function archiveDialog('):]
+        body = body[:body.index('\n  }\n')]
+        self.assertRegex(body, r'\blet rows, data;')
+        self.assertIsNone(re.search(r'\b(const|let|var)\s+data\s*=', body))
+        self.assertIn("'/api/profiles/import/archive', {data,", body)
+
+
+@unittest.skipUnless(os.environ.get('PRINTPORT_TEST_PG'), 'set PRINTPORT_TEST_PG to a disposable PostgreSQL server')
+class PostgresIntegerExtraFieldTests(unittest.TestCase):
+    """Integer extra fields compare by value on PostgreSQL across the whole range the validator accepts."""
+
+    def test_large_padded_and_negative_zero_integers_match(self):
+        import asyncio as aio
+        import uuid
+        from sqlalchemy import select, text
+        from sqlalchemy.ext.asyncio import create_async_engine
+        from services.printport_inventory import engine as eng
+        from services.printport_inventory.core.database import extra_field_query as q, models
+        from services.printport_inventory.core.extra_field_registry import ExtraFieldType
+        pg, db = os.environ['PRINTPORT_TEST_PG'], 'xf_' + uuid.uuid4().hex[:10]
+
+        async def admin(sql):
+            e = create_async_engine(pg + '/postgres', isolation_level='AUTOCOMMIT')
+            async with e.connect() as c:
+                await c.execute(text(sql))
+            await e.dispose()
+
+        async def go():
+            e = create_async_engine(f'{pg}/{db}')
+            try:
+                async with e.begin() as c:
+                    await c.run_sync(eng.upgrade_sync)
+                    await c.execute(text("INSERT INTO vendor (id, registered, name) VALUES (1, CURRENT_TIMESTAMP, 'V')"))
+                    await c.execute(text("INSERT INTO filament (id, registered, name, vendor_id, material, density, diameter) "
+                                         "VALUES (1, CURRENT_TIMESTAMP, 'PLA', 1, 'PLA', 1.24, 1.75)"))
+                    for sid, value in ((1, '2147483648'), (2, ' 42 '), (3, '-0'), (4, '7')):
+                        await c.execute(text('INSERT INTO spool (id, registered, filament_id, used_weight, archived) '
+                                             'VALUES (:i, CURRENT_TIMESTAMP, 1, 0, false)'), {'i': sid})
+                        await c.execute(text("INSERT INTO spool_field (spool_id, key, value) VALUES (:i, 'n', :v)"),
+                                        {'i': sid, 'v': value})
+                found = {}
+                async with e.connect() as c:
+                    for wanted in ('2147483648', '42', '0', '2147483648:', ':0'):
+                        stmt = q.add_where_clause_extra_field(
+                            select(models.Spool.id), link_column=models.Spool.id,
+                            id_select=select(models.SpoolField.spool_id), field_table=models.SpoolField,
+                            field_key='n', field_type=ExtraFieldType.integer, value=wanted)
+                        found[wanted] = sorted((await c.execute(stmt)).scalars().all())
+                return found
+            finally:
+                await e.dispose()
+        aio.run(admin(f'CREATE DATABASE {db}'))
+        try:
+            found = aio.run(go())
+        finally:
+            aio.run(admin(f'DROP DATABASE IF EXISTS {db} WITH (FORCE)'))
+        self.assertEqual(found, {'2147483648': [1], '42': [2], '0': [3], '2147483648:': [1], ':0': [3]})
 
 
 if __name__ == '__main__':

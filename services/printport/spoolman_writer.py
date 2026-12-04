@@ -217,9 +217,17 @@ class SpoolmanWriter:
         if r.status_code != 200:
             raise SpoolmanWriteError(502, 'Inventory error')
         try:
-            return r.json()
+            data = r.json()
         except ValueError as exc:
             raise SpoolmanWriteError(502, 'The inventory answered without readable data') from exc
+        # A record (/kind/<id>) is an object with its integer id; anything else read here is a list of objects. Any
+        # other shape is a malformed reply, refused here and never a TypeError further on.
+        if path.split('?', 1)[0].rstrip('/').rsplit('/', 1)[-1].isdigit():
+            if not (isinstance(data, dict) and isinstance(data.get('id'), int) and not isinstance(data.get('id'), bool)):
+                raise SpoolmanWriteError(502, 'The inventory answered without the record')
+        elif not (isinstance(data, list) and all(isinstance(row, dict) for row in data)):
+            raise SpoolmanWriteError(502, 'The inventory answered without a list')
+        return data
 
     async def _send(self, method, path, body):
         try:

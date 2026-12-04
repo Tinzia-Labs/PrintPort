@@ -84,9 +84,9 @@ export function initPrintersPage(ctx) {
       capabilityMatrix());
   }
   function capabilityMatrix() {
-    const caps = ['telemetry', 'history', 'camera', 'feeder_slots', 'remaining', 'rfid_read', 'sensors', 'printer_writes', 'rfid_write', 'auto_deductions'];
+    const caps = ['telemetry', 'history', 'camera', 'feeder_slots', 'remaining', 'rfid_read', 'sensors', 'chamber_light', 'printer_writes', 'rfid_write', 'auto_deductions'];
     const names = {telemetry: 'Status', history: 'History', camera: 'Camera', feeder_slots: 'Slots', remaining: 'Remaining', rfid_read: 'Tag read', sensors: 'Sensors',
-      printer_writes: 'Printer writes', rfid_write: 'RFID write', auto_deductions: 'Auto deduct'};
+      chamber_light: 'Chamber light', printer_writes: 'Other printer writes', rfid_write: 'RFID write', auto_deductions: 'Auto deduct'};
     const short = {validated: '●', fixture: '◐', implemented: '○', unsupported: '—'};
     return h('details', {class: 'card cap-matrix'}, h('summary', {}, h('strong', {}, 'Supported printers and capabilities'), h('span', {class: 'small muted'}, ' · what each connection can do, and how it was verified')),
       h('div', {class: 'table-scroll'}, h('table', {class: 'cap-table'},
@@ -94,7 +94,8 @@ export function initPrintersPage(ctx) {
         h('tbody', {}, st.adapters.map(a => h('tr', {}, h('th', {scope: 'row'}, a.label, a.status === 'planned' ? h('span', {class: 'pill plain', style: 'margin-left:6px'}, 'Planned') : expPill(experimental(a.kind), {style: 'margin-left:6px'})),
           caps.map(c => { const l = a.support?.[c] || 'unsupported'; return h('td', {class: 'lvl-' + l, title: LEVEL[l][1]}, short[l]); })))))),
       h('p', {class: 'small muted'}, '● physically validated on real hardware · ◐ tested against recorded or documented printer data · ○ implemented, not yet tested · — unsupported. Connections without any ● are Experimental. ',
-        'Printer writes, RFID programming and automatic deductions are gated off for every printer.'),
+        'The chamber light is the only printer command, off until an administrator turns on Light control for that printer. ',
+        'Other printer writes, RFID programming and automatic deductions are gated off for every printer.'),
       h('ul', {class: 'small muted cap-notes'}, st.adapters.filter(a => a.note).map(a => h('li', {}, h('strong', {}, a.label + ': '), a.note))));
   }
 

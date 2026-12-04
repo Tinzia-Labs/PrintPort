@@ -204,6 +204,14 @@ async def update(
     data: dict,
 ) -> models.Filament:
     """Update the fields of a filament object."""
+    # The colour rules below check the stored values combined with this change, so the read, the check and the write
+    # are one step: a concurrent update waits and then checks against what the other one committed. PostgreSQL locks
+    # the row; SQLite takes the database write lock with a no-op write before anything is read.
+    dialect = db.get_bind().dialect.name
+    if dialect == "postgresql":
+        await db.execute(select(models.Filament.id).where(models.Filament.id == filament_id).with_for_update())
+    elif dialect == "sqlite":
+        await db.execute(sqlalchemy.text(f"UPDATE {models.Filament.__tablename__} SET id = id WHERE 0"))
     filament = await get_by_id(db, filament_id)
     for k, v in data.items():
         if k == "vendor_id":

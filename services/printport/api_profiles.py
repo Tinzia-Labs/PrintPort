@@ -20,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import case, delete, func, insert, select, update
 
-from services.printport_inventory.schema import pp_calibration, pp_profile, pp_profile_version
+from services.printport_inventory.schema import pp_calibration, pp_printer, pp_profile, pp_profile_version
 from services.printport import products, profilebundle, profilegen, slicer, slicercompat
 from services.printport.api_store import actor, inventory_writes_enabled, write_body
 from services.printport.spoolman_writer import SpoolmanWriteError
@@ -316,6 +316,16 @@ async def patch_profile(profile_id: str, request: Request):
         raise HTTPException(400, 'Invalid change')
     meta = _clean_meta(body, partial=True)
     current = await _get(engine, profile_id)
+    if 'printer_model' in meta and 'printer_id' not in meta and current.get('printer_id') \
+            and (meta['printer_model'] or '') != (current.get('printer_model') or ''):
+        # A profile edited to name a model its linked printer is known not to be is no longer linked to that printer
+        # (an unknown printer family keeps its link: its name need not match a preset label).
+        async with engine.connect() as c:
+            printer = (await c.execute(select(pp_printer.c.id, pp_printer.c.name, pp_printer.c.adapter,
+                                              pp_printer.c.model, pp_printer.c.manufacturer)
+                                       .where(pp_printer.c.id == current['printer_id']))).mappings().first()
+        if printer is not None and not profilegen.link_agrees(dict(printer), meta['printer_model']):
+            meta['printer_id'] = None
     settings = _clean_settings(body.get('settings') or {}, current.get('kind') or 'filament')
     if 'locks' in body:
         schema = profilegen.SCHEMAS[current.get('kind') or 'filament']

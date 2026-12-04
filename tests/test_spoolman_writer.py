@@ -83,6 +83,42 @@ class FaultTransport(httpx.AsyncBaseTransport):
         return response
 
 
+class MalformedReplyTests(unittest.IsolatedAsyncioTestCase):
+    """A 200 reply of the wrong shape is a 502 SpoolmanWriteError, never a TypeError past the error handling."""
+
+    async def asyncSetUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.dir.name) / 'p.sqlite3')
+        self.replies = {}
+
+        def answer(request):
+            return httpx.Response(200, json=self.replies.get(request.url.path, []))
+        self.client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+        self.writer = SpoolmanWriter('http://inventory.invalid', self.client, self.store)
+
+    async def asyncTearDown(self):
+        await self.client.aclose()
+        self.store.close()
+        self.dir.cleanup()
+
+    async def test_wrong_shapes_are_refused_as_malformed(self):
+        for path, reply in (('/api/v1/filament/7', None), ('/api/v1/filament/7', []), ('/api/v1/filament/7', {'id': '7'}),
+                            ('/api/v1/vendor', None), ('/api/v1/vendor', {'id': 1}), ('/api/v1/vendor', [1, 2])):
+            self.replies = {path: reply}
+            target = path.removeprefix('/api/v1')
+            with self.assertRaises(SpoolmanWriteError, msg=(path, reply)) as caught:
+                await self.writer._get(target)
+            self.assertEqual(caught.exception.status, 502)
+        self.replies = {'/api/v1/filament/7': None}
+        with self.assertRaises(SpoolmanWriteError):
+            await self.writer.resolve_filament({'existing_id': 7}, 'a')
+
+    async def test_well_formed_replies_pass(self):
+        self.replies = {'/api/v1/filament/7': {'id': 7}, '/api/v1/vendor': [{'id': 1, 'name': 'V'}]}
+        self.assertEqual(await self.writer._get('/filament/7'), {'id': 7})
+        self.assertEqual(await self.writer._get('/vendor'), [{'id': 1, 'name': 'V'}])
+
+
 @unittest.skipUnless(URL, 'set PRINTPORT_TEST_SPOOLMAN_URL to a disposable Spoolman')
 class IntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

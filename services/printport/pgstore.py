@@ -228,6 +228,10 @@ def _check(table: str) -> None:
         raise StoreError('Unknown table')
 
 
+_IMPORTED_TABLES = ('printers', 'label_templates', 'label_history', 'ai_results', 'integrations', 'registrations',
+                    'settings', 'preferences', 'secrets', 'audit')
+
+
 def import_sqlite(sqlite_store: Store, pg: PgStore, actor: str = 'system') -> dict:
     """One-time, idempotent import of the interim SQLite state into PostgreSQL.
 
@@ -237,6 +241,11 @@ def import_sqlite(sqlite_store: Store, pg: PgStore, actor: str = 'system') -> di
     """
     if pg.one("SELECT 1 AS x FROM settings WHERE key='_imported_sqlite'"):
         return {'skipped': True}
+    # Opening a store creates an empty file, so an empty store is a placeholder (a fresh PostgreSQL install), not a
+    # migration source: it is not imported and leaves no marker, so a store with data copied in later, on this start
+    # or any later one, is still imported once.
+    if not any(sqlite_store.query(f'SELECT 1 AS x FROM {t} LIMIT 1') for t in _IMPORTED_TABLES):
+        return {'skipped': 'empty'}
     done: dict[str, int] = {}
     known_hosts = {r['hostname'] for r in pg.query('SELECT hostname FROM printers') if r['hostname']}
     known_ids = {r['id'] for r in pg.query('SELECT id FROM printers')}

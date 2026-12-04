@@ -94,6 +94,15 @@ class PgStoreTests(unittest.TestCase):
             s.insert('secrets', {'name': 'x'})
         self.assertGreater(s.stats()['counts']['audit'], 4)
 
+    def test_an_empty_store_is_a_placeholder_and_never_blocks_a_later_import(self):
+        old = Store(Path(self.dir.name) / 'placeholder.sqlite3', self.key)     # created empty, as on a fresh install
+        self.assertEqual(import_sqlite(old, self.store), {'skipped': 'empty'})
+        self.assertIsNone(self.store.one("SELECT 1 AS x FROM settings WHERE key='_imported_sqlite'"))
+        old.put_settings({'units': 'metric'}, 'a')                              # a store with data, on a later start
+        self.assertNotIn('skipped', import_sqlite(old, self.store))
+        self.assertEqual(self.store.get_settings(), {'units': 'metric'})
+        self.assertEqual(import_sqlite(old, self.store), {'skipped': True})
+
     def test_import_from_sqlite_is_idempotent_and_merges_printers(self):
         old = Store(Path(self.dir.name) / 'old.sqlite3', self.key)
         old.insert('printers', {'name': 'Creality K2 Combo', 'manufacturer': 'Creality', 'model': 'K2 Combo',

@@ -199,6 +199,14 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
         return accounting.apply(conn, ev['event_uid'], actor=actor)
 
     rest = {k: v for k, v in body.items() if k not in ('used_weight', 'remaining_weight')} if patch else {}
+    basis = sorted(set(rest) & {'initial_weight', 'spool_weight', 'filament_id'})
+    if basis:
+        # The weight is computed from these values, and the other fields are saved by a separate transaction: a
+        # change to both in one request could save the fields and then fail the weight. Refused before anything
+        # is written; send the two changes as separate requests.
+        await JSONResponse({'message': f'Change {", ".join(basis)} and the used or remaining weight in separate '
+                                       'requests.'}, status_code=400)(scope, receive, send)
+        return True
     if rest:
         # A PATCH with a weight and other fields applies completely or not at all: the weight is checked first
         # (a dry run, rolled back), then the other fields are saved, and only if they were accepted is the weight

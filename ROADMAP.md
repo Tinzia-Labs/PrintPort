@@ -32,14 +32,20 @@ Printport is in beta (0.9). Planned, in rough order:
 - **Review follow-ups for 0.9.x** (from the initial import review; none affects authentication, credentials or stored
   data, because the server checks every write with expected values, versions and idempotency keys):
   - Browser regression harness (a DOM test runner in CI) and tests for the browser fixes made in 0.9.0-beta.1 that
-    have none yet: a late light answer for another printer (`app.js`); the add-spool wizard (swatch edits clear a
-    chosen product, an identification result is bound to the link and photos it was sent for, a code image decoded
-    for an earlier scan is dropped); printer detection answers dropped after the address changes (`printers.js`);
+    have none yet: a late light answer for another printer, switching from A to B and staying on A (`app.js`); the
+    add-spool wizard (swatch edits, a product change and spool-only edits clear or keep a chosen product as intended,
+    an identification result is bound to the link and photos it was sent for, a code image decoded for an earlier
+    scan is dropped); printer detection answers dropped after the address changes (`printers.js`);
     a profile proposal dropped after leaving the page (`profilebuilder.js`); export errors shown in the dialog
     (`profileexport.js`); the printer link cleared when the model changes, `aria-checked` validation radios, a
-    file-read error shown, and a newer archive preview kept open (`profiles.js`); late loader failures for another
-    spool (`spooldetail.js`); an error answer for the provider list (`settings-ai.js`); one two-factor enrolment
-    at a time (`auth.js`).
+    file-read error shown, a newer archive preview kept open, an archive import completed after its preview (today
+    only a source check guards it), and a filament preset imported from the Machine tab with no profile selected
+    opening on the Filament tab (`profiles.js`); late loader failures for another spool, and a late specification
+    save that updates its own spool and never the one shown since, including a return to that spool before it
+    finishes (`spooldetail.js`); an error answer for the provider list and the reconnect action after a password
+    change (`settings-ai.js`); one two-factor enrolment at a time (`auth.js`).
+  - A concurrency test that adds an extra field while a settings write runs (today the test holds the shared lock
+    directly; both writers take it, and one Printport process per database is the supported deployment).
   - Browser state races: AI Import history and photo bench (six-photo limit across concurrent selections, results
     after Back).
   - Interface details: keep zero values from labels, re-enable an Ask AI proposal after an edit, list slots by

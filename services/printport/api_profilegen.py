@@ -511,10 +511,16 @@ async def _history(request: Request, printer_id: str | None) -> list[dict]:
              'finished': time.strftime('%Y-%m-%d', time.gmtime(r['finished_at'])) if r['finished_at'] else None} for r in rows]
 
 
+async def _linked_printer(request: Request, p: dict) -> dict | None:
+    """The profile's linked printer, unless its known model differs from the one the profile names."""
+    if not p.get('printer_id'):
+        return None
+    printer = next((x for x in await _printers(request) if x['id'] == p['printer_id']), None)
+    return printer if profilegen.link_agrees(printer, p.get('printer_model')) else None
+
+
 async def _profile_context(request: Request, p: dict) -> dict:
-    printer = None
-    if p.get('printer_id'):
-        printer = next((x for x in await _printers(request) if x['id'] == p['printer_id']), None)
+    printer = await _linked_printer(request, p)
     gen = (p.get('provenance') or {}).get('_generation') or {}
     model = profilegen.printer_model(printer) or gen.get('printer_model') or \
         (('Creality ' + p['printer_model']) if p.get('printer_model') and ('Creality ' + p['printer_model']) in MODELS else
@@ -524,7 +530,8 @@ async def _profile_context(request: Request, p: dict) -> dict:
         nozzle_mm = float(nozzle)
     except ValueError:
         nozzle_mm, nozzle = 0.4, '0.4'
-    limits, _, _ = await _machine_context(request, gen.get('slicer') or 'crealityprint', model, nozzle, p.get('printer_id'))
+    limits, _, _ = await _machine_context(request, gen.get('slicer') or 'crealityprint', model, nozzle,
+                                          (printer or {}).get('id'))
     fid = p.get('filament_id') or gen.get('filament_id')
     product, verified, _ = await _product(request, fid) if fid else (None, {}, {})
     return {'fmt': gen.get('slicer') or ((p.get('provenance') or {}).get('_import') or {}).get('format'),
@@ -580,7 +587,7 @@ async def diagnose(profile_id: str, request: Request):
             related.append({'kind': r.get('kind') or 'filament', 'name': r['name'], 'settings': r['settings']})
     ctx = {**await _profile_context(request, p), 'related': related}
     cals = await _calibrations(request, profile_id)
-    history = await _history(request, p.get('printer_id'))
+    history = await _history(request, (await _linked_printer(request, p) or {}).get('id'))
     prompt = profilegen.diag_prompt(p, ctx, problem or '', issues, cals, history)
     task = 'diagnose' if images else 'profile'
     provider_id = body.get('provider_id') if isinstance(body.get('provider_id'), str) else None

@@ -325,6 +325,53 @@ class ProfileBuilderApiTests(_Base):
         self.assertEqual(self.c.post('/api/profiles/ai/generate', json={'kind': 'process', 'printer_id': self.printer,
                                                                         'objective': 'custom'}, headers=W).status_code, 400)
 
+    def _diagnosis_context(self, pid):
+        from services.printport import api_profilegen
+        seen, original = [], api_profilegen.profilegen.diag_prompt
+
+        def capture(p, ctx, *rest):
+            seen.append(ctx)
+            return original(p, ctx, *rest)
+        self.answers['diagnose'] = {'summary': 'x', 'observations': [], 'caveats': [], 'causes': [], 'adjustments': [], 'tests': []}
+        self.answers['profile'] = self.answers['diagnose']
+        with patch.object(api_profilegen.profilegen, 'diag_prompt', capture):
+            r = self.c.post(f'/api/profiles/{pid}/ai/diagnose', json={'images': [], 'issues': ['stringing'],
+                                                                      'problem': 'Strings between parts'}, headers=W)
+        self.assertEqual(r.status_code, 201, r.text)
+        return seen[0]
+
+    def test_a_model_edit_ends_the_printer_link_and_its_context(self):
+        prof = self.c.post('/api/profiles', json={'name': 'Linked', 'filament_id': self.fid, 'printer_id': self.printer,
+                                                  'printer_model': 'K2', 'nozzle': '0.4', 'settings': {}}, headers=W).json()
+        self.assertIn('K2', self._diagnosis_context(prof['id'])['printer_label'] or '')
+        r = self.c.patch(f'/api/profiles/{prof["id"]}', json={'printer_model': 'Ender-3 V3'}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIsNone(self.c.get(f'/api/profiles/{prof["id"]}').json()['profile']['printer_id'])
+        self.assertNotIn('K2', self._diagnosis_context(prof['id'])['printer_label'] or '')
+        # an edit that names the same model keeps the link
+        prof2 = self.c.post('/api/profiles', json={'name': 'Kept', 'filament_id': self.fid, 'printer_id': self.printer,
+                                                   'printer_model': 'K2', 'nozzle': '0.4', 'settings': {}}, headers=W).json()
+        self.c.patch(f'/api/profiles/{prof2["id"]}', json={'name': 'Kept 2'}, headers=W)
+        self.assertEqual(self.c.get(f'/api/profiles/{prof2["id"]}').json()['profile']['printer_id'], self.printer)
+
+    def test_an_existing_profile_whose_link_names_another_model_gets_no_printer_context(self):
+        prof = self.c.post('/api/profiles', json={'name': 'Conflicting', 'filament_id': self.fid, 'printer_id': self.printer,
+                                                  'printer_model': 'Ender-3 V3', 'nozzle': '0.4', 'settings': {}}, headers=W).json()
+        self.assertEqual(self.c.get(f'/api/profiles/{prof["id"]}').json()['profile']['printer_id'], self.printer)
+        self.assertNotIn('K2', self._diagnosis_context(prof['id'])['printer_label'] or '')
+
+    def test_an_unknown_printer_family_keeps_its_link_whatever_its_name(self):
+        from services.printport import profilegen
+        voron = {'id': 'v', 'name': 'Voron', 'adapter': 'moonraker', 'model': None, 'manufacturer': None}
+        self.assertTrue(profilegen.link_agrees(voron, 'Voron 2.4 350'))
+        self.assertTrue(profilegen.link_agrees(voron, 'Something else'))
+        k2 = {'id': 'k', 'name': 'Creality K2 Combo', 'adapter': 'creality-k2', 'model': None, 'manufacturer': None}
+        self.assertTrue(profilegen.link_agrees(k2, 'K2'))
+        self.assertTrue(profilegen.link_agrees(k2, 'Creality K2'))
+        self.assertFalse(profilegen.link_agrees(k2, 'K2 Plus'))
+        self.assertFalse(profilegen.link_agrees(k2, 'Ender-3 V3'))
+        self.assertFalse(profilegen.link_agrees(None, 'K2'))
+
     def test_diagnosis_recorded_and_applied_with_confirmation(self):
         prof = self.c.post('/api/profiles', json={'name': 'Mine', 'filament_id': self.fid, 'printer_id': self.printer, 'nozzle': '0.4',
                                                   'settings': {'retraction_length': 0.8, 'flow_ratio': 0.98}}, headers=W).json()

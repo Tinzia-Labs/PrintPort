@@ -352,6 +352,9 @@ class ResearchUnitTests(unittest.TestCase):
     def test_fahrenheit_ranges_and_partial_numbers_are_not_accepted(self):
         from services.printport import research as r
         self.assertIsNone(r.PATTERNS[0][1].search('Nozzle temperature: 392–428 °F'))
+        self.assertIsNone(r.PATTERNS[0][1].search('Nozzle temperature: 392–428 ℉'))     # the single-character sign
+        self.assertIsNone(r.PATTERNS[1][1].search('Bed temperature: 140-176℉'))
+        self.assertIsNotNone(r.PATTERNS[0][1].search('Nozzle temperature: 200–230 ℃'))
         self.assertEqual(r.PATTERNS[0][1].search('Nozzle temperature: 200–230 °C').groups(), ('200', '230'))
         self.assertFalse(r._quote_states('drying_temp', 65, 'dry at 65.5 °c.'))
         self.assertTrue(r._quote_states('drying_temp', 65.5, 'dry at 65.5 °c.'))

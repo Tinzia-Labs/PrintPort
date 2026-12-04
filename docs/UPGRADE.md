@@ -53,6 +53,12 @@ Printers); no other printer command, RFID write or automatic deduction is sent.
 that serialize first-time setup and extra-field definitions work within that process; several Printport processes
 sharing one database are not supported.
 
+**0.9.0-beta.1: application data moves into PostgreSQL.** With PostgreSQL configured, the SQLite store Printport
+opened (`PRINT_DB_PATH`, else `<PRINTPORT_DATA_DIR>/db/printport.sqlite3`) is imported once on start: printers,
+label templates and history, AI results, integrations, settings, preferences, secrets and the audit log. The
+SQLite file is then left as an archive. An empty store (as a fresh installation creates) is not imported and does
+not count as the one import, so placing an existing store at that path later still imports it on the next start.
+
 **0.9.0-beta.1: images.** The application image is now based on Alpine Linux (smaller; the scan status at release
 is in [VULNERABILITIES](VULNERABILITIES.md)); data, settings and credentials are unchanged and the container user stays
 10002:10002. The optional camera relay is now `ghcr.io/tinzia-labs/printport-camera` (the same go2rtc version

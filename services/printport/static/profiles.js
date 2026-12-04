@@ -469,9 +469,9 @@ export function initProfiles(ctx) {
       h('button', {class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => dlg.close(), html: icon('x')})), body, status));
     if (!dlg.open) dlg.showModal();
     const session = String(Date.now()) + Math.random(); dlg.dataset.session = session;   // this archive's preview
-    let rows;
+    let rows, data;   // data: the archive itself, sent again by the import action below
     try {
-      const data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => fail(r.error || new Error('The file could not be read')); r.readAsDataURL(file); });
+      data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => fail(r.error || new Error('The file could not be read')); r.readAsDataURL(file); });
       rows = (await json('POST', '/api/profiles/import/archive/preview', {data, file_name: file.name.slice(0, 120)})).entries;
     }
     catch (e) { body.replaceChildren(h('p', {class: 'bad-text'}, e.message)); return; }

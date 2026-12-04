@@ -118,8 +118,8 @@ def from_catalog(result: dict | None) -> tuple[list[dict], dict]:
 
 # -- 2. manufacturer page -----------------------------------------------------------------------
 _N = r'(\d{2,3}(?:[.,]\d)?)'
-# Celsius only: a range followed by °F (or F) is not read (the lookahead also stops a shorter number match)
-_RANGE = rf'{_N}\s*(?:°\s*C|℃|C)?\s*(?:[-–~]|to)\s*{_N}(?![\d.,]|\s*°?\s*F\b)'
+# Celsius only: a range followed by °F, F or the sign ℉ is not read (the lookahead also stops a shorter number match)
+_RANGE = rf'{_N}\s*(?:°\s*C|℃|C)?\s*(?:[-–~]|to)\s*{_N}(?![\d.,]|\s*°?\s*F\b|\s*℉)'
 PATTERNS: list[tuple[tuple[str, ...], re.Pattern]] = [
     (('nozzle_temp_min', 'nozzle_temp_max'), re.compile(
         rf'(?:nozzle|printing|print|extru\w*|hot\s*end)\s*temp\w*[^0-9]{{0,30}}{_RANGE}', re.I)),

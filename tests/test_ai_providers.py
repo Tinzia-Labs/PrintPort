@@ -126,6 +126,25 @@ class Env(ProductEnv):
         return rec
 
 
+class ProviderKeyAddressTests(Env):
+    def test_a_failed_key_write_never_leaves_the_old_key_with_the_new_address(self):
+        p = self.add(name='Gateway', kind='openai_compatible', base_url='https://ai.example.com/v1', api_key='old-key-1')
+        from services.printport import ai
+        name = ai.secret_name(p['id'])
+        self.assertEqual(self.store().reveal_secret(name), 'old-key-1')
+
+        def failing(*a, **k):
+            raise RuntimeError('disk full')
+        with patch.object(type(self.store()), 'set_secret', failing):
+            with self.assertRaises(RuntimeError):
+                self.c.patch(f'/api/ai/providers/{p["id"]}', headers=W,
+                             json={'base_url': 'https://other.example.net/v1', 'api_key': 'new-key-2'})
+        cfg = self.store().get('integrations', p['id'])['config']
+        stored = self.store().reveal_secret(name)
+        # whatever was saved, the old key is never stored alongside the new address
+        self.assertFalse('other.example.net' in str(cfg) and stored == 'old-key-1', (cfg, stored))
+
+
 class AnthropicProviderTests(Env):
     def setUp(self):
         super().setUp()
