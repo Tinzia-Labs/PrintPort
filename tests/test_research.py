@@ -362,6 +362,9 @@ class ResearchAtomicityTests(ProductEnv):
 
         def broken(*a, **kw):
             raise RuntimeError('audit store unavailable')
+        # a manually verified value, so the research apply keeps it and reports it as skipped
+        self.assertEqual(self.c.put(f'/api/inventory/product/{reg["filament_id"]}/spec', headers=W,
+                                    json={'values': {'drying_hours': 4}}).status_code, 200)
         with patch.object(app.state.store, 'audit', broken), self.assertLogs('printport', 'ERROR') as logs:
             r = self.c.post(f'/api/inventory/product/{reg["filament_id"]}/research/apply', headers=W, json={
                 'items': [{'key': 'density', 'value': 1.31, 'source': self.SRC},
@@ -374,6 +377,7 @@ class ResearchAtomicityTests(ProductEnv):
         self.assertIn('"action": "spoolman.filament.edit"', text)
         self.assertIn(f'"before": {{"density": {density}}}', text)
         self.assertIn('"action": "product.spec.replace"', text)
+        self.assertIn('"skipped": {"drying_hours": "kept manually verified value"}', text)
         self.assertIn('"action": "product.spec.manual"', text)
 
     def test_concurrent_applies_do_not_interleave(self):

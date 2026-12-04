@@ -182,6 +182,31 @@ class ProductTests(ProductEnv):
         inv = {s['id']: s for s in self.c.get('/api/inventory').json()['spools']}
         self.assertEqual(inv[sid]['photo_kind'], 'product')
 
+    def test_image_changes_stay_saved_when_the_audit_write_fails(self):
+        res = self.register()
+        sid, fid = res['spool_ids'][0], res['filament_id']
+        a, b = self.upload((10, 200, 10)), self.upload((10, 10, 200))
+
+        def broken(*args, **kw):
+            raise RuntimeError('audit store unavailable')
+        with patch.object(app.state.store, 'audit', broken), self.assertLogs('printport', 'ERROR') as logs:
+            self.assertEqual(self.c.post(f'/api/inventory/product/{fid}/images', json={'image': a}, headers=W).status_code, 201)
+            self.assertEqual(self.c.post(f'/api/inventory/spool/{sid}/images', json={'image': b}, headers=W).status_code, 201)
+            inv = {s['id']: s for s in self.c.get('/api/inventory').json()['spools']}
+            self.assertEqual(inv[sid]['photo'], f'/api/uploads/{b}')              # both attachments were saved
+            self.assertEqual(inv[res['spool_ids'][1]]['photo'], f'/api/uploads/{a}')
+            self.assertEqual(self.c.delete(f'/api/inventory/images/{b}', headers=W).status_code, 204)
+            inv = {s['id']: s for s in self.c.get('/api/inventory').json()['spools']}
+            self.assertEqual(inv[sid]['photo_kind'], 'product')                    # and the detach too
+        text = '\n'.join(logs.output)
+        self.assertIn(f'"action": "product.image.attach", "actor": ', text)
+        self.assertIn(f'"detail": {{"image": "{a[:16]}", "kind": "product"}}', text)
+        self.assertIn(f'"target": {fid}', text)
+        self.assertIn(f'"detail": {{"image": "{b[:16]}"}}', text)
+        self.assertIn('"action": "spool.image.attach"', text)
+        self.assertIn(f'"action": "image.detach", "actor": ', text)
+        self.assertIn(f'"target": "{b[:16]}"', text)
+
     def test_catalog_specs(self):
         hit = [{'provenance': 'Open Filament Database', 'manufacturer': 'ELEGOO', 'name': 'Galaxy PLA',
                 'specs': {'nozzle_temp_min': 190}}]
