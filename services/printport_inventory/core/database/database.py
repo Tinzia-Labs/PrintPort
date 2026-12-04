@@ -226,6 +226,12 @@ class Database:
             return
         slots = [backup_folder.joinpath(BACKUP_NAME if i == 0 else f"{BACKUP_NAME}.{i}") for i in range(num_backups + 1)]
         present = [p for p in [*slots, dropping] if p.exists()]           # newest to oldest
+        if all(slot.exists() for slot in slots):
+            # every slot is filled: the new snapshot was published and only the prune of the set-aside oldest one
+            # was not done (a failed publication always leaves a slot empty, see _unrotate). Finish the prune.
+            dropping.unlink()
+            logger.warning("Finished pruning the oldest backup after an interrupted rotation in %s", backup_folder)
+            return
         if len(present) > len(slots):
             raise OSError(f"Backup history in {backup_folder} is inconsistent; not rotating")
         for slot, snapshot in zip(slots, present):

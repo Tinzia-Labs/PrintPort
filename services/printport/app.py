@@ -609,6 +609,9 @@ async def printer(printer_id: str | None = None):
         if printer_id is not None:      # never another printer's telemetry for an explicit choice
             raise HTTPException(503, 'Printer dashboard unavailable') from None
     if data is None:
+        if printer_id is not None:
+            # the bridge answers for its own printer only: never use it for an explicitly chosen one
+            raise HTTPException(503, 'Live data for this printer needs Printport monitoring')
         if not app.state.cfs_url:
             if failed:
                 raise HTTPException(503, 'Printer dashboard unavailable')

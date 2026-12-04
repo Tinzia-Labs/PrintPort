@@ -306,7 +306,9 @@ def build(app, version: str) -> dict:
             tag, summary, example = OPS.get(key, ('Undocumented', op.get('summary', ''), None))
             op['tags'] = [tag]
             op['summary'] = summary
-            if key in public:
+            # sign-in routes are open only where the runtime opens them: GETs in every mode, the POST steps only in
+            # local mode (require_administrator); every change still needs the CSRF header (origin_ok)
+            if key in public and (mode == 'local' or method == 'get'):
                 pass
             elif mode == 'local':
                 op['security'] = [{'session': []}]
@@ -314,7 +316,7 @@ def build(app, version: str) -> dict:
                 op['security'] = [{'proxySession': []}]
             else:
                 op['security'] = [{'adminUnlock': []}] if pp_auth.is_sensitive(method.upper(), path) else []
-            if method in ('post', 'put', 'patch', 'delete') and key not in public:
+            if method in ('post', 'put', 'patch', 'delete'):
                 op.setdefault('parameters', []).append({'name': 'X-Printport-Request', 'in': 'header', 'required': True,
                                                         'schema': {'type': 'string', 'enum': ['1']},
                                                         'description': 'CSRF guard for browser sessions'})

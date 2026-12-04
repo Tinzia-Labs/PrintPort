@@ -187,6 +187,16 @@ class ResearchApiTests(ProductEnv):
         self.assertEqual(after.get('density'), before.get('density'), 'nothing was written')
         spec = self.c.get(f'/api/inventory/product/{fid}').json()['spec']
         self.assertEqual((spec['specs'].get('nozzle_temp_min'), spec['specs'].get('nozzle_temp_max')), (190, 230))
+        # an inverted pair in one group is refused up front even when both fields are locked (merge_spec's input check)
+        self.assertEqual(self.c.put(f'/api/inventory/product/{fid}/spec', headers=W,
+                                    json={'values': {}, 'locks': ['nozzle_temp_min', 'nozzle_temp_max']}).status_code, 200)
+        r = self.c.post(f'/api/inventory/product/{fid}/research/apply', headers=W, json={
+            'items': [{'key': 'drying_hours', 'value': 5, 'source': a_src},
+                      {'key': 'nozzle_temp_min', 'value': 250, 'source': b_src},
+                      {'key': 'nozzle_temp_max', 'value': 240, 'source': b_src}]})
+        self.assertEqual(r.status_code, 400, r.text)
+        spec = self.c.get(f'/api/inventory/product/{fid}').json()['spec']
+        self.assertNotEqual(spec['specs'].get('drying_hours'), 5, 'the earlier group was not saved')
 
 if __name__ == '__main__':
     unittest.main()

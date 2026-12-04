@@ -184,6 +184,7 @@ def simulate_merges(spec: dict, groups: list[tuple[dict, dict]], *, mode: str,
     ProductError the first refused call would raise."""
     now = time.time()
     for values, source in groups:
+        values = clean_values(values)              # the same input validation merge_spec runs first
         current, provenance, _, _ = _merged(spec, values, source, mode=mode, actor=None, now=now,
                                             overwrite_manual=overwrite_manual)
         spec = {**{k: current.get(k) for k in COLUMN_FIELDS},

@@ -73,6 +73,20 @@ class DashboardSelectionTests(unittest.TestCase):
             finally:
                 app.state.printers = saved
 
+    def test_explicit_choice_never_uses_the_bridge(self):
+        from unittest.mock import AsyncMock
+        with patch.dict(os.environ, {'PRINTPORT_AUTH': 'none', 'PRINT_LIVE_SOURCE': 'bridge'}), \
+                TestClient(app, base_url=ORIGIN, client=LAN) as c:
+            saved_url, saved_client = app.state.cfs_url, app.state.client
+            bridge = AsyncMock()
+            app.state.cfs_url, app.state.client = 'http://bridge.invalid', bridge
+            try:
+                r = c.get('/api/printer/dashboard', params={'printer_id': 'any'})
+                self.assertEqual(r.status_code, 503, r.text)
+                bridge.get.assert_not_called()
+            finally:
+                app.state.cfs_url, app.state.client = saved_url, saved_client
+
 
 class CompatPortTests(unittest.TestCase):
     setUp, tearDown = tla.LocalAuthTests.setUp, tla.LocalAuthTests.tearDown
@@ -108,6 +122,10 @@ class ApiDocumentTests(unittest.TestCase):
         self.assertEqual(authentik['paths']['/api/inventory']['get']['security'], [{'proxySession': []}])
         # step 2 of sign-in needs only the ticket from step 1, as the runtime allows
         self.assertNotIn('security', local['paths']['/api/auth/login/mfa']['post'])
+        self.assertEqual(authentik['paths']['/api/auth/login/mfa']['post']['security'], [{'proxySession': []}])
+        for spec in (local, authentik, none):           # the CSRF header is required on every change
+            names = [p['name'] for p in spec['paths']['/api/auth/login/mfa']['post'].get('parameters', [])]
+            self.assertIn('X-Printport-Request', names)
         routing = local['paths']['/api/ai/routing']['put']['summary']
         self.assertNotIn('opt-in', routing)
         self.assertIn('never', routing)
@@ -427,6 +445,7 @@ class InventoryBackupTests(unittest.TestCase):
             self.write(f'v{i}'); self.db._last_rotation = None
             self.db.backup_and_rotate(folder, num_backups=3)
         before = sorted(p.read_bytes() for p in folder.iterdir())
+        oldest = (folder / (self.dbm.BACKUP_NAME + '.3')).read_bytes()
         real, undo = shutil.move, []
 
         def faults(src, dst, *a, **kw):
@@ -448,8 +467,36 @@ class InventoryBackupTests(unittest.TestCase):
         names = sorted(p.name for p in folder.iterdir())
         self.assertNotIn(self.dbm.BACKUP_NAME + '.dropping', names)
         self.assertEqual(len(names), 4, names)                                   # newest + 3 restore points
-        kept = {p.read_bytes() for p in folder.iterdir()}
-        self.assertEqual(len(kept & set(before)), 3, 'only the single oldest snapshot was dropped')
+        newest = (folder / self.dbm.BACKUP_NAME).read_bytes()
+        self.assertNotIn(newest, before)
+        self.assertEqual({p.read_bytes() for p in folder.iterdir()}, (set(before) - {oldest}) | {newest},
+                         'exactly the oldest snapshot was dropped')
+
+    def test_a_rotation_stopped_after_publication_finishes_its_prune(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        folder = self.root / 'backups'
+        for i in range(4):
+            self.write(f'v{i}'); self.db._last_rotation = None
+            self.db.backup_and_rotate(folder, num_backups=3)
+        real = Path.unlink
+
+        def stop(path, *a, **kw):
+            if path.name.endswith('.dropping'):
+                raise OSError('process stopped')           # published, but the set-aside oldest was not pruned
+            return real(path, *a, **kw)
+        self.write('v8'); self.db._last_rotation = None
+        with patch.object(Path, 'unlink', stop), self.assertRaises(OSError):
+            self.db.backup_and_rotate(folder, num_backups=3)
+        published = {p.read_bytes() for p in folder.iterdir() if not p.name.endswith('.dropping')}
+        self.assertEqual(len(published), 4)
+        self.write('v9'); self.db._last_rotation = None
+        self.db.backup_and_rotate(folder, num_backups=3)          # later rotations are not blocked
+        names = sorted(p.name for p in folder.iterdir())
+        self.assertEqual(len(names), 4, names)
+        self.assertNotIn(self.dbm.BACKUP_NAME + '.dropping', names)
+        oldest_published = (folder / (self.dbm.BACKUP_NAME + '.3')).read_bytes()
+        self.assertTrue(oldest_published in published)
 
     def test_backup_has_an_overall_deadline(self):
         import sqlite3
