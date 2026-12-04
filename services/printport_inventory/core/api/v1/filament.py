@@ -100,7 +100,9 @@ class FilamentParameters(BaseModel):
         None,
         description=(
             "Hexadecimal color code of the filament, e.g. FF0000 for red. Supports alpha channel at the end. "
-            "If it's a multi-color filament, the multi_color_hexes field is used instead."
+            "If it's a multi-color filament, the multi_color_hexes field is used instead. "
+            "A filament has one or the other: a PATCH that would leave both set (with the stored values) is "
+            "refused with 400 and changes nothing; clear one in the same PATCH to switch."
         ),
         examples=["FF0000"],
     )
@@ -109,13 +111,16 @@ class FilamentParameters(BaseModel):
         description=(
             "Hexadecimal color code of the filament, e.g. FF0000 for red. Supports alpha channel at the end. "
             "Specifying multiple colors separated by commas. "
-            "Also set the multi_color_direction field if you specify multiple colors."
+            "Also set the multi_color_direction field if you specify multiple colors. "
+            "Never set together with color_hex: a PATCH that would leave both set (with the stored values) is "
+            "refused with 400 and changes nothing."
         ),
         examples=["FF0000,00FF00,0000FF"],
     )
     multi_color_direction: MultiColorDirection | None = Field(
         None,
-        description=("Type of multi-color filament. Only set if the color_hex field contains multiple colors. "),
+        description=("Type of multi-color filament. Required when multi_color_hexes is set and refused without it; "
+                     "a PATCH is checked against the stored values combined with the change."),
         examples=["coaxial", "longitudinal"],
     )
     external_id: str | None = Field(

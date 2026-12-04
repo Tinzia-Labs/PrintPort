@@ -541,8 +541,16 @@ async def find_extra_field_values(
     decoded = _JsonScalarText(field_table.value)
     stmt = sqlalchemy.select(decoded).where(field_table.key == field_key).distinct()
     rows = await db.execute(stmt)
-    # SQLite returns a stored JSON number as a number: the endpoint answers strings for every value
-    values = {str(row[0]) for row in rows.all() if row[0] is not None and row[0] != ""}
+    field = {f.key: f for f in await get_extra_fields(db, entity_type)}.get(field_key)
+    boolean = field is not None and field.field_type == ExtraFieldType.boolean
+
+    def spelled(value: object) -> str:
+        # Every value is answered as the text the filters accept: SQLite decodes a JSON number as a number and a
+        # JSON boolean as 1/0, while the boolean filter takes "true"/"false".
+        if boolean or isinstance(value, bool):
+            return "true" if str(value).lower() in ("1", "true") else "false"
+        return str(value)
+    values = {spelled(row[0]) for row in rows.all() if row[0] is not None and row[0] != ""}
     return sorted(values)
 
 

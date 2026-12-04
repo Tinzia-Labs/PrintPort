@@ -319,12 +319,19 @@ class InventoryApiTests(ProductEnv):
         prof = self.c.post('/api/profiles', json={'name': 'Mine', 'filament_id': fid, 'nozzle': '0.4',
                                                   'settings': {'flow_ratio': 0.98}}, headers=W).json()
         base = f'/api/profiles/{prof["id"]}/ai'
-        for url, body in ((f'{base}/diagnose', {'images': [], 'issues': [{}]}),
-                          (f'{base}/diagnose', {'images': [], 'issues': ['stringing'], 'related': {'a': 1}}),
+        problem = {'problem': 'Thin strings between parts'}          # valid, so each case reaches its own check
+        for url, body in ((f'{base}/diagnose', {**problem, 'images': [], 'issues': [{}]}),
+                          (f'{base}/diagnose', {**problem, 'images': [], 'issues': 0}),
+                          (f'{base}/diagnose', {**problem, 'images': [], 'issues': ['stringing'], 'related': {'a': 1}}),
+                          (f'{base}/diagnose', {**problem, 'images': [], 'issues': ['stringing'], 'related': 0}),
                           (f'{base}/diagnose/none/apply', {'accept': [{}]}),
                           (f'{base}/outcome', {'outcome': ['improved']})):
             r = self.c.post(url, json=body, headers=W)
             self.assertEqual(r.status_code, 400, (url, body, r.text))
+            if 'related' in body:
+                self.assertIn('related', r.text)       # refused by the related check, not an earlier one
+            elif 'issues' in body:
+                self.assertIn('problem category', r.text)
 
 
     def test_an_oversized_numeric_search_is_text_and_a_small_id_still_matches(self):
@@ -345,6 +352,53 @@ class InventoryApiTests(ProductEnv):
             self.assertIn(r.status_code, (400, 422), (body, r.text))
         r = self.c.get('/api/v1/filament', params={'color_hex': 'zz'})
         self.assertIn(r.status_code, (400, 422), r.text)
+
+    def _filament_row(self, fid, **values):
+        import asyncio as aio
+        from sqlalchemy import update
+        from services.printport.app import app
+        from services.printport_inventory.core.database import models
+
+        async def go():
+            async with app.state.native.engine.begin() as c:
+                await c.execute(update(models.Filament).where(models.Filament.id == fid).values(**values))
+        aio.run(go())
+        return self.c.get(f'/api/v1/filament/{fid}').json()
+
+    def test_a_patch_conflicting_with_stored_colours_is_refused_and_changes_nothing(self):
+        fid = self.register()['filament_id']
+        # stored: several colours with a valid direction; the patch adds a single colour
+        before = self._filament_row(fid, color_hex=None, multi_color_hexes='FF0000,00FF00',
+                                    multi_color_direction='coaxial')
+        r = self.c.patch(f'/api/v1/filament/{fid}', json={'color_hex': '0000FF'}, headers=W)
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertEqual(self.c.get(f'/api/v1/filament/{fid}').json(), before)
+        # stored: a single colour; the patch adds several colours with a valid direction
+        before = self._filament_row(fid, color_hex='34276E', multi_color_hexes=None, multi_color_direction=None)
+        r = self.c.patch(f'/api/v1/filament/{fid}', json={'multi_color_hexes': 'FF0000,00FF00',
+                                                           'multi_color_direction': 'longitudinal'}, headers=W)
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertEqual(self.c.get(f'/api/v1/filament/{fid}').json(), before)
+        # a direction-only patch on stored multi-colours is accepted (the combined state is valid)
+        self._filament_row(fid, color_hex=None, multi_color_hexes='FF0000,00FF00', multi_color_direction='coaxial')
+        r = self.c.patch(f'/api/v1/filament/{fid}', json={'multi_color_direction': 'longitudinal'}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def test_colour_lookup_matches_a_multi_colour_value_on_a_legacy_row(self):
+        fid = self.register()['filament_id']
+        self._filament_row(fid, color_hex='34276E', multi_color_hexes='FFFF00,00FFFF', multi_color_direction='coaxial')
+        ids = [f['id'] for f in self.c.get('/api/v1/filament', params={'color_hex': 'FFFF00'}).json()]
+        self.assertIn(fid, ids)
+
+    def test_boolean_extra_field_values_are_filter_spellings(self):
+        r = self.c.post('/api/v1/field/spool/dried', json={'name': 'Dried', 'field_type': 'boolean'}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        sid = self.register()['spool_ids'][0]
+        self.assertEqual(self.c.patch(f'/api/v1/spool/{sid}', json={'extra': {'dried': 'true'}}, headers=W).status_code, 200)
+        values = self.c.get('/api/v1/field/spool/dried/values').json()
+        self.assertEqual(values, ['true'])
+        for v in values:                                   # every answered value works as a filter
+            self.assertIn(sid, [s['id'] for s in self.c.get('/api/v1/spool', params={'extra.dried': v}).json()])
 
     def test_integer_extra_fields_match_by_value(self):
         r = self.c.post('/api/v1/field/spool/shelf_no', json={'name': 'Shelf', 'field_type': 'integer'}, headers=W)

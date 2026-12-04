@@ -552,10 +552,11 @@ async def diagnose(profile_id: str, request: Request):
         raise HTTPException(400, 'Describe the problem')
     p = await _get(engine, profile_id)
     problem = _str(body, 'problem', 1500)
-    issues = body.get('issues') or []
+    # a missing or null list is empty; any other non-list (0, "", {}) is refused, not read as empty
+    issues = body.get('issues') if body.get('issues') is not None else []
     if not isinstance(issues, list) or not all(isinstance(i, str) and i in profilegen.ISSUES for i in issues):
         raise HTTPException(400, 'Unknown problem category')
-    ids = body.get('images') or []
+    ids = body.get('images') if body.get('images') is not None else []
     if not isinstance(ids, list) or len(ids) > MAX_DIAG_IMAGES:
         raise HTTPException(400, f'Send at most {MAX_DIAG_IMAGES} photos')
     if not ids and not problem:
@@ -570,9 +571,10 @@ async def diagnose(profile_id: str, request: Request):
             raise HTTPException(404, 'Photo not found; upload it again')
         images.append(data)
     related = []
-    if not isinstance(body.get('related') or [], list):
+    related_ids = body.get('related') if body.get('related') is not None else []
+    if not isinstance(related_ids, list):
         raise HTTPException(400, 'related: a list of profile IDs')
-    for rid in (body.get('related') or [])[:2]:
+    for rid in related_ids[:2]:
         if isinstance(rid, str) and rid != profile_id:
             r = await _get(engine, rid[:32])
             related.append({'kind': r.get('kind') or 'filament', 'name': r['name'], 'settings': r['settings']})
