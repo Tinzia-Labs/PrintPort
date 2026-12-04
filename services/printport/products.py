@@ -178,18 +178,56 @@ def _merged(spec: dict, values: dict, source: dict, *, mode: str, actor: str | N
     return current, provenance, applied, skipped
 
 
-def simulate_merges(spec: dict, groups: list[tuple[dict, dict]], *, mode: str,
-                    overwrite_manual: list[str] | None = None) -> None:
-    """Check a sequence of merge_spec calls (values, source) against `spec` in order, without writing: raises the
-    ProductError the first refused call would raise."""
+# inventory columns research may set (the filament table of the native inventory, same database)
+RESEARCH_COLUMNS = ('density', 'diameter', 'weight', 'spool_weight')
+
+
+async def apply_research(engine: AsyncEngine, filament_id: int, *, columns: dict, expected: dict, column_sources: dict,
+                         groups: list[tuple[dict, dict]], overwrite_manual: list[str] | None, actor: str | None) -> dict:
+    """Save confirmed research in one transaction: the inventory columns (checked against the values the owner
+    started from), their provenance and every source group of specification values commit together or not at all.
+    The product row is locked first, so concurrent edits of this product wait instead of interleaving.
+    Returns {'applied', 'skipped', 'before'} (before: the previous inventory column values)."""
+    from services.printport.spoolman_writer import _same
+    if set(columns) - set(RESEARCH_COLUMNS) or set(columns) - set(expected):
+        raise ProductError(400, 'Every changed inventory value needs the value you started from')
+    groups = [(clean_values(values), source) for values, source in groups]
     now = time.time()
-    for values, source in groups:
-        values = clean_values(values)              # the same input validation merge_spec runs first
-        current, provenance, _, _ = _merged(spec, values, source, mode=mode, actor=None, now=now,
-                                            overwrite_manual=overwrite_manual)
-        spec = {**{k: current.get(k) for k in COLUMN_FIELDS},
-                'specs': {k: current[k] for k in SPEC_FIELDS if current.get(k) not in (None, '')},
-                'provenance': provenance, 'locks': spec['locks']}
+    applied, skipped, before = [], {}, {}
+    async with engine.begin() as c:
+        await _lock_product(c, filament_id)
+        if columns:
+            names = sorted(columns)                                  # fixed column names, never user text
+            row = (await c.execute(text('SELECT ' + ', '.join(names) + ' FROM filament WHERE id = :f'),
+                                   {'f': filament_id})).mappings().first()
+            if row is None:
+                raise ProductError(404, 'No such product')
+            before = {k: row[k] for k in names}
+            if any(not _same(before[k], expected[k]) for k in names):
+                raise ProductError(409, 'Changed by someone else since you opened it')
+            await c.execute(text('UPDATE filament SET ' + ', '.join(f'{k} = :{k}' for k in names) + ' WHERE id = :f'),
+                            {**columns, 'f': filament_id})
+            applied += names
+        exists = (await c.execute(select(pp_filament_spec).where(pp_filament_spec.c.filament_id == filament_id)
+                                  .with_for_update())).first()
+        spec = _row_spec(exists)
+        spec['provenance'] = {**spec['provenance'], **{k: {**v, 'at': now} for k, v in column_sources.items()
+                                                      if k in COLUMN_PROVENANCE and isinstance(v, dict)}}
+        for values, source in groups:                              # in order, as separate saves would run
+            current, provenance, ok, kept = _merged(spec, values, source, mode='replace', actor=actor, now=now,
+                                                    overwrite_manual=overwrite_manual)
+            spec = {**{k: current.get(k) for k in COLUMN_FIELDS},
+                    'specs': {k: current[k] for k in SPEC_FIELDS if current.get(k) not in (None, '')},
+                    'provenance': provenance, 'locks': spec['locks']}
+            applied += ok
+            skipped.update(kept)
+        row = {k: spec.get(k) for k in COLUMN_FIELDS}
+        row.update(specs=spec['specs'], provenance=spec['provenance'], locks=list(spec['locks']), updated_at=now)
+        if exists is None:
+            await c.execute(insert(pp_filament_spec).values(filament_id=filament_id, **row))
+        else:
+            await c.execute(update(pp_filament_spec).where(pp_filament_spec.c.filament_id == filament_id).values(**row))
+    return {'applied': applied, 'skipped': skipped, 'before': before}
 
 
 async def merge_spec(engine: AsyncEngine, filament_id: int, values: dict, source: dict, *, mode: str,

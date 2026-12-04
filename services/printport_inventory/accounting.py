@@ -151,12 +151,14 @@ def reverse(conn: Connection, event_uid: str, *, actor: str | None) -> dict:
     event = _event(conn, event_uid, lock=True)
     if not event or event['state'] not in ('applied', 'reversed'):
         raise AccountingError(409, 'Only applied usage can be reversed')
-    # The reversal is found by the event it reverses (retries return it) and named after the event's unique row
-    # id: a name derived from the event uid could be truncated, so two long uids would collide.
+    # The reversal is found by the event it reverses (retries return it, also reversals named the older way) and
+    # named after the event's unique row id: a name derived from the event uid could be truncated, so two long uids
+    # would collide. '!' is outside UID_RE, so the name can never equal a client event id or an older reversal name
+    # ('reverse:' + an event id), e.g. the reversal of an event whose id is the digits of this row id.
     prior = conn.execute(text('SELECT event_uid FROM pp_usage_event WHERE reverses_id = :r'), {'r': event['id']}).first()
     if prior:
         return _event(conn, prior[0])
-    rev_uid = f'reverse:{event["id"]}'
+    rev_uid = f'reverse!{event["id"]}'
     if _event(conn, rev_uid):
         raise AccountingError(409, 'The reversal id is already used by another event')
     conn.execute(text("UPDATE pp_usage_event SET state = 'reversed' WHERE event_uid = :u AND state = 'applied'"), {'u': event_uid})

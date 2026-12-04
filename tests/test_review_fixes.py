@@ -497,6 +497,14 @@ class InventoryBackupTests(unittest.TestCase):
         self.assertNotIn(self.dbm.BACKUP_NAME + '.dropping', names)
         oldest_published = (folder / (self.dbm.BACKUP_NAME + '.3')).read_bytes()
         self.assertTrue(oldest_published in published)
+        # the rotation really published the updated database, not just a cleanup of .dropping
+        import sqlite3
+        c = sqlite3.connect(folder / self.dbm.BACKUP_NAME)
+        try:
+            self.assertIn(('v9',), c.execute('SELECT v FROM t').fetchall())
+        finally:
+            c.close()
+        self.assertNotIn((folder / self.dbm.BACKUP_NAME).read_bytes(), published)
 
     def test_backup_has_an_overall_deadline(self):
         import sqlite3

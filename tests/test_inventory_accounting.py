@@ -137,6 +137,56 @@ class Base:
         await self.tx(acct.apply, c, actor='alice')
         assert await self.used() == 0
 
+    async def _applied(self, uid, grams=10):
+        await self.tx(acct.record, event_uid=uid, spool_id=1, kind='manual', source='person', weight_g=grams)
+        await self.tx(acct.apply, uid, actor='alice')
+        return (await self.tx(lambda c: acct._event(c, uid)))['id']
+
+    async def _legacy_reversal(self, name, reverses_id, grams):
+        """A reversal written by the earlier naming scheme ('reverse:' + the event uid)."""
+        async with self.engine.begin() as c:
+            await c.execute(text(
+                "INSERT INTO pp_usage_event (event_uid, spool_id, kind, weight_g, state, reverses_id, applied_at, "
+                "source, data, created_at) VALUES (:u, 1, 'correction', :w, 'applied', :r, 0, 'reversal', '{}', 0)"),
+                {'u': name, 'w': -grams, 'r': reverses_id})
+            await c.execute(text("UPDATE pp_usage_event SET state = 'reversed' WHERE id = :r"), {'r': reverses_id})
+            await c.execute(text('UPDATE spool SET used_weight = used_weight - :g WHERE id = 1'), {'g': grams})
+
+    async def t_reversal_names_never_collide_with_older_reversals(self):
+        # an older reversal named after an event uid made of digits equals "reverse:" + another event's row id
+        target = await self._applied(self.uid(), 20)
+        legacy_uid = f'{target:08d}'                     # a valid client uid that looks like a row id
+        legacy = await self._applied(legacy_uid, 5)
+        await self._legacy_reversal(f'reverse:{target}', legacy, 5)
+        used = await self.used()
+        target_uid = (await self.tx(lambda c: c.execute(text('SELECT event_uid FROM pp_usage_event WHERE id = :i'),
+                                                        {'i': target}).scalar_one()))
+        rev = await self.tx(acct.reverse, target_uid, actor='alice')       # no 409
+        assert rev['reverses_id'] == target and rev['event_uid'] != f'reverse:{target}'
+        assert abs(await self.used() - (used - 20)) < 1e-9
+
+    async def t_long_uids_with_a_shared_prefix_get_separate_reversals(self):
+        prefix = 'evt-' + 'x' * 120
+        a, b = prefix + '-aaa', prefix + '-bbb'
+        await self._applied(a[:128], 7)
+        await self._applied(b[:128], 9)
+        ra = await self.tx(acct.reverse, a[:128], actor='alice')
+        rb = await self.tx(acct.reverse, b[:128], actor='alice')
+        assert ra['event_uid'] != rb['event_uid'] and ra['reverses_id'] != rb['reverses_id']
+        assert abs(await self.used()) < 1e-9
+
+    async def t_retry_returns_an_older_reversal(self):
+        uid = self.uid()
+        eid = await self._applied(uid, 12)
+        await self._legacy_reversal(f'reverse:{uid}', eid, 12)
+        used = await self.used()
+        again = await self.tx(acct.reverse, uid, actor='alice')
+        assert again['event_uid'] == f'reverse:{uid}'                     # the existing one, nothing new
+        assert abs(await self.used() - used) < 1e-9
+        n = await self.tx(lambda c: c.execute(text('SELECT count(*) FROM pp_usage_event WHERE reverses_id = :r'),
+                                              {'r': eid}).scalar_one())
+        assert n == 1
+
     async def t_shadow_refuses(self):
         await self.tx(lambda conn: eng.set_authority_sync(conn, 'shadow', 'test'))
         u = self.uid()

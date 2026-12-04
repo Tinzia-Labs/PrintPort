@@ -198,5 +198,131 @@ class ResearchApiTests(ProductEnv):
         spec = self.c.get(f'/api/inventory/product/{fid}').json()['spec']
         self.assertNotEqual(spec['specs'].get('drying_hours'), 5, 'the earlier group was not saved')
 
+class ResearchAtomicityTests(ProductEnv):
+    """Applying research is one transaction: inventory columns, their provenance and every source group commit
+    together or not at all, and concurrent applies to one product never interleave."""
+    SRC = {'source': 'product-page', 'url': 'https://example.com/a', 'evidence': 'synthetic'}
+
+    def _state(self, reg):
+        fil = self.c.get(f'/api/inventory/spool/{reg["spool_ids"][0]}').json()['spool']['filament']
+        spec = self.c.get(f'/api/inventory/product/{reg["filament_id"]}').json()['spec']
+        return fil.get('density'), spec['specs'], spec['provenance']
+
+    def test_an_interrupted_apply_leaves_nothing_behind(self):
+        from sqlalchemy import event
+        from services.printport.app import app
+        reg = self.register()
+        before = self._state(reg)
+        engine = app.state.native.engine.sync_engine
+        seen = []
+
+        def lost(conn, cursor, statement, params, context, executemany):
+            if 'pp_filament_spec' in statement and statement.lstrip().upper().startswith(('INSERT', 'UPDATE')):
+                seen.append(statement)
+                raise RuntimeError('connection lost')      # the first specification write, after the column update
+        event.listen(engine, 'before_cursor_execute', lost)
+        try:
+            with self.assertRaises(Exception):
+                r = self.c.post(f'/api/inventory/product/{reg["filament_id"]}/research/apply', headers=W, json={
+                    'items': [{'key': 'density', 'value': 1.31, 'source': self.SRC},
+                              {'key': 'drying_hours', 'value': 6, 'source': self.SRC}],
+                    'expected': {'density': before[0]}})
+                if r.status_code >= 500:
+                    raise RuntimeError(r.text)
+        finally:
+            event.remove(engine, 'before_cursor_execute', lost)
+        self.assertTrue(seen)
+        self.assertEqual(self._state(reg), before, 'no column, specification or provenance change was kept')
+
+    def test_a_concurrent_edit_never_leaves_a_partial_apply(self):
+        import asyncio
+        import concurrent.futures
+        import time
+        reg = self.register()
+        fid = reg['filament_id']
+        start = {**self.SRC, 'url': 'https://example.com/start'}           # researched, not manual: replaceable
+        self.assertEqual(self.c.post(f'/api/inventory/product/{fid}/research/apply', headers=W, json={'items': [
+            {'key': 'nozzle_temp_min', 'value': 190, 'source': start},
+            {'key': 'nozzle_temp_max', 'value': 260, 'source': start}]}).status_code, 200)
+        density = self._state(reg)[0]
+        real, calls = products._lock_product, []
+
+        async def slow(c, filament_id):
+            await real(c, filament_id)
+            calls.append(1)
+            if len(calls) == 1:
+                await asyncio.sleep(0.4)               # the research apply holds the product; the edit arrives now
+        apply = {'items': [{'key': 'density', 'value': 1.31, 'source': self.SRC},
+                           {'key': 'nozzle_temp_min', 'value': 250, 'source': self.SRC}],
+                 'expected': {'density': density}}
+        with patch.object(products, '_lock_product', slow), concurrent.futures.ThreadPoolExecutor(2) as pool:
+            a = pool.submit(self.c.post, f'/api/inventory/product/{fid}/research/apply', headers=W, json=apply)
+            time.sleep(0.15)
+            b = pool.submit(self.c.put, f'/api/inventory/product/{fid}/spec', headers=W,
+                            json={'values': {'nozzle_temp_max': 230}})
+            a, b = a.result(), b.result()
+        value, specs, prov = self._state(reg)
+        self.assertNotEqual((a.status_code, b.status_code), (200, 200), 'min 250 and max 230 cannot both be saved')
+        if a.status_code == 200:
+            self.assertEqual((value, specs['nozzle_temp_min'], prov['density']['url']), (1.31, 250, self.SRC['url']))
+        else:
+            self.assertEqual(value, density, 'a refused apply changed no inventory value')
+            self.assertNotEqual(prov.get('density', {}).get('url'), self.SRC['url'])
+
+    def test_concurrent_applies_do_not_interleave(self):
+        import asyncio
+        import concurrent.futures
+        reg = self.register()
+        density = self._state(reg)[0]
+        real = products._lock_product
+
+        async def slow(c, filament_id):
+            await real(c, filament_id)
+            await asyncio.sleep(0.2)                   # the other request arrives while this one holds the product
+        bodies = [{'items': [{'key': 'density', 'value': v, 'source': {**self.SRC, 'url': f'https://example.com/{v}'}},
+                             {'key': 'drying_hours', 'value': h, 'source': {**self.SRC, 'url': f'https://example.com/{v}'}}],
+                   'expected': {'density': density}} for v, h in ((1.30, 5), (1.35, 7))]
+        with patch.object(products, '_lock_product', slow), concurrent.futures.ThreadPoolExecutor(2) as pool:
+            done = list(pool.map(lambda b: self.c.post(f'/api/inventory/product/{reg["filament_id"]}/research/apply',
+                                                       headers=W, json=b), bodies))
+        self.assertEqual(sorted(r.status_code for r in done), [200, 409], [r.text[:200] for r in done])
+        won = bodies[[r.status_code for r in done].index(200)]
+        value, specs, prov = self._state(reg)
+        self.assertEqual(value, won['items'][0]['value'])
+        self.assertEqual(specs['drying_hours'], won['items'][1]['value'], 'the refused request wrote nothing')
+        self.assertEqual(prov['density']['url'], prov['drying_hours']['url'])
+
+
+@unittest.skipUnless(__import__('os').environ.get('PRINTPORT_TEST_PG'), 'PRINTPORT_TEST_PG not set')
+class PostgresResearchAtomicityTests(ResearchAtomicityTests):
+    """The same on an isolated PostgreSQL database (production uses PostgreSQL)."""
+    DB = 'pp_research_test'
+
+    def setUp(self):
+        import asyncio
+        import os
+        from sqlalchemy import text
+        from sqlalchemy.ext.asyncio import create_async_engine
+        from sqlalchemy.pool import NullPool
+        from services.printport_inventory import engine as eng
+        base = os.environ['PRINTPORT_TEST_PG'].rstrip('/')
+
+        async def recreate():
+            e = create_async_engine(base + '/postgres', isolation_level='AUTOCOMMIT')
+            async with e.connect() as c:
+                await c.execute(text(f'DROP DATABASE IF EXISTS {self.DB} WITH (FORCE)'))
+                await c.execute(text(f'CREATE DATABASE {self.DB}'))
+            await e.dispose()
+        asyncio.run(recreate())
+        self.EXTRA_ENV = {'PRINTPORT_DATABASE_URL': f'{base}/{self.DB}'}
+        pool = patch.object(eng, 'create_async_engine', lambda url, **kw: create_async_engine(url, poolclass=NullPool))
+        pool.start()
+        self.addCleanup(pool.stop)
+        super().setUp()
+
+    def test_runs_on_postgresql(self):
+        from services.printport.app import app
+        self.assertEqual(app.state.native.engine.url.get_backend_name(), 'postgresql')
+
 if __name__ == '__main__':
     unittest.main()

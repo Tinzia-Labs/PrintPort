@@ -14,6 +14,8 @@ the source it came from and is applied only after review.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import logging
 import sqlite3
 
 from fastapi import APIRouter, HTTPException, Request
@@ -21,6 +23,8 @@ from fastapi import APIRouter, HTTPException, Request
 from services.printport import products
 from services.printport.api_store import actor, inventory_writes_enabled, write_body
 from services.printport.spoolman_writer import SpoolmanWriteError
+
+log = logging.getLogger('printport')
 
 router = APIRouter()
 
@@ -302,7 +306,8 @@ async def spec_candidates(app, text: dict, net_weight=None, diameter=None) -> di
 async def apply_research(filament_id: int, request: Request):
     """Save the research values the owner confirmed, each with its own source. An edited value is saved as the
     owner's (manual) value. Locked fields and manually entered values are kept unless listed in overwrite_manual.
-    Inventory columns (density, weights, diameter) go through the normal edit with expected values."""
+    Inventory columns (density, weights, diameter) are checked against the values the owner started from. Everything
+    is saved in one transaction: nothing is written when any part is refused."""
     from services.printport import research
     engine = _writable(request)
     body = await write_body(request)
@@ -333,35 +338,42 @@ async def apply_research(filament_id: int, request: Request):
                 columns[key], column_sources[key] = value, src
             else:
                 spec_groups.setdefault(tuple(sorted(src.items())), {})[key] = value
-        # before the first write, replay the source groups in the order they are saved, exactly as merge_spec will
-        # (locks and kept manual values included): neither the inventory columns nor an earlier group is committed
-        # when a later group would be refused
-        if spec_groups:
-            products.simulate_merges(await products.get_spec(engine, filament_id),
-                                     [(values, dict(src)) for src, values in spec_groups.items()],
-                                     mode='replace', overwrite_manual=overwrite)
     except products.ProductError as exc:
         _raise(exc)
-    applied, skipped = [], {}
+    writer = None
     if columns:
         from services.printport.api_store import _writer
-        from services.printport.spoolman_writer import SpoolmanWriteError
-        try:
-            await _writer(request).edit('filament', filament_id, {'changes': columns, 'expected': {k: expected[k] for k in columns}},
-                                        actor(request))
-        except SpoolmanWriteError as exc:
-            raise HTTPException(exc.status, str(exc)) from exc
-        await products.note_column_provenance(engine, filament_id, column_sources)
-        applied += list(columns)
+        writer = _writer(request)
+    who = actor(request)
     try:
-        for src, values in spec_groups.items():
-            r = await products.merge_spec(engine, filament_id, values, dict(src), mode='replace', actor=actor(request),
-                                          audit=_audit(request), overwrite_manual=overwrite)
-            applied += r['applied']
-            skipped.update(r['skipped'])
+        # one transaction for the inventory columns, their provenance and every source group; the writer's lock
+        # keeps this in step with other inventory edits made through Printport
+        async with writer.lock if writer is not None else contextlib.nullcontext():
+            r = await products.apply_research(engine, filament_id, columns=columns, expected=expected,
+                                              column_sources=column_sources, overwrite_manual=overwrite, actor=who,
+                                              groups=[(values, dict(src)) for src, values in spec_groups.items()])
     except products.ProductError as exc:
         _raise(exc)
-    return {'applied': applied, 'skipped': skipped}
+    if columns:
+        writer.store.audit(who, 'spoolman.filament.edit', filament_id, {'fields': sorted(columns), 'before': r['before']})
+        await _filament_event(filament_id)
+    spec_applied = [k for k in r['applied'] if k not in columns]
+    audit = _audit(request)
+    if audit and (spec_applied or r['skipped']):
+        audit(who, 'product.spec.replace', filament_id, {'fields': spec_applied, 'source': 'research',
+                                                                  'skipped': r['skipped']})
+    return {'applied': r['applied'], 'skipped': r['skipped']}
+
+
+async def _filament_event(filament_id: int) -> None:
+    """Tell inventory subscribers the filament changed (as the inventory API does after its own edits)."""
+    try:
+        from services.printport_inventory.core.api.v1.models import EventType
+        from services.printport_inventory.core.database import database as inventory_db, filament as filament_db
+        async for db in inventory_db.get_db_session():
+            await filament_db.filament_changed(await filament_db.get_by_id(db, filament_id), EventType.UPDATED)
+    except Exception:
+        log.exception('Could not notify inventory subscribers about filament %s', filament_id)
 
 
 # -- spool history ---------------------------------------------------------------------------
