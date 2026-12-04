@@ -344,21 +344,45 @@ class ProfileBuilderApiTests(_Base):
         prof = self.c.post('/api/profiles', json={'name': 'Linked', 'filament_id': self.fid, 'printer_id': self.printer,
                                                   'printer_model': 'K2', 'nozzle': '0.4', 'settings': {}}, headers=W).json()
         self.assertIn('K2', self._diagnosis_context(prof['id'])['printer_label'] or '')
-        r = self.c.patch(f'/api/profiles/{prof["id"]}', json={'printer_model': 'Ender-3 V3'}, headers=W)
+        r = self.c.patch(f'/api/profiles/{prof["id"]}', json={'printer_model': 'K2 Plus'}, headers=W)
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIsNone(self.c.get(f'/api/profiles/{prof["id"]}').json()['profile']['printer_id'])
-        self.assertNotIn('K2', self._diagnosis_context(prof['id'])['printer_label'] or '')
+        self.assertEqual(self._diagnosis_context(prof['id'])['printer_label'], 'Creality K2 Plus')   # its own model, not the K2
         # an edit that names the same model keeps the link
         prof2 = self.c.post('/api/profiles', json={'name': 'Kept', 'filament_id': self.fid, 'printer_id': self.printer,
                                                    'printer_model': 'K2', 'nozzle': '0.4', 'settings': {}}, headers=W).json()
         self.c.patch(f'/api/profiles/{prof2["id"]}', json={'name': 'Kept 2'}, headers=W)
         self.assertEqual(self.c.get(f'/api/profiles/{prof2["id"]}').json()['profile']['printer_id'], self.printer)
 
+    def test_a_model_edit_overrides_the_generation_record_of_a_generated_profile(self):
+        from sqlalchemy import update
+        from services.printport_inventory.schema import pp_profile
+        from services.printport.app import app
+        prof = self.c.post('/api/profiles', json={'name': 'Generated', 'filament_id': self.fid, 'printer_model': 'K2',
+                                                  'nozzle': '0.4', 'settings': {}}, headers=W).json()
+
+        async def generated():
+            async with app.state.native.engine.begin() as c:
+                await c.execute(update(pp_profile).where(pp_profile.c.id == prof['id']).values(
+                    provenance={'_generation': {'printer_model': 'Creality K2', 'nozzle': '0.4', 'slicer': 'crealityprint'}}))
+        asyncio.run(generated())
+        k2 = self._diagnosis_context(prof['id'])
+        self.assertEqual(k2['printer_label'], 'Creality K2')
+        self.assertTrue(k2['limits'])
+        self.c.patch(f'/api/profiles/{prof["id"]}', json={'printer_model': 'Ender-3 V3'}, headers=W)
+        ender = self._diagnosis_context(prof['id'])
+        self.assertIsNone(ender['printer_label'])          # no K2 label and no K2 machine limits
+        self.assertNotEqual(ender['limits'], k2['limits'])
+        self.c.patch(f'/api/profiles/{prof["id"]}', json={'printer_model': 'K2 Plus'}, headers=W)
+        self.assertEqual(self._diagnosis_context(prof['id'])['printer_label'], 'Creality K2 Plus')
+        self.c.patch(f'/api/profiles/{prof["id"]}', json={'printer_model': 'K2 Combo'}, headers=W)   # same family
+        self.assertEqual(self._diagnosis_context(prof['id'])['printer_label'], 'Creality K2')
+
     def test_an_existing_profile_whose_link_names_another_model_gets_no_printer_context(self):
         prof = self.c.post('/api/profiles', json={'name': 'Conflicting', 'filament_id': self.fid, 'printer_id': self.printer,
-                                                  'printer_model': 'Ender-3 V3', 'nozzle': '0.4', 'settings': {}}, headers=W).json()
+                                                  'printer_model': 'K2 Pro', 'nozzle': '0.4', 'settings': {}}, headers=W).json()
         self.assertEqual(self.c.get(f'/api/profiles/{prof["id"]}').json()['profile']['printer_id'], self.printer)
-        self.assertNotIn('K2', self._diagnosis_context(prof['id'])['printer_label'] or '')
+        self.assertEqual(self._diagnosis_context(prof['id'])['printer_label'], 'Creality K2 Pro')    # not the linked K2
 
     def test_an_unknown_printer_family_keeps_its_link_whatever_its_name(self):
         from services.printport import profilegen
@@ -368,9 +392,34 @@ class ProfileBuilderApiTests(_Base):
         k2 = {'id': 'k', 'name': 'Creality K2 Combo', 'adapter': 'creality-k2', 'model': None, 'manufacturer': None}
         self.assertTrue(profilegen.link_agrees(k2, 'K2'))
         self.assertTrue(profilegen.link_agrees(k2, 'Creality K2'))
-        self.assertFalse(profilegen.link_agrees(k2, 'K2 Plus'))
-        self.assertFalse(profilegen.link_agrees(k2, 'Ender-3 V3'))
+        self.assertTrue(profilegen.link_agrees(k2, 'K2 Combo'))           # a variant of the same family
+        self.assertTrue(profilegen.link_agrees(k2, 'Workshop printer'))   # a custom name is never a conflict
+        self.assertTrue(profilegen.link_agrees(k2, 'Ender-3 V3'))         # nor is a family Printport does not know
+        self.assertFalse(profilegen.link_agrees(k2, 'K2 Plus'))           # two known, different models
         self.assertFalse(profilegen.link_agrees(None, 'K2'))
+        custom = {'id': 'c', 'name': 'Shop floor 3', 'adapter': 'moonraker', 'model': 'Custom CoreXY', 'manufacturer': None}
+        self.assertTrue(profilegen.link_agrees(custom, 'K2'))
+
+    def test_custom_and_unknown_printer_names_keep_their_link_through_edits(self):
+        from services.printport_inventory.schema import pp_printer
+        from services.printport.app import app
+
+        async def add():
+            async with app.state.native.engine.begin() as c:
+                await c.execute(pp_printer.insert().values(id='voron00000000001', name='Voron', adapter='moonraker',
+                                                           address='http://10.0.0.8:7125', capabilities={}, config={}, enabled=False))
+        asyncio.run(add())
+        prof = self.c.post('/api/profiles', json={'name': 'V', 'filament_id': self.fid, 'printer_id': 'voron00000000001',
+                                                  'printer_model': 'Voron 2.4 350', 'nozzle': '0.4', 'settings': {}}, headers=W).json()
+        for model in ('Voron 2.4 300', 'My corexy', 'K2'):
+            self.assertEqual(self.c.patch(f'/api/profiles/{prof["id"]}', json={'printer_model': model}, headers=W).status_code, 200)
+            self.assertEqual(self.c.get(f'/api/profiles/{prof["id"]}').json()['profile']['printer_id'], 'voron00000000001', model)
+        self.assertIn('Voron', self._diagnosis_context(prof['id'])['printer_label'] or '')
+        k2 = self.c.post('/api/profiles', json={'name': 'K', 'filament_id': self.fid, 'printer_id': self.printer,
+                                                'printer_model': 'K2', 'nozzle': '0.4', 'settings': {}}, headers=W).json()
+        self.c.patch(f'/api/profiles/{k2["id"]}', json={'printer_model': 'K2 Combo'}, headers=W)
+        self.assertEqual(self.c.get(f'/api/profiles/{k2["id"]}').json()['profile']['printer_id'], self.printer)
+        self.assertIn('K2', self._diagnosis_context(k2['id'])['printer_label'] or '')
 
     def test_diagnosis_recorded_and_applied_with_confirmation(self):
         prof = self.c.post('/api/profiles', json={'name': 'Mine', 'filament_id': self.fid, 'printer_id': self.printer, 'nozzle': '0.4',

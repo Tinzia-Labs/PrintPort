@@ -497,7 +497,7 @@ def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
             converter = int if field_type == ExtraFieldType.integer_range else float
             range_conditions = []
             try:
-                cast_type = sqlalchemy.Integer if field_type == ExtraFieldType.integer_range else sqlalchemy.Float
+                cast_type = sqlalchemy.Numeric if field_type == ExtraFieldType.integer_range else sqlalchemy.Float
                 if min_val_str:
                     # stored_min >= filter_min: the range starts at or after the requested minimum.
                     stored_min = sqlalchemy.cast(_JsonArrayFirstElement(field_table.value), cast_type)
@@ -563,7 +563,7 @@ def extra_field_sort_expr(value: ColumnElement, field_type: ExtraFieldType) -> C
     if field_type == ExtraFieldType.float:
         return sqlalchemy.cast(value, sqlalchemy.Float)
     if field_type in (ExtraFieldType.integer_range, ExtraFieldType.float_range):
-        cast_type = sqlalchemy.Integer if field_type == ExtraFieldType.integer_range else sqlalchemy.Float
+        cast_type = sqlalchemy.Numeric if field_type == ExtraFieldType.integer_range else sqlalchemy.Float
         # Use dialect-specific JSON first-element extraction, then cast to numeric.
         return sqlalchemy.cast(_JsonArrayFirstElement(value), cast_type)
     return value

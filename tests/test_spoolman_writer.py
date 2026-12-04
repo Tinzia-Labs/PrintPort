@@ -112,6 +112,13 @@ class MalformedReplyTests(unittest.IsolatedAsyncioTestCase):
         self.replies = {'/api/v1/filament/7': None}
         with self.assertRaises(SpoolmanWriteError):
             await self.writer.resolve_filament({'existing_id': 7}, 'a')
+        # a matching vendor without its id is malformed, never a KeyError past the error handling
+        self.replies = {'/api/v1/vendor': [{'name': 'Acme'}]}
+        with self.assertRaises(SpoolmanWriteError) as caught:
+            await self.writer.resolve_vendor('Acme')
+        self.assertEqual(caught.exception.status, 502)
+        self.replies = {'/api/v1/field/spool': [{'key': 'rank', 'name': 'Rank'}]}
+        self.assertEqual(await self.writer._get('/field/spool'), [{'key': 'rank', 'name': 'Rank'}])
 
     async def test_well_formed_replies_pass(self):
         self.replies = {'/api/v1/filament/7': {'id': 7}, '/api/v1/vendor': [{'id': 1, 'name': 'V'}]}

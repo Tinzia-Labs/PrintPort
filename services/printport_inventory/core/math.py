@@ -2,6 +2,7 @@
 
 # ruff: noqa: PLR2004
 
+import re
 import math
 
 
@@ -79,6 +80,19 @@ def delta_e(lab_a: list[float], lab_b: list[float]) -> float:
     delta_h_kh_sh = delta_h / sh
     i = delta_l_kl_sl * delta_l_kl_sl + delta_c_kc_sc * delta_c_kc_sc + delta_h_kh_sh * delta_h_kh_sh
     return math.sqrt(i) if i > 0 else 0
+
+
+_STORED_HEX = re.compile(r"#?[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?")
+
+
+def stored_hex_to_rgb(value: object) -> list[int] | None:
+    """RGB of a stored colour, or None unless it is exactly 6 or 8 hexadecimal digits (an optional #).
+
+    hex_to_rgb reads only the first six characters, so a malformed value such as ``0000ffZZ`` would otherwise pass
+    as blue."""
+    if not isinstance(value, str) or not _STORED_HEX.fullmatch(value.strip()):
+        return None
+    return hex_to_rgb(value.strip())
 
 
 def hex_to_rgb(hex_code: str) -> list[int]:

@@ -522,9 +522,15 @@ async def _linked_printer(request: Request, p: dict) -> dict | None:
 async def _profile_context(request: Request, p: dict) -> dict:
     printer = await _linked_printer(request, p)
     gen = (p.get('provenance') or {}).get('_generation') or {}
-    model = profilegen.printer_model(printer) or gen.get('printer_model') or \
-        (('Creality ' + p['printer_model']) if p.get('printer_model') and ('Creality ' + p['printer_model']) in MODELS else
-         p.get('printer_model') if p.get('printer_model') in MODELS else None)
+    own = (('Creality ' + p['printer_model']) if p.get('printer_model') and ('Creality ' + p['printer_model']) in MODELS else
+           p.get('printer_model') if p.get('printer_model') in MODELS else None)
+    # The generation record only fills in for a profile that names no model, or still names the family it was
+    # generated for: once printer_model is edited to anything else, the stale record no longer supplies machine
+    # limits (printer links are unaffected; see profilegen.link_agrees).
+    named = profilegen.printer_model({'name': p.get('printer_model')}) if p.get('printer_model') else None
+    generated = gen.get('printer_model') if not p.get('printer_model') or (
+        named and named == profilegen.printer_model({'name': gen.get('printer_model')})) else None
+    model = profilegen.printer_model(printer) or own or generated
     nozzle = str(p.get('nozzle') or gen.get('nozzle') or '0.4')
     try:
         nozzle_mm = float(nozzle)

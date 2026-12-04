@@ -67,10 +67,17 @@ export function initSpoolDetail(ctx) {
   // Each loader writes into the state of the spool it was started for (owner, captured before any request): a late
   // answer (or failure) for spool A never replaces what is shown for spool B. If A is shown again by then (a new state
   // object), the answer goes to that one. Returns whether the owner's spool is still the one displayed.
+  // Only the latest product request per spool is applied: an older answer that arrives after a newer one (for
+  // example a reload from before a save, finishing after the post-save reload) is dropped, so it can never put
+  // superseded specifications or locks back on screen for the next save to submit.
+  const productSeq = new Map();
   async function loadProduct(fid, owner = state) {
+    const seq = (productSeq.get(owner.id) || 0) + 1;
+    productSeq.set(owner.id, seq);
     let product;
     try { product = await json('GET', `/api/inventory/product/${fid}`); }
     catch (e) { product = {error: e.message}; }
+    if (productSeq.get(owner.id) !== seq) return false;
     const target = state.id === owner.id ? state : owner;
     target.product = product;
     return target === state;

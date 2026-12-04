@@ -24,7 +24,7 @@ from services.printport_inventory.core.database import filament as filament_db
 from services.printport_inventory.core.database import models
 from services.printport_inventory.core.database.utils import LIKE_ESCAPE, escape_like
 from services.printport_inventory.core.extra_field_registry import EntityType, ExtraFieldType, get_extra_fields
-from services.printport_inventory.core.math import delta_e, hex_to_rgb, rgb_to_lab
+from services.printport_inventory.core.math import delta_e, hex_to_rgb, rgb_to_lab, stored_hex_to_rgb
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -487,10 +487,9 @@ def _filament_color_distance(filament: models.Filament, query_lab: list[float]) 
     colors += [c.strip() for c in (filament.multi_color_hexes or "").split(",") if c.strip()]
     distances = []
     for color in colors:
-        try:
-            distances.append(delta_e(query_lab, rgb_to_lab(hex_to_rgb(color))))
-        except (ValueError, TypeError):      # a malformed stored colour is skipped, as find_by_color skips it
-            continue
+        rgb = stored_hex_to_rgb(color)      # a malformed stored colour is skipped, as find_by_color skips it
+        if rgb is not None:
+            distances.append(delta_e(query_lab, rgb_to_lab(rgb)))
     return min(distances, default=float("inf"))
 
 

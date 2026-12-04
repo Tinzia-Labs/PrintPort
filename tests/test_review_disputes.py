@@ -447,13 +447,35 @@ class InventoryApiTests(ProductEnv):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn(fid, [m['filament']['id'] for m in r.json().get('filaments', [])])
 
+    def test_a_malformed_suffix_is_never_read_as_a_colour(self):
+        from services.printport_inventory.core.math import stored_hex_to_rgb
+        self.assertIsNone(stored_hex_to_rgb('0000ffZZ'))
+        self.assertIsNone(stored_hex_to_rgb('0000ff0'))
+        self.assertEqual(stored_hex_to_rgb('#0000FF80'), [0, 0, 255])
+        fid = self.register()['filament_id']
+        self._filament_row(fid, color_hex=None, multi_color_hexes='0000ffZZ,ff0000', multi_color_direction='coaxial')
+        ids = [f['id'] for f in self.c.get('/api/v1/filament', params={'color_hex': '0000ff'}).json()]
+        self.assertNotIn(fid, ids)
+        r = self.c.get('/api/v1/search', params={'q': '#0000ff'})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertNotIn(fid, [m['filament']['id'] for m in r.json().get('filaments', [])])
+
     def test_colour_lookup_matches_a_multi_colour_value_on_a_legacy_row(self):
         fid = self.register()['filament_id']
         self._filament_row(fid, color_hex='34276E', multi_color_hexes='FFFF00,00FFFF', multi_color_direction='coaxial')
         ids = [f['id'] for f in self.c.get('/api/v1/filament', params={'color_hex': 'FFFF00'}).json()]
         self.assertIn(fid, ids)
 
-    def test_a_weight_patch_with_a_change_to_its_basis_changes_nothing(self):
+    def test_a_combined_editor_save_of_initial_and_remaining_weight_is_applied_whole(self):
+        sid = self.register()['spool_ids'][0]
+        # what the spool editor's Save sends when both are changed: one PATCH
+        r = self.c.patch(f'/api/v1/spool/{sid}', json={'initial_weight': 1200, 'remaining_weight': 900,
+                                                       'location': 'Shelf Y'}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        after = self.c.get(f'/api/v1/spool/{sid}').json()
+        self.assertEqual((after['initial_weight'], after['used_weight'], after['location']), (1200, 300, 'Shelf Y'))
+
+    def test_an_impossible_combined_edit_is_refused_before_anything_is_saved(self):
         res = self.register()
         sid, fid = res['spool_ids'][0], res['filament_id']
         self._filament_row(fid, weight=None)
@@ -463,11 +485,53 @@ class InventoryApiTests(ProductEnv):
                                                        'location': 'Shelf Z'}, headers=W)
         self.assertEqual(r.status_code, 400, r.text)
         self.assertEqual(self.c.get(f'/api/v1/spool/{sid}').json(), before)
-        # each change on its own still works
-        self.assertEqual(self.c.patch(f'/api/v1/spool/{sid}', json={'remaining_weight': 900, 'location': 'Shelf Z'},
-                                      headers=W).status_code, 200)
+
+    def test_a_concurrent_edit_cannot_interleave_with_a_combined_weight_edit(self):
+        """Drives the guard directly with an inventory app that yields after saving: without the per-spool lock, a
+        concurrent clear of initial_weight lands between the saved fields and the weight correction."""
+        import asyncio as aio
+        import json as _json
+        from sqlalchemy import text
+        from services.printport.app import app
+        from services.printport_inventory import usage_guard
+        res = self.register()
+        sid, fid = res['spool_ids'][0], res['filament_id']
+        self._filament_row(fid, weight=None)
+        self.assertEqual(self.c.patch(f'/api/v1/spool/{sid}', json={'initial_weight': 1000}, headers=W).status_code, 200)
+        engine = app.state.native.engine
+
+        async def inventory(scope, receive, send):           # stands in for the v1 app: save, then yield
+            if scope['method'] == 'PATCH':
+                body = _json.loads((await receive())['body'] or b'{}')
+                async with engine.begin() as c:
+                    for key, value in body.items():
+                        await c.execute(text(f'UPDATE spool SET {key} = :v WHERE id = :s'), {'v': value, 's': sid})
+                await aio.sleep(0.2)
+            await send({'type': 'http.response.start', 'status': 200, 'headers': []})
+            await send({'type': 'http.response.body', 'body': b'{}'})
+
+        async def call(body, delay=0.0):
+            await aio.sleep(delay)
+            raw = _json.dumps(body).encode()
+            sent = []
+
+            async def receive():
+                return {'type': 'http.request', 'body': raw, 'more_body': False}
+
+            async def send(message):
+                sent.append(message)
+            scope = {'type': 'http', 'method': 'PATCH', 'path': f'/spool/{sid}', 'root_path': '', 'headers': [],
+                     'query_string': b'', 'state': {'user': {'sub': 'local:owner'}}}
+            await usage_guard.intercept(scope, receive, send, engine, inventory)
+            return next(m['status'] for m in sent if m['type'] == 'http.response.start')
+
+        async def both():
+            return await aio.gather(call({'remaining_weight': 900, 'location': 'Shelf Z'}),
+                                    call({'initial_weight': None}, delay=0.05))
+        mixed, clear = aio.run(both())
+        self.assertEqual((mixed, clear), (200, 200))
         after = self.c.get(f'/api/v1/spool/{sid}').json()
-        self.assertEqual((after['used_weight'], after['location']), (100, 'Shelf Z'))
+        self.assertEqual((after['used_weight'], after['location'], after.get('initial_weight')), (100, 'Shelf Z', None))
 
     def test_boolean_extra_field_values_are_filter_spellings(self):
         r = self.c.post('/api/v1/field/spool/dried', json={'name': 'Dried', 'field_type': 'boolean'}, headers=W)
@@ -535,11 +599,15 @@ class PostgresIntegerExtraFieldTests(unittest.TestCase):
                     await c.execute(text("INSERT INTO vendor (id, registered, name) VALUES (1, CURRENT_TIMESTAMP, 'V')"))
                     await c.execute(text("INSERT INTO filament (id, registered, name, vendor_id, material, density, diameter) "
                                          "VALUES (1, CURRENT_TIMESTAMP, 'PLA', 1, 'PLA', 1.24, 1.75)"))
-                    for sid, value in ((1, '2147483648'), (2, ' 42 '), (3, '-0'), (4, '7')):
+                    for sid, value, span in ((1, '2147483648', '[2147483648, 2147483649]'), (2, ' 42 ', '[5, 10]'),
+                                             (3, '-0', '[-3, 0]'), (4, '7', None)):
                         await c.execute(text('INSERT INTO spool (id, registered, filament_id, used_weight, archived) '
                                              'VALUES (:i, CURRENT_TIMESTAMP, 1, 0, false)'), {'i': sid})
                         await c.execute(text("INSERT INTO spool_field (spool_id, key, value) VALUES (:i, 'n', :v)"),
                                         {'i': sid, 'v': value})
+                        if span:
+                            await c.execute(text("INSERT INTO spool_field (spool_id, key, value) VALUES (:i, 'r', :v)"),
+                                            {'i': sid, 'v': span})
                 found = {}
                 async with e.connect() as c:
                     for wanted in ('2147483648', '42', '0', '2147483648:', ':0'):
@@ -548,6 +616,16 @@ class PostgresIntegerExtraFieldTests(unittest.TestCase):
                             id_select=select(models.SpoolField.spool_id), field_table=models.SpoolField,
                             field_key='n', field_type=ExtraFieldType.integer, value=wanted)
                         found[wanted] = sorted((await c.execute(stmt)).scalars().all())
+                    for wanted in ('2147483648:', ':10'):
+                        stmt = q.add_where_clause_extra_field(
+                            select(models.Spool.id), link_column=models.Spool.id,
+                            id_select=select(models.SpoolField.spool_id), field_table=models.SpoolField,
+                            field_key='r', field_type=ExtraFieldType.integer_range, value=wanted)
+                        found['range ' + wanted] = sorted((await c.execute(stmt)).scalars().all())
+                    order = q.extra_field_sort_expr(models.SpoolField.value, ExtraFieldType.integer_range)
+                    rows = await c.execute(select(models.SpoolField.spool_id).where(models.SpoolField.key == 'r')
+                                           .order_by(order))
+                    found['sorted'] = list(rows.scalars().all())
                 return found
             finally:
                 await e.dispose()
@@ -556,7 +634,8 @@ class PostgresIntegerExtraFieldTests(unittest.TestCase):
             found = aio.run(go())
         finally:
             aio.run(admin(f'DROP DATABASE IF EXISTS {db} WITH (FORCE)'))
-        self.assertEqual(found, {'2147483648': [1], '42': [2], '0': [3], '2147483648:': [1], ':0': [3]})
+        self.assertEqual(found, {'2147483648': [1], '42': [2], '0': [3], '2147483648:': [1], ':0': [3],
+                                 'range 2147483648:': [1], 'range :10': [2, 3], 'sorted': [3, 2, 1]})
 
 
 if __name__ == '__main__':

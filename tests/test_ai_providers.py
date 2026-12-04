@@ -139,10 +139,11 @@ class ProviderKeyAddressTests(Env):
             with self.assertRaises(RuntimeError):
                 self.c.patch(f'/api/ai/providers/{p["id"]}', headers=W,
                              json={'base_url': 'https://other.example.net/v1', 'api_key': 'new-key-2'})
-        cfg = self.store().get('integrations', p['id'])['config']
+        from urllib.parse import urlsplit
+        host = urlsplit(self.store().get('integrations', p['id'])['config'].get('base_url') or '').hostname
         stored = self.store().reveal_secret(name)
         # whatever was saved, the old key is never stored alongside the new address
-        self.assertFalse('other.example.net' in str(cfg) and stored == 'old-key-1', (cfg, stored))
+        self.assertFalse(host == 'other.example.net' and stored == 'old-key-1', (host, stored is not None))
 
 
 class AnthropicProviderTests(Env):

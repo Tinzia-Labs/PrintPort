@@ -162,6 +162,30 @@ class PgStoreTests(unittest.TestCase):
                                                 new_callable=AsyncMock, return_value={'sub': 'alice'}), TestClient(app) as c:
             self.assertEqual(c.get('/api/settings').json()['settings'], {'units': 'imperial'}, 'persisted across restart')
 
+    def test_startup_with_a_data_directory_imports_a_store_populated_after_an_empty_first_start(self):
+        """The real startup path: PRINTPORT_DATA_DIR set, PRINT_DB_PATH unset. The first start finds an empty
+        store and must not mark it imported; a store populated afterwards is imported on the next start."""
+        from fastapi.testclient import TestClient
+        from services.printport.app import app
+        from tests.test_native_integration import ENV
+        data = Path(self.dir.name) / 'data'
+        env = {k: v for k, v in {**ENV, 'PRINT_INVENTORY_DB_URL': self.url, 'PRINT_SECRET_KEY_FILE': str(self.key),
+                                 'PRINTPORT_DATA_DIR': str(data)}.items() if k != 'PRINT_DB_PATH'}
+
+        def start():
+            with patch.dict(os.environ, env), patch('services.printport.app.AuthentikSessionAuthorizer.authorize',
+                                                    new_callable=AsyncMock, return_value={'sub': 'alice'}):
+                os.environ.pop('PRINT_DB_PATH', None)
+                with TestClient(app) as c:
+                    return c.get('/api/settings').json()['settings']
+        self.assertEqual(start(), {})
+        sqlite = data / 'db' / 'printport.sqlite3'
+        self.assertTrue(sqlite.exists(), 'the data-directory store was not the one opened')
+        old = Store(sqlite, self.key)
+        old.put_settings({'units': 'imperial'}, 'a')
+        old.close()
+        self.assertEqual(start(), {'units': 'imperial'}, 'the populated store was not imported on restart')
+
 
 if __name__ == '__main__':
     unittest.main()

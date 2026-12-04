@@ -189,18 +189,14 @@ def coerce(key_schema: dict, raw) -> Any:
 
 
 def link_agrees(printer: dict | None, profile_model: str | None) -> bool:
-    """Whether a profile's linked printer can stand for the model the profile names. Only a printer whose model
-    Printport knows (printer_model) can disagree: a user-chosen name of an unknown family (``Voron``) is never required
-    to match a preset label (``Voron 2.4 350``)."""
+    """Whether a profile's linked printer can stand for the model the profile names. Only two models Printport
+    recognises (printer_model) can disagree: custom names, unknown families (``Voron`` with ``Voron 2.4 350``) and
+    variants of the same family (``K2 Combo`` on a K2) always keep the link."""
     if printer is None:
         return False
     family = printer_model(printer)
-    if not profile_model or not family:
-        return True
-
-    def key(name: str) -> str:
-        return re.sub(r'^creality\s+', '', ' '.join(str(name).split()).lower())
-    return key(profile_model) == key(family)
+    named = printer_model({'name': profile_model}) if profile_model else None
+    return not (family and named and family != named)
 
 
 def printer_model(printer: dict | None) -> str | None:

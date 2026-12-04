@@ -27,7 +27,7 @@ from services.printport_inventory.core.database.utils import (
 )
 from services.printport_inventory.core.exceptions import ItemDeleteError, ItemNotFoundError
 from services.printport_inventory.core.extra_field_registry import EntityType
-from services.printport_inventory.core.math import delta_e, hex_to_rgb, rgb_to_lab
+from services.printport_inventory.core.math import delta_e, hex_to_rgb, rgb_to_lab, stored_hex_to_rgb
 from services.printport_inventory.core.tags import normalize_uid
 from services.printport_inventory.core.ws import websocket_manager
 
@@ -341,10 +341,10 @@ async def find_by_color(
             continue
 
         for color in colors:
-            try:
-                color_lab = rgb_to_lab(hex_to_rgb(color))
-            except (ValueError, TypeError):      # a malformed stored colour never fails the whole search
+            rgb = stored_hex_to_rgb(color)
+            if rgb is None:                      # a malformed stored colour never matches nor fails the search
                 continue
+            color_lab = rgb_to_lab(rgb)
             if delta_e(color_query_lab, color_lab) <= similarity_threshold:
                 matched_ids.append(filament_id)
                 break

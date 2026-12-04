@@ -227,6 +227,10 @@ class SpoolmanWriter:
                 raise SpoolmanWriteError(502, 'The inventory answered without the record')
         elif not (isinstance(data, list) and all(isinstance(row, dict) for row in data)):
             raise SpoolmanWriteError(502, 'The inventory answered without a list')
+        elif '/field/' not in path and not all(isinstance(row.get('id'), int) and not isinstance(row.get('id'), bool)
+                                               for row in data):
+            # every record in a vendor/filament/spool list carries its integer id (field definitions have keys)
+            raise SpoolmanWriteError(502, 'The inventory answered with a record without its id')
         return data
 
     async def _send(self, method, path, body):

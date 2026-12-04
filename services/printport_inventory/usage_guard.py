@@ -18,6 +18,7 @@ Who asked decides what happens:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import re
@@ -104,7 +105,9 @@ def _num(value):
     return float(value)
 
 
-def _spool_numbers(conn, spool_id: int):
+def _spool_numbers(conn, spool_id: int, change: dict | None = None):
+    """(used, initial, spool weight) of a spool; with ``change``, as they will be once that PATCH's own
+    initial_weight / spool_weight / filament_id are saved (the dry run of a combined edit)."""
     from sqlalchemy import text
     # Take the spool's write lock before reading its balance (a row lock on PostgreSQL, the database write lock
     # on SQLite), so two concurrent corrections cannot both compute their delta from the same used weight.
@@ -115,8 +118,26 @@ def _spool_numbers(conn, spool_id: int):
     if not row:
         raise accounting.AccountingError(404, 'Spool not found')
     used, initial, spool_w, f_weight, f_spool_w = row
+    change = change or {}
+    if 'filament_id' in change:
+        other = conn.execute(text('SELECT weight, spool_weight FROM filament WHERE id = :f'),
+                             {'f': change['filament_id']}).first() if isinstance(change['filament_id'], int) else None
+        if other is None:
+            raise accounting.AccountingError(400, 'Unknown filament')
+        f_weight, f_spool_w = other
+    if 'initial_weight' in change:
+        initial = change['initial_weight']
+    if 'spool_weight' in change:
+        spool_w = change['spool_weight']
     return float(used or 0), _num(initial) if initial is not None else _num(f_weight), \
         _num(spool_w) if spool_w is not None else _num(f_spool_w)
+
+
+_SPOOL_LOCKS: dict[int, asyncio.Lock] = {}
+
+
+def _spool_lock(spool_id: int) -> asyncio.Lock:
+    return _SPOOL_LOCKS.setdefault(spool_id, asyncio.Lock())
 
 
 async def intercept(scope, receive, send, engine, v1_app) -> bool:
@@ -140,111 +161,111 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
     if spool_id is None:
         await JSONResponse({'message': 'Invalid spool ID'}, status_code=422)(scope, receive, send)
         return True
-    principal = _principal(scope)
-    manual = _manual(principal)
-    actor = principal.get('sub')
+    # Every spool write through this guard (weights, combined edits, ordinary edits, use and measure) runs one at a
+    # time per spool, so a combined edit's dry run, saved fields and weight correction see no interleaved change.
+    # One Printport process per database is the supported deployment (UPGRADE.md).
+    async def locked() -> bool:
+        principal = _principal(scope)
+        manual = _manual(principal)
+        actor = principal.get('sub')
 
-    if patch:
-        weight_fields = {k for k in ('used_weight', 'remaining_weight') if k in body}
-        if not weight_fields:
-            await v1_app(scope, _replay(raw), send)   # ordinary edit: unchanged behaviour
-            return True
-        if not manual:
-            await JSONResponse({'message': 'Weight changes from integrations must use /use and are recorded as '
-                                           'proposals; automatic deductions are disabled.'},
-                               status_code=403)(scope, receive, send)
-            return True
+        if patch:
+            weight_fields = {k for k in ('used_weight', 'remaining_weight') if k in body}
+            if not weight_fields:
+                await v1_app(scope, _replay(raw), send)   # ordinary edit: unchanged behaviour
+                return True
+            if not manual:
+                await JSONResponse({'message': 'Weight changes from integrations must use /use and are recorded as '
+                                               'proposals; automatic deductions are disabled.'},
+                                   status_code=403)(scope, receive, send)
+                return True
 
-    def work(conn):
-        if use and use.group(2) == 'use':
-            w, length = _num(body.get('use_weight')), _num(body.get('use_length'))
-            if (w is None) == (length is None):
-                raise accounting.AccountingError(400, 'Give exactly one of use_weight or use_length')
-            if manual:
-                ev = accounting.record(conn, event_uid=_uid(scope, 'manual'), spool_id=spool_id, kind='manual',
-                                       source='person' if not actor.startswith('token:') else 'api-manual',
-                                       weight_g=w, length_mm=length, actor=actor, data={'via': 'api/v1 use'})
-                return accounting.apply(conn, ev['event_uid'], actor=actor)
-            return accounting.record(conn, event_uid=_uid(scope, 'auto'), spool_id=spool_id, kind='print',
-                                     source='printer', weight_g=w, length_mm=length, actor=actor,
-                                     data={'via': 'api/v1 use'})
-        used, initial, spool_w = _spool_numbers(conn, spool_id)
-        if use:   # measure: gross weight on a scale
-            gross = _num(body.get('weight'))
-            if gross is None or gross < 0:
+        def work(conn, change=None):
+            if use and use.group(2) == 'use':
+                w, length = _num(body.get('use_weight')), _num(body.get('use_length'))
+                if (w is None) == (length is None):
+                    raise accounting.AccountingError(400, 'Give exactly one of use_weight or use_length')
+                if manual:
+                    ev = accounting.record(conn, event_uid=_uid(scope, 'manual'), spool_id=spool_id, kind='manual',
+                                           source='person' if not actor.startswith('token:') else 'api-manual',
+                                           weight_g=w, length_mm=length, actor=actor, data={'via': 'api/v1 use'})
+                    return accounting.apply(conn, ev['event_uid'], actor=actor)
+                return accounting.record(conn, event_uid=_uid(scope, 'auto'), spool_id=spool_id, kind='print',
+                                         source='printer', weight_g=w, length_mm=length, actor=actor,
+                                         data={'via': 'api/v1 use'})
+            used, initial, spool_w = _spool_numbers(conn, spool_id, change)
+            if use:   # measure: gross weight on a scale
+                gross = _num(body.get('weight'))
+                if gross is None or gross < 0:
+                    raise accounting.AccountingError(400, 'Invalid weight')
+                if initial is None:
+                    raise accounting.AccountingError(400, 'Spool has no initial weight; cannot measure')
+                target = initial - (gross - (spool_w or 0))
+                via = 'api/v1 measure'
+            elif 'used_weight' in body:
+                target, via = _num(body['used_weight']), 'api/v1 patch used_weight'
+            else:
+                remaining = _num(body['remaining_weight'])
+                if initial is None or remaining is None:
+                    raise accounting.AccountingError(400, 'Spool has no initial weight; cannot set remaining weight')
+                target, via = initial - remaining, 'api/v1 patch remaining_weight'
+            if target is None:
                 raise accounting.AccountingError(400, 'Invalid weight')
-            if initial is None:
-                raise accounting.AccountingError(400, 'Spool has no initial weight; cannot measure')
-            target = initial - (gross - (spool_w or 0))
-            via = 'api/v1 measure'
-        elif 'used_weight' in body:
-            target, via = _num(body['used_weight']), 'api/v1 patch used_weight'
-        else:
-            remaining = _num(body['remaining_weight'])
-            if initial is None or remaining is None:
-                raise accounting.AccountingError(400, 'Spool has no initial weight; cannot set remaining weight')
-            target, via = initial - remaining, 'api/v1 patch remaining_weight'
-        if target is None:
-            raise accounting.AccountingError(400, 'Invalid weight')
-        target = max(0.0, target)
-        delta = round(target - used, 6)
-        if not manual:
-            return accounting.record(conn, event_uid=_uid(scope, 'auto'), spool_id=spool_id, kind='correction',
-                                     source='printer', weight_g=delta, actor=actor, data={'via': via})
-        if delta == 0:
-            return None
-        ev = accounting.record(conn, event_uid=_uid(scope, 'correction'), spool_id=spool_id, kind='correction',
-                               source='person' if not actor.startswith('token:') else 'api-manual',
-                               weight_g=delta, actor=actor, data={'via': via, 'from': used, 'to': target})
-        return accounting.apply(conn, ev['event_uid'], actor=actor)
+            target = max(0.0, target)
+            delta = round(target - used, 6)
+            if not manual:
+                return accounting.record(conn, event_uid=_uid(scope, 'auto'), spool_id=spool_id, kind='correction',
+                                         source='printer', weight_g=delta, actor=actor, data={'via': via})
+            if delta == 0:
+                return None
+            ev = accounting.record(conn, event_uid=_uid(scope, 'correction'), spool_id=spool_id, kind='correction',
+                                   source='person' if not actor.startswith('token:') else 'api-manual',
+                                   weight_g=delta, actor=actor, data={'via': via, 'from': used, 'to': target})
+            return accounting.apply(conn, ev['event_uid'], actor=actor)
 
-    rest = {k: v for k, v in body.items() if k not in ('used_weight', 'remaining_weight')} if patch else {}
-    basis = sorted(set(rest) & {'initial_weight', 'spool_weight', 'filament_id'})
-    if basis:
-        # The weight is computed from these values, and the other fields are saved by a separate transaction: a
-        # change to both in one request could save the fields and then fail the weight. Refused before anything
-        # is written; send the two changes as separate requests.
-        await JSONResponse({'message': f'Change {", ".join(basis)} and the used or remaining weight in separate '
-                                       'requests.'}, status_code=400)(scope, receive, send)
-        return True
-    if rest:
-        # A PATCH with a weight and other fields applies completely or not at all: the weight is checked first
-        # (a dry run, rolled back), then the other fields are saved, and only if they were accepted is the weight
-        # recorded. A refused field leaves the used weight untouched.
+        rest = {k: v for k, v in body.items() if k not in ('used_weight', 'remaining_weight')} if patch else {}
+        if rest:
+            # A PATCH with a weight and other fields applies completely or not at all: the weight is checked first
+            # (a dry run, rolled back), then the other fields are saved, and only if they were accepted is the weight
+            # recorded. A refused field leaves the used weight untouched.
+            try:
+                async with engine.connect() as conn:
+                    await conn.run_sync(work, {k: rest[k] for k in ('initial_weight', 'spool_weight', 'filament_id')
+                                               if k in rest})
+                    await conn.rollback()
+            except accounting.AccountingError as exc:
+                await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
+                return True
+            answer: list[dict] = []
+
+            async def capture(message):
+                answer.append(message)
+            await v1_app(scope, _replay(json.dumps(rest).encode()), capture)
+            status = next((m.get('status') for m in answer if m['type'] == 'http.response.start'), 500)
+            if status >= 300:
+                for message in answer:
+                    await send(message)
+                return True
+
         try:
-            async with engine.connect() as conn:
-                await conn.run_sync(work)
-                await conn.rollback()
+            async with engine.begin() as conn:
+                event = await conn.run_sync(work)
         except accounting.AccountingError as exc:
             await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
             return True
-        answer: list[dict] = []
 
-        async def capture(message):
-            answer.append(message)
-        await v1_app(scope, _replay(json.dumps(rest).encode()), capture)
-        status = next((m.get('status') for m in answer if m['type'] == 'http.response.start'), 500)
-        if status >= 300:
-            for message in answer:
-                await send(message)
+        if event is not None and event.get('state') == 'proposed':
+            await JSONResponse({'message': 'Recorded as a proposed automatic deduction. Automatic deductions are disabled; '
+                                           'a person must confirm it in Printport.',
+                                'event_uid': event['event_uid'], 'state': 'proposed'}, status_code=202)(scope, receive, send)
             return True
 
-    try:
-        async with engine.begin() as conn:
-            event = await conn.run_sync(work)
-    except accounting.AccountingError as exc:
-        await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
+        # Answer like Spoolman: the updated spool.
+        get_scope = dict(scope, method='GET', path=scope['path'].rsplit('/use', 1)[0].rsplit('/measure', 1)[0],
+                         raw_path=None, query_string=b'')
+        get_scope['headers'] = [(k, v) for k, v in scope.get('headers', []) if k.lower() not in (b'content-length', b'content-type')]
+        await v1_app(get_scope, _replay(b''), send)
         return True
 
-    if event is not None and event.get('state') == 'proposed':
-        await JSONResponse({'message': 'Recorded as a proposed automatic deduction. Automatic deductions are disabled; '
-                                       'a person must confirm it in Printport.',
-                            'event_uid': event['event_uid'], 'state': 'proposed'}, status_code=202)(scope, receive, send)
-        return True
-
-    # Answer like Spoolman: the updated spool.
-    get_scope = dict(scope, method='GET', path=scope['path'].rsplit('/use', 1)[0].rsplit('/measure', 1)[0],
-                     raw_path=None, query_string=b'')
-    get_scope['headers'] = [(k, v) for k, v in scope.get('headers', []) if k.lower() not in (b'content-length', b'content-type')]
-    await v1_app(get_scope, _replay(b''), send)
-    return True
+    async with _spool_lock(spool_id):
+        return await locked()

@@ -32,7 +32,8 @@ Printport is in beta (0.9). Planned, in rough order:
 - **Review follow-ups for 0.9.x** (from the initial import review; none affects authentication, credentials or stored
   data, because the server checks every write with expected values, versions and idempotency keys):
   - Browser regression harness (a DOM test runner in CI) and tests for the browser fixes made in 0.9.0-beta.1 that
-    have none yet: a late light answer for another printer, switching from A to B and staying on A (`app.js`); the
+    have none yet: a late light answer for another printer, switching from A to B and staying on A, and switching A→B→A before
+    an answer for the first A arrives (`app.js`); the
     add-spool wizard (swatch edits, a product change and spool-only edits clear or keep a chosen product as intended,
     an identification result is bound to the link and photos it was sent for, a code image decoded for an earlier
     scan is dropped); printer detection answers dropped after the address changes (`printers.js`);
@@ -43,9 +44,16 @@ Printport is in beta (0.9). Planned, in rough order:
     opening on the Filament tab (`profiles.js`); late loader failures for another spool, and a late specification
     save that updates its own spool and never the one shown since, including a return to that spool before it
     finishes (`spooldetail.js`); an error answer for the provider list and the reconnect action after a password
-    change (`settings-ai.js`); one two-factor enrolment at a time (`auth.js`).
+    change (`settings-ai.js`); one two-factor enrolment at a time (`auth.js`). The order of product answers in
+    `spooldetail.js` already has a Node regression test. Until the harness exists, the archive import, the
+    spool-detail save and the custom printer-name cases are checked by hand in a real browser during the clean-room
+    acceptance of each candidate, with the evidence kept with the release record.
   - A concurrency test that adds an extra field while a settings write runs (today the test holds the shared lock
     directly; both writers take it, and one Printport process per database is the supported deployment).
+  - Concurrent HTTP PATCH tests of one filament on PostgreSQL (today the test drives two concurrent updates through
+    the update function on SQLite; PostgreSQL takes the row lock `SELECT … FOR UPDATE` in the same code path).
+  - Spool edits are serialised per spool inside one Printport process; several processes against one database are not
+    a supported deployment, and a cross-process lock would be needed before they are.
   - Browser state races: AI Import history and photo bench (six-photo limit across concurrent selections, results
     after Back).
   - Interface details: keep zero values from labels, re-enable an Ask AI proposal after an edit, list slots by
