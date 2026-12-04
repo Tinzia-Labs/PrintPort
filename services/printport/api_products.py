@@ -354,14 +354,24 @@ async def apply_research(filament_id: int, request: Request):
                                               groups=[(values, dict(src)) for src, values in spec_groups.items()])
     except products.ProductError as exc:
         _raise(exc)
-    if columns:
-        writer.store.audit(who, 'spoolman.filament.edit', filament_id, {'fields': sorted(columns), 'before': r['before']})
-        await _filament_event(filament_id)
+    changed = [k for k in r['applied'] if k in columns]
     spec_applied = [k for k in r['applied'] if k not in columns]
-    audit = _audit(request)
-    if audit and (spec_applied or r['skipped']):
-        audit(who, 'product.spec.replace', filament_id, {'fields': spec_applied, 'source': 'research',
-                                                                  'skipped': r['skipped']})
+    # The change is committed (values and their provenance together). The administrative audit lives in the
+    # application store and is written afterwards: a failure there is logged with the full record and does not turn
+    # a saved change into an error response.
+    try:
+        if changed:
+            writer.store.audit(who, 'spoolman.filament.edit', filament_id,
+                               {'fields': changed, 'before': {k: r['before'][k] for k in changed}})
+        audit = _audit(request)
+        if audit and (spec_applied or r['skipped']):
+            audit(who, 'product.spec.replace', filament_id, {'fields': spec_applied, 'source': 'research',
+                                                             'skipped': r['skipped']})
+    except Exception:
+        log.exception('Research for product %s was saved but its audit entry failed: actor=%s fields=%s',
+                      filament_id, who, r['applied'])
+    if changed:
+        await _filament_event(filament_id)
     return {'applied': r['applied'], 'skipped': r['skipped']}
 
 

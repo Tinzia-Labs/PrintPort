@@ -262,12 +262,52 @@ class ResearchAtomicityTests(ProductEnv):
                             json={'values': {'nozzle_temp_max': 230}})
             a, b = a.result(), b.result()
         value, specs, prov = self._state(reg)
-        self.assertNotEqual((a.status_code, b.status_code), (200, 200), 'min 250 and max 230 cannot both be saved')
-        if a.status_code == 200:
-            self.assertEqual((value, specs['nozzle_temp_min'], prov['density']['url']), (1.31, 250, self.SRC['url']))
-        else:
-            self.assertEqual(value, density, 'a refused apply changed no inventory value')
+        # exactly one succeeds; the other is refused as an inverted range (400), whichever order they ran in
+        self.assertEqual(sorted((a.status_code, b.status_code)), [200, 400], (a.text[:200], b.text[:200]))
+        if a.status_code == 200:              # the research apply won: all of it is saved, the manual edit wrote nothing
+            self.assertEqual((value, specs['nozzle_temp_min'], specs['nozzle_temp_max'], prov['density']['url']),
+                             (1.31, 250, 260, self.SRC['url']))
+        else:                                 # the manual edit won: the apply wrote nothing at all
+            self.assertEqual((value, specs['nozzle_temp_min'], specs['nozzle_temp_max']), (density, 190, 230))
             self.assertNotEqual(prov.get('density', {}).get('url'), self.SRC['url'])
+
+    def test_a_manual_inventory_value_is_kept_unless_overwrite_is_authorized(self):
+        reg = self.register()
+        fid = reg['filament_id']
+        density = self._state(reg)[0]
+        manual = {'key': 'density', 'value': 1.27, 'edited': True, 'source': self.SRC}
+        self.assertEqual(self.c.post(f'/api/inventory/product/{fid}/research/apply', headers=W,
+                                     json={'items': [manual], 'expected': {'density': density}}).status_code, 200)
+        self.assertEqual(self._state(reg)[2]['density']['source'], 'manual')
+        research_value = {'key': 'density', 'value': 1.31, 'source': self.SRC}
+        r = self.c.post(f'/api/inventory/product/{fid}/research/apply', headers=W,
+                        json={'items': [research_value], 'expected': {'density': 1.27}})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()['skipped'], {'density': 'kept manually verified value'})
+        value, _, prov = self._state(reg)
+        self.assertEqual((value, prov['density']['source']), (1.27, 'manual'))
+        r = self.c.post(f'/api/inventory/product/{fid}/research/apply', headers=W,
+                        json={'items': [research_value], 'expected': {'density': 1.27}, 'overwrite_manual': ['density']})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn('density', r.json()['applied'])
+        value, _, prov = self._state(reg)
+        self.assertEqual((value, prov['density']['source'], prov['density']['url']), (1.31, 'product-page', self.SRC['url']))
+
+    def test_research_does_not_write_inventory_once_authority_moved(self):
+        import asyncio
+        from services.printport.app import app
+        from services.printport_inventory import engine as inventory_engine
+        reg = self.register()
+        density = self._state(reg)[0]
+
+        async def to_shadow():
+            async with app.state.native.engine.begin() as c:
+                await c.run_sync(lambda conn: inventory_engine.set_authority_sync(conn, 'shadow', 'test'))
+        self.c.portal.call(to_shadow)          # on the application's own event loop
+        r = self.c.post(f'/api/inventory/product/{reg["filament_id"]}/research/apply', headers=W, json={
+            'items': [{'key': 'density', 'value': 1.31, 'source': self.SRC}], 'expected': {'density': density}})
+        self.assertEqual(r.status_code, 423, r.text)
+        self.assertEqual(self._state(reg)[0], density)
 
     def test_concurrent_applies_do_not_interleave(self):
         import asyncio

@@ -191,11 +191,31 @@ async def apply_research(engine: AsyncEngine, filament_id: int, *, columns: dict
     from services.printport.spoolman_writer import _same
     if set(columns) - set(RESEARCH_COLUMNS) or set(columns) - set(expected):
         raise ProductError(400, 'Every changed inventory value needs the value you started from')
+    from services.printport_inventory import engine as inventory_engine
     groups = [(clean_values(values), source) for values, source in groups]
+    columns = dict(columns)
     now = time.time()
     applied, skipped, before = [], {}, {}
     async with engine.begin() as c:
         await _lock_product(c, filament_id)
+        # the authority is read in this transaction, not taken from startup: once inventory authority has moved
+        # away (shadow or retired), research no longer writes the shared filament inventory
+        if columns and (await c.run_sync(inventory_engine.get_authority_sync))['mode'] != 'printport':
+            raise ProductError(423, 'Inventory is not the record of authority here; inventory values cannot be changed')
+        exists = (await c.execute(select(pp_filament_spec).where(pp_filament_spec.c.filament_id == filament_id)
+                                  .with_for_update())).first()
+        spec = _row_spec(exists)
+        if columns:
+            # a manually entered inventory value is kept unless overwrite_manual names it (as for specification values)
+            stored = (await c.execute(text('SELECT ' + ', '.join(sorted(columns)) + ' FROM filament WHERE id = :f'),
+                                      {'f': filament_id})).mappings().first() or {}
+            for k in sorted(columns):
+                manual = (spec['provenance'].get(k) or {}).get('source') == 'manual'
+                if manual and stored.get(k) is not None and k not in (overwrite_manual or []):
+                    if stored.get(k) != columns[k]:
+                        skipped[k] = 'kept manually verified value'
+                    del columns[k]
+                    column_sources = {x: v for x, v in column_sources.items() if x != k}
         if columns:
             names = sorted(columns)                                  # fixed column names, never user text
             row = (await c.execute(text('SELECT ' + ', '.join(names) + ' FROM filament WHERE id = :f'),
@@ -208,9 +228,6 @@ async def apply_research(engine: AsyncEngine, filament_id: int, *, columns: dict
             await c.execute(text('UPDATE filament SET ' + ', '.join(f'{k} = :{k}' for k in names) + ' WHERE id = :f'),
                             {**columns, 'f': filament_id})
             applied += names
-        exists = (await c.execute(select(pp_filament_spec).where(pp_filament_spec.c.filament_id == filament_id)
-                                  .with_for_update())).first()
-        spec = _row_spec(exists)
         spec['provenance'] = {**spec['provenance'], **{k: {**v, 'at': now} for k, v in column_sources.items()
                                                       if k in COLUMN_PROVENANCE and isinstance(v, dict)}}
         for values, source in groups:                              # in order, as separate saves would run
