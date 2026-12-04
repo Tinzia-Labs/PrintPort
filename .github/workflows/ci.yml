@@ -97,7 +97,7 @@ jobs:
           python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: \
             -r services/printport/requirements.txt -r .github/requirements-ci.txt
       - name: Wait for the reference Spoolman
-        run: for i in $(seq 1 60); do curl -fs http://127.0.0.1:8301/api/v1/health && exit 0; sleep 2; done; exit 1
+        run: for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8301/api/v1/health && exit 0; sleep 2; done; exit 1
       - name: Unit, integration and browser-script tests
         run: python -m unittest discover -s tests -t . -v
 
@@ -177,11 +177,13 @@ jobs:
             -e 's|^PRINTPORT_CAMERA_IMAGE=.*|PRINTPORT_CAMERA_IMAGE=printport-camera:ci|' \
             -e 's|^PRINTPORT_PUBLIC_URL=.*|PRINTPORT_PUBLIC_URL=http://127.0.0.1:8080|' .env
           docker compose up -d
-          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8080/readyz && break; sleep 2; done
+          for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8080/readyz && break; sleep 2; done
           curl -fs http://127.0.0.1:8080/readyz
           test "$(curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:8080/)" = "http://127.0.0.1:8080/setup"
           docker compose exec -T printport test -s /var/lib/printport/secrets/setup-code
-          ! docker compose logs printport | grep -E 'Traceback|CRITICAL'
+          if docker compose logs printport | grep -E 'Traceback|CRITICAL'; then
+            echo '::error::the application logged a traceback or critical error'; exit 1
+          fi
           docker compose down -v
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()

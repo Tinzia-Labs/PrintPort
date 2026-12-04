@@ -189,10 +189,12 @@ jobs:
           sed -i -e "s|^PRINTPORT_IMAGE=.*|PRINTPORT_IMAGE=$image|" \
             -e 's|^PRINTPORT_PUBLIC_URL=.*|PRINTPORT_PUBLIC_URL=http://127.0.0.1:8080|' .env
           docker compose up -d
-          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8080/readyz && break; sleep 2; done
+          for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8080/readyz && break; sleep 2; done
           curl -fs http://127.0.0.1:8080/readyz | grep -q '"ready":true'
           test "$(curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:8080/)" = "http://127.0.0.1:8080/setup"
-          ! docker compose logs printport | grep -E 'Traceback|CRITICAL'
+          if docker compose logs printport | grep -E 'Traceback|CRITICAL'; then
+            echo '::error::the application logged a traceback or critical error'; exit 1
+          fi
           docker compose down -v
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
