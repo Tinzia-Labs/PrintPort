@@ -62,6 +62,7 @@ export function initExport({$, h, icon, json}) {
     const sel = {format: pre.format || 'orcaslicer', machine: pre.machine || '', process: pre.process || '', filament: pre.filament || ''};
     let packaging = null, check = null, seq = 0;   // null: the slicer's own bundle when possible, else the ZIP
     const fixes = {};   // profile id -> Set of approved keys
+    const approvedAt = {};   // profile id -> the version those approvals were given for
     const result = h('div', {class: 'bundle-result'});
     const status = h('div', {class: 'status-line', role: 'status', 'aria-live': 'polite'});
     dlg.replaceChildren(h('div', {class: 'cal-body'}, head(dlg, id, 'Export a profile set'), h('p', {class: 'skeleton', role: 'status'}, 'Loading profiles…')));
@@ -75,7 +76,7 @@ export function initExport({$, h, icon, json}) {
       h('option', {value: ''}, none),
       lists[kind].map(p => h('option', {value: p.id, selected: sel[kind] === p.id}, `${p.name}${p.nozzle ? ` · ${p.nozzle} mm` : ''} · v${p.version}`)));
     const fmtSeg = h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Slicer'}, SLICERS.map(([v, t]) => h('button', {type: 'button', role: 'radio', 'aria-pressed': String(sel.format === v), onclick: e => {
-      sel.format = v; for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); for (const k in fixes) delete fixes[k]; refresh();
+      sel.format = v; for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); for (const k in fixes) { delete fixes[k]; delete approvedAt[k]; } refresh();
     }}, t)));
     const fld = (forId, text, control) => h('div', {class: 'field'}, h('label', {class: 'label', for: forId}, text), control);
     let building = false;
@@ -85,8 +86,8 @@ export function initExport({$, h, icon, json}) {
       building = true; go.disabled = true; status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' Building the set…');
       try {
         const r = await fetch('/api/profiles/bundle', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Printport-Request': '1'},
-          // the versions the corrections were reviewed for: a profile changed since is refused (409), not recalculated
-          body: JSON.stringify({...payload(), versions: Object.fromEntries((checked.profiles || []).map(p => [p.id, p.version])),
+          // the versions the corrections were approved for: a profile changed since is refused (409), not recalculated
+          body: JSON.stringify({...payload(), versions: {...approvedAt},
                                 packaging: packaging === 'zip' || !checked.native.supported ? 'zip' : 'native'})});
         if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(typeof d.detail === 'string' ? d.detail : `Export failed (${r.status})`); }
         const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '')?.[1] || 'printport-profiles.zip';
@@ -103,7 +104,16 @@ export function initExport({$, h, icon, json}) {
       check = null; go.disabled = true;      // Download waits for the check of exactly this selection
       if (!sel.machine && !sel.process && !sel.filament) { draw(); return; }
       result.replaceChildren(h('p', {class: 'skeleton', role: 'status'}, 'Checking the set…'));
-      try { const c = await json('POST', '/api/profiles/bundle/check', {...payload(), fixes: {}}); if (mine === seq) { check = c; draw(); } }
+      try {
+        const c = await json('POST', '/api/profiles/bundle/check', {...payload(), fixes: {}});
+        if (mine !== seq) return;
+        // an approval belongs to the version it was given for: a changed profile needs its corrections reviewed again
+        for (const id of Object.keys(fixes)) {
+          const p = (c.profiles || []).find(x => x.id === id);
+          if (!p || p.version !== approvedAt[id]) { delete fixes[id]; delete approvedAt[id]; }
+        }
+        check = c; draw();
+      }
       catch (e) { if (mine === seq) { check = null; result.replaceChildren(h('p', {class: 'bad-text'}, e.message)); go.disabled = true; } }
     }
     function draw() {
@@ -127,7 +137,7 @@ export function initExport({$, h, icon, json}) {
         check.compatibility.length ? h('ul', {class: 'small compat-list'}, check.compatibility.map(c => h('li', {class: LEVEL[c.level]}, c.message)))
           : h('p', {class: 'small ok-text'}, 'The profiles match: same nozzle and printer.'),
         check.profiles.map(p => p.preflight.issues.length ? h('div', {}, h('h3', {class: 'edit-h'}, `${p.name}: ${check.slicer} preflight`),
-          issueBlock(p.preflight, fixes[p.id] || new Set(), (k, on) => { const s = fixes[p.id] || (fixes[p.id] = new Set()); on ? s.add(k) : s.delete(k); })) : null),
+          issueBlock(p.preflight, fixes[p.id] || new Set(), (k, on) => { const s = fixes[p.id] || (fixes[p.id] = new Set()); approvedAt[p.id] = p.version; on ? s.add(k) : s.delete(k); })) : null),
         h('h3', {class: 'edit-h'}, 'Packaging'), pack,
         !check.native.supported ? h('p', {class: 'small muted'}, check.native.reason) : null,
         h('h3', {class: 'edit-h'}, `Import in ${check.slicer}`),

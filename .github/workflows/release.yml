@@ -13,9 +13,10 @@
 # That archive is what is scanned (critical/high fail), described by the SBOM, started in the runtime test, and
 # pushed by digest with its digests preserved. Nothing is rebuilt for publishing; the publish job verifies the
 # archive checksum and the manifest digest recorded at scan time before pushing, and the registry must return
-# the same digest. The multi-arch index only references those digests. Provenance and SBOM attestations are
-# signed for the per-architecture images and the index. Tag runs draft a GitHub release with the evidence;
-# maintainers publish it after review.
+# the same digest. The multi-arch index only references those digests and is pushed under a per-run staging tag
+# (run-<id>-<attempt>). Provenance and SBOM attestations are signed for the per-architecture images and the index;
+# only then does `promote` point the tags above at the attested index digests (camera image first). Tag runs draft
+# a GitHub release with the evidence; maintainers publish it after review.
 name: Release
 
 on:
@@ -220,6 +221,9 @@ jobs:
     env:
       CHANNEL: ${{ needs.meta.outputs.channel }}
       TAGS: ${{ needs.meta.outputs.tags }}
+      # The indexes are first pushed under this per-run tag only; the release tags move in `promote`, after both
+      # images exist and every attestation was created, so no consumer can pull a release tag that lacks them.
+      STAGE: run-${{ github.run_id }}-${{ github.run_attempt }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -276,11 +280,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
-      - name: Push the scanned archives by digest and create the indexes
+      - name: Push the scanned archives by digest and create the indexes (staging tag only)
         id: push
         run: |
           set -euo pipefail
-          first="${TAGS%% *}"
           json='{}'
           : > IMAGE.txt
           for image in printport printport-camera; do
@@ -293,11 +296,10 @@ jobs:
               test "$(docker buildx imagetools inspect "$ref@$d" --format '{{json .Manifest}}' | jq -r .digest)" = "$d"
               json="$(jq -c --arg i "$image" --arg a "$arch" --arg d "$d" '.[$i][$a]=$d' <<<"$json")"
             done
-            args=(); for t in $TAGS; do args+=(-t "$ref:$t"); done
-            docker buildx imagetools create "${args[@]}" "$ref@$(cat "img/$image-amd64.digest")" "$ref@$(cat "img/$image-arm64.digest")"
-            index="$(docker buildx imagetools inspect "$ref:$first" --format '{{json .Manifest}}' | jq -r .digest)"
+            docker buildx imagetools create -t "$ref:$STAGE" "$ref@$(cat "img/$image-amd64.digest")" "$ref@$(cat "img/$image-arm64.digest")"
+            index="$(docker buildx imagetools inspect "$ref:$STAGE" --format '{{json .Manifest}}' | jq -r .digest)"
             json="$(jq -c --arg i "$image" --arg d "$index" '.[$i].index=$d' <<<"$json")"
-            { echo "image: $ref"; echo "tags: $TAGS"; echo "index: $index"
+            { echo "image: $ref"; echo "staging tag: $STAGE"; echo "release tags (after attestation): $TAGS"; echo "index: $index"
               for arch in amd64 arm64; do echo "$arch: $(cat "img/$image-$arch.digest") (archive $(cut -d' ' -f1 "img/$image-$arch.tar.sha256"))"; done
               echo; } >> IMAGE.txt
           done
@@ -364,8 +366,42 @@ jobs:
           sbom-path: evidence/sbom-${{ matrix.image }}-${{ matrix.target }}.spdx.json
           push-to-registry: true
 
-  release:
+  promote:
+    # Moves the release tags to the attested index digests. Runs only when every attestation job succeeded. The
+    # camera image is tagged first, so an application tag never points to a release whose camera image is missing.
     needs: [meta, publish, attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAGS: ${{ needs.meta.outputs.tags }}
+      DIGESTS: ${{ needs.publish.outputs.digests }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag the attested indexes
+        run: |
+          set -euo pipefail
+          for image in printport-camera printport; do
+            ref="$REGISTRY/$image"
+            index="$(jq -er --arg i "$image" '.[$i].index' <<<"$DIGESTS")"
+            for t in $TAGS; do
+              docker run --rm -v "$HOME/.docker/config.json:/auth.json:ro" "$SKOPEO_IMAGE" \
+                copy --all --preserve-digests --retry-times 3 --authfile /auth.json "docker://$ref@$index" "docker://$ref:$t"
+              got="$(docker run --rm -v "$HOME/.docker/config.json:/auth.json:ro" "$SKOPEO_IMAGE" \
+                inspect --raw --authfile /auth.json "docker://$ref:$t" | sha256sum | cut -d' ' -f1)"
+              test "sha256:$got" = "$index" || { echo "::error::$ref:$t does not point to $index"; exit 1; }
+              echo "$ref:$t -> $index"
+            done
+          done
+
+  release:
+    needs: [meta, publish, attest, promote]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

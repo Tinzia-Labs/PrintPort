@@ -144,6 +144,53 @@ async def _lock_product(c, filament_id: int) -> None:
     await c.execute(text('UPDATE filament SET id = id WHERE id = :f'), {'f': filament_id})
 
 
+def _merged(spec: dict, values: dict, source: dict, *, mode: str, actor: str | None, now: float,
+            overwrite_manual: list[str] | None) -> tuple[dict, dict, list, dict]:
+    """The specification values and provenance after applying `values` to `spec` (no I/O): the one place that
+    decides which keys apply, so a caller can check several merges in advance exactly as merge_spec will run them.
+    Raises ProductError when a resulting range is inverted."""
+    current = flat(spec)
+    provenance = dict(spec['provenance'])
+    lock_list = list(spec['locks'])
+    applied, skipped = [], {}
+    for key, value in values.items():
+        if mode != 'manual' and key in lock_list:
+            skipped[key] = 'locked'
+            continue
+        if mode == 'replace' and (provenance.get(key) or {}).get('source') == 'manual' \
+                and current.get(key) not in (None, '') and key not in (overwrite_manual or []):
+            if current.get(key) != value:
+                skipped[key] = 'kept manually verified value'
+            continue
+        if mode == 'fill' and current.get(key) not in (None, ''):
+            if current.get(key) != value and value is not None:
+                skipped[key] = 'kept existing value'
+            continue
+        if mode != 'manual' and value is None:
+            continue
+        current[key] = value
+        if value is None:
+            provenance.pop(key, None)
+        else:
+            provenance[key] = {**source, 'at': now, **({'by': actor} if actor and mode == 'manual' else {})}
+        applied.append(key)
+    check_ranges(current, applied)          # the stored row as it would be, locks and kept values included
+    return current, provenance, applied, skipped
+
+
+def simulate_merges(spec: dict, groups: list[tuple[dict, dict]], *, mode: str,
+                    overwrite_manual: list[str] | None = None) -> None:
+    """Check a sequence of merge_spec calls (values, source) against `spec` in order, without writing: raises the
+    ProductError the first refused call would raise."""
+    now = time.time()
+    for values, source in groups:
+        current, provenance, _, _ = _merged(spec, values, source, mode=mode, actor=None, now=now,
+                                            overwrite_manual=overwrite_manual)
+        spec = {**{k: current.get(k) for k in COLUMN_FIELDS},
+                'specs': {k: current[k] for k in SPEC_FIELDS if current.get(k) not in (None, '')},
+                'provenance': provenance, 'locks': spec['locks']}
+
+
 async def merge_spec(engine: AsyncEngine, filament_id: int, values: dict, source: dict, *, mode: str,
                      actor: str | None, locks: list[str] | None = None, audit=None,
                      overwrite_manual: list[str] | None = None) -> dict:
@@ -169,32 +216,9 @@ async def merge_spec(engine: AsyncEngine, filament_id: int, values: dict, source
         exists = (await c.execute(select(pp_filament_spec).where(pp_filament_spec.c.filament_id == filament_id)
                                   .with_for_update())).first()
         spec = _row_spec(exists)
-        current = flat(spec)
-        provenance = dict(spec['provenance'])
+        current, provenance, applied, skipped = _merged(spec, values, source, mode=mode, actor=actor, now=now,
+                                                        overwrite_manual=overwrite_manual)
         lock_list = list(spec['locks'])
-        applied, skipped = [], {}
-        for key, value in values.items():
-            if mode != 'manual' and key in lock_list:
-                skipped[key] = 'locked'
-                continue
-            if mode == 'replace' and (provenance.get(key) or {}).get('source') == 'manual' \
-                    and current.get(key) not in (None, '') and key not in (overwrite_manual or []):
-                if current.get(key) != value:
-                    skipped[key] = 'kept manually verified value'
-                continue
-            if mode == 'fill' and current.get(key) not in (None, ''):
-                if current.get(key) != value and value is not None:
-                    skipped[key] = 'kept existing value'
-                continue
-            if mode != 'manual' and value is None:
-                continue
-            current[key] = value
-            if value is None:
-                provenance.pop(key, None)
-            else:
-                provenance[key] = {**source, 'at': now, **({'by': actor} if actor and mode == 'manual' else {})}
-            applied.append(key)
-        check_ranges(current, applied)          # the stored row as it would be, locks and kept values included
         if locks is not None:
             lock_list = sorted(set(locks))
         row = {'color_name': current.get('color_name'), 'finish': current.get('finish'),

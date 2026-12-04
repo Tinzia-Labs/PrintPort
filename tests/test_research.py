@@ -170,6 +170,23 @@ class ResearchApiTests(ProductEnv):
         self.assertEqual(r.status_code, 400, r.text)
         after = self.c.get(f'/api/inventory/spool/{reg["spool_ids"][0]}').json()['spool']['filament']
         self.assertEqual(after.get('density'), before.get('density'), 'the inventory column was not changed')
+        # each source group is checked in turn, as it is saved: a combined range that is valid (250–270) still
+        # fails when the first group alone (min 250) is checked against the stored maximum
+        a_src = {**src, 'url': 'https://example.com/a'}
+        b_src = {**src, 'url': 'https://example.com/b'}
+        self.assertEqual(self.c.post(f'/api/inventory/product/{fid}/research/apply', headers=W, json={
+            'items': [{'key': 'nozzle_temp_min', 'value': 190, 'source': a_src},
+                      {'key': 'nozzle_temp_max', 'value': 230, 'source': a_src}]}).status_code, 200)
+        r = self.c.post(f'/api/inventory/product/{fid}/research/apply', headers=W, json={
+            'items': [{'key': 'density', 'value': 1.31, 'source': src},
+                      {'key': 'nozzle_temp_min', 'value': 250, 'source': a_src},
+                      {'key': 'nozzle_temp_max', 'value': 270, 'source': b_src}],
+            'expected': {'density': before.get('density')}})
+        self.assertEqual(r.status_code, 400, r.text)
+        after = self.c.get(f'/api/inventory/spool/{reg["spool_ids"][0]}').json()['spool']['filament']
+        self.assertEqual(after.get('density'), before.get('density'), 'nothing was written')
+        spec = self.c.get(f'/api/inventory/product/{fid}').json()['spec']
+        self.assertEqual((spec['specs'].get('nozzle_temp_min'), spec['specs'].get('nozzle_temp_max')), (190, 230))
 
 if __name__ == '__main__':
     unittest.main()

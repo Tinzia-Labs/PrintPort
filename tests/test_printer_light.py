@@ -133,6 +133,25 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ScopeAndApiTests(ProductEnv):
+    def test_concurrent_edits_of_one_printer_keep_both_changes(self):
+        import asyncio
+        import concurrent.futures
+        from unittest.mock import patch
+        from services.printport import api_printers
+        p = self.c.post(f'{P}/printers', headers=W, json={'name': 'Bench', 'adapter': 'manual'}).json()
+        real = api_printers._printer
+
+        async def slow(request, printer_id):
+            row = await real(request, printer_id)
+            await asyncio.sleep(0.2)                  # without the lock both requests would merge into this copy
+            return row
+        with patch.object(api_printers, '_printer', slow), concurrent.futures.ThreadPoolExecutor(2) as pool:
+            done = list(pool.map(lambda b: self.c.patch(f'{P}/printers/{p["id"]}', headers=W, json=b),
+                                 [{'nozzle': '0.6'}, {'username': 'maker2'}]))
+        self.assertEqual([r.status_code for r in done], [200, 200], [r.text[:200] for r in done])
+        cfg = [x for x in self.c.get(f'{P}/printers').json() if x['id'] == p['id']][0]['config']
+        self.assertEqual((cfg.get('nozzle'), cfg.get('username')), ('0.6', 'maker2'), cfg)
+
     EXTRA_ENV = {'PRINTPORT_PRINTER_MONITORING': 'enabled'}
     def test_token_scope_mapping(self):
         self.assertEqual(native.needed_scope('PUT', '/api/printport/v1/printers/k2/light'), 'printers:light')

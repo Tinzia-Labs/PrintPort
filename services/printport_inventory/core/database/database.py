@@ -193,10 +193,10 @@ class Database:
         returned, so a failed publication can put every restore point back (see _unrotate)."""
         moves: list[tuple[Path, Path]] = []
         dropped = None
+        self._recover_rotation(backup_folder, num_backups)
         oldest = backup_folder.joinpath(f"{BACKUP_NAME}.{num_backups}")
         if oldest.exists():
             dropped = backup_folder.joinpath(f"{BACKUP_NAME}.dropping")
-            dropped.unlink(missing_ok=True)
             oldest.rename(dropped)
             moves.append((oldest, dropped))
         try:
@@ -211,6 +211,29 @@ class Database:
             self._unrotate(moves)
             raise
         return moves, dropped
+
+    @staticmethod
+    def _recover_rotation(backup_folder: Path, num_backups: int) -> None:
+        """Finish undoing an interrupted rotation before the next one.
+
+        A set-aside oldest snapshot (``.dropping``) left behind means a rotation was not completed and its undo
+        stopped early: the history is shifted and has a gap. The snapshots are moved back into consecutive slots,
+        newest first, which restores the history as it was before that rotation. Every move targets a free slot, so
+        nothing is replaced. If the history cannot be repaired the rotation is refused (OSError) rather than
+        deleting a restore point."""
+        dropping = backup_folder.joinpath(f"{BACKUP_NAME}.dropping")
+        if not dropping.exists():
+            return
+        slots = [backup_folder.joinpath(BACKUP_NAME if i == 0 else f"{BACKUP_NAME}.{i}") for i in range(num_backups + 1)]
+        present = [p for p in [*slots, dropping] if p.exists()]           # newest to oldest
+        if len(present) > len(slots):
+            raise OSError(f"Backup history in {backup_folder} is inconsistent; not rotating")
+        for slot, snapshot in zip(slots, present):
+            if snapshot != slot:
+                if slot.exists():
+                    raise FileExistsError(slot)
+                shutil.move(snapshot, slot)
+        logger.warning("Recovered the backup history after an interrupted rotation in %s", backup_folder)
 
     @staticmethod
     def _unrotate(moves: list[tuple[Path, Path]]) -> None:

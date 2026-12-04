@@ -442,6 +442,14 @@ class InventoryBackupTests(unittest.TestCase):
         self.assertTrue(undo, 'the undo was attempted')
         after = sorted(p.read_bytes() for p in folder.iterdir())
         self.assertEqual(after, before, 'every restore point still exists (some shifted, none replaced)')
+        # the next backup first repairs the shifted history, then rotates as usual: only the oldest is dropped
+        self.write('v10'); self.db._last_rotation = None
+        self.db.backup_and_rotate(folder, num_backups=3)
+        names = sorted(p.name for p in folder.iterdir())
+        self.assertNotIn(self.dbm.BACKUP_NAME + '.dropping', names)
+        self.assertEqual(len(names), 4, names)                                   # newest + 3 restore points
+        kept = {p.read_bytes() for p in folder.iterdir()}
+        self.assertEqual(len(kept & set(before)), 3, 'only the single oldest snapshot was dropped')
 
     def test_backup_has_an_overall_deadline(self):
         import sqlite3

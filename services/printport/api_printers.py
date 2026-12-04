@@ -280,6 +280,14 @@ class PrinterPatch(BaseModel):
 @api.patch('/printers/{printer_id}', summary='Edit a printer or pause/resume monitoring (administrator session)')
 async def patch_printer(printer_id: str, body: PrinterPatch, request: Request) -> dict:
     await _require_unlock_for_secret(request, body.secret)
+    # One edit per printer at a time (this process serves the API), from reading the row to the restart decision:
+    # a concurrent edit can then neither merge into a stale configuration nor have its new credential replaced by
+    # another request's compensation.
+    async with _EDIT_LOCKS.setdefault(printer_id, asyncio.Lock()):
+        return await _edit_printer(printer_id, body, request)
+
+
+async def _edit_printer(printer_id: str, body: PrinterPatch, request: Request) -> dict:
     who = _person(request)
     p = await _printer(request, printer_id)
     svc = _svc(request)
@@ -315,24 +323,21 @@ async def patch_printer(printer_id: str, body: PrinterPatch, request: Request) -
     # The printer row and its credential change together: the secret is written inside the row's transaction, so a
     # failed secret write leaves the address and configuration unchanged (and the poller consistent with them); if
     # the commit fails after the secret was written, the previous secret is put back.
-    # One edit per printer at a time (this process serves the API): the value put back on failure is then never
-    # another request's newer credential.
-    async with _EDIT_LOCKS.setdefault(printer_id, asyncio.Lock()):
-        previous = store.reveal_secret(_secret_name(printer_id)) if body.secret else None
-        try:
-            async with _native(request).engine.begin() as c:
-                if sets:
-                    await c.execute(text('UPDATE pp_printer SET ' + ', '.join(f'{k} = :{k}' for k in sets) + ', updated_at = :t '
-                                         'WHERE id = :i'), {**sets, 't': time.time(), 'i': printer_id})
-                if body.secret:
-                    store.set_secret(_secret_name(printer_id), body.secret, who)
-        except Exception:
-            if body.secret and store.reveal_secret(_secret_name(printer_id)) != previous:
-                if previous is None:
-                    store.delete_secret(_secret_name(printer_id), who)
-                else:
-                    store.set_secret(_secret_name(printer_id), previous, who)
-            raise
+    previous = store.reveal_secret(_secret_name(printer_id)) if body.secret else None
+    try:
+        async with _native(request).engine.begin() as c:
+            if sets:
+                await c.execute(text('UPDATE pp_printer SET ' + ', '.join(f'{k} = :{k}' for k in sets) + ', updated_at = :t '
+                                     'WHERE id = :i'), {**sets, 't': time.time(), 'i': printer_id})
+            if body.secret:
+                store.set_secret(_secret_name(printer_id), body.secret, who)
+    except Exception:
+        if body.secret and store.reveal_secret(_secret_name(printer_id)) != previous:
+            if previous is None:
+                store.delete_secret(_secret_name(printer_id), who)
+            else:
+                store.set_secret(_secret_name(printer_id), previous, who)
+        raise
     if sets.get('enabled') is False:
         await svc.stop_printer(printer_id)
     elif set(sets) - {'name', 'manufacturer', 'model'} or body.secret:
