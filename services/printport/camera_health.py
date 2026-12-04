@@ -17,6 +17,7 @@ log = logging.getLogger('printport.camera')
 
 INTERVAL = 60.0
 FAILURES_BEFORE_DOWN = 2       # one missed probe (e.g. during a relay restart) is not an outage
+PROBE_DEADLINE = 6.0           # seconds for a whole probe (connect, request, status line)
 
 
 class CameraRelayMonitor:
@@ -39,12 +40,20 @@ class CameraRelayMonitor:
             self.status, self.detail = 'off', None
             return self.status
         self.checked_at = time.time()
+        async def status() -> int:
+            # only the status line is needed: the body is never read, so a relay that keeps sending a body
+            # cannot hold the probe open
+            async with self._client.stream('GET', base + '/api', timeout=httpx.Timeout(4, connect=3),
+                                           follow_redirects=False) as r:
+                return r.status_code
         try:
-            r = await self._client.get(base + '/api', timeout=httpx.Timeout(4, connect=3), follow_redirects=False)
-            ok, detail = r.status_code == 200, f'HTTP {r.status_code}'
+            code = await asyncio.wait_for(status(), PROBE_DEADLINE)        # one bound for the whole probe
+            ok, detail = code == 200, f'HTTP {code}'
         except httpx.HTTPError as exc:
             # Only the exception class: messages can carry addresses, never credentials, but keep it short.
             ok, detail = False, type(exc).__name__
+        except asyncio.TimeoutError:
+            ok, detail = False, 'Timeout'
         previous = self.status
         if ok:
             self.failures, self.status, self.detail, self.last_ok_at = 0, 'ok', None, self.checked_at

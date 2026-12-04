@@ -109,5 +109,73 @@ class SlotStateTests(unittest.TestCase):
         self.assertEqual((r.get('presence'), r.get('sensor')), ('present', 'detected'))
 
 
+class FallbackAuditLogPrivacyTests(unittest.TestCase):
+    """The log written when an audit record cannot be stored never carries credentials, user names, e-mail or IP
+    addresses, URLs or the exception message."""
+
+    def _logged(self, actor, detail, error='db at 10.0.0.5 refused user alice@example.com'):
+        from types import SimpleNamespace
+        from services.printport import api_products
+
+        def broken(*a):
+            raise RuntimeError(error)
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(store=SimpleNamespace(audit=broken))))
+        with self.assertLogs('printport', 'ERROR') as logs:
+            api_products._record_audit(request, (actor, 'product.spec.replace', 7, detail))
+        return '\n'.join(logs.output)
+
+    def test_sensitive_values_are_not_logged(self):
+        text = self._logged('authentik:alice@example.com', {
+            'fields': ['density'], 'before': {'density': 1.24}, 'api_key': 'sk-live-123', 'token': 'abc',
+            'nested': {'password': 'hunter2', 'session_cookie': 'pp=1'},
+            'source': 'https://user:pw@example.com/sheet.pdf?sig=xyz', 'note': 'from 10.20.30.40 and fd00::12',
+            'contact': 'bob@example.org'})
+        for leak in ('alice', 'example.com', 'sk-live-123', 'hunter2', 'pp=1', 'user:pw', 'sig=xyz', '10.20.30.40',
+                     'fd00::12', 'bob@example.org', '10.0.0.5', '"abc"'):
+            self.assertNotIn(leak, text)
+        self.assertIn('"actor": "authentik-', text)            # kind and a reference, not the name
+        self.assertIn('"before": {"density": 1.24}', text)    # what is needed to restore the change stays
+        self.assertIn('"fields": ["density"]', text)
+        self.assertIn('(RuntimeError)', text)
+
+    def test_the_actor_reference_is_stable_and_distinct(self):
+        from services.printport import api_products
+        self.assertEqual(api_products._actor_ref('local:alice'), api_products._actor_ref('local:alice'))
+        self.assertNotEqual(api_products._actor_ref('local:alice'), api_products._actor_ref('local:bob'))
+        self.assertTrue(api_products._actor_ref('local:alice').startswith('local-'))
+        self.assertIsNone(api_products._actor_ref(None))
+
+
+class WebImportResolverTests(unittest.TestCase):
+    def test_a_slow_name_lookup_does_not_block_the_event_loop_or_the_deadline(self):
+        import time as _time
+        from services.printport import webimport
+
+        def slow_resolve(*a, **kw):
+            _time.sleep(1.5)                      # a resolver that hangs longer than the deadline below
+            raise OSError('no answer')
+
+        async def go():
+            ticks = 0
+
+            async def heartbeat():
+                nonlocal ticks
+                while True:
+                    await asyncio.sleep(0.05)
+                    ticks += 1
+            beat = asyncio.create_task(heartbeat())
+            started = _time.monotonic()
+            with patch.object(webimport.socket, 'getaddrinfo', slow_resolve), patch.object(webimport, 'DEADLINE', 0.5):
+                with self.assertRaises(webimport.ImportRejected) as ctx:
+                    await webimport.fetch('https://shop.example/product')
+            elapsed = _time.monotonic() - started
+            beat.cancel()
+            return ctx.exception.status, elapsed, ticks
+        status, elapsed, ticks = asyncio.run(go())
+        self.assertEqual(status, 504)             # the deadline applies to the name lookup too
+        self.assertLess(elapsed, 1.2)
+        self.assertGreaterEqual(ticks, 5)         # other work kept running during the lookup
+
+
 if __name__ == '__main__':
     unittest.main()

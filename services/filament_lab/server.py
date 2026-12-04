@@ -70,9 +70,20 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 16384:
                 raise ValueError('Invalid request size')
             body = json.loads(self.rfile.read(length))
+            product = body.get('product') if isinstance(body, dict) else None
+            if not isinstance(product, dict) or not all(isinstance(product.get(k), str) and product[k].strip()
+                                                         for k in ('manufacturer', 'name')):
+                raise ValueError('product needs text manufacturer and name')
+            if isinstance(body.get('quantity'), bool) or not isinstance(body.get('quantity'), int):
+                raise ValueError('quantity must be a whole number')
+            for k in ('barcode', 'location'):
+                if not isinstance(body.get(k, ''), str):
+                    raise ValueError(f'{k} must be text')
+            if isinstance(body.get('price'), bool) or not isinstance(body.get('price', ''), (str, int, float)):
+                raise ValueError('price must be text or a number')
             with sqlite3.connect(self.database) as db:
-                ids = Inventory(db).register(body['product'], body.get('barcode', ''),
-                    body['quantity'], body.get('price', ''), body.get('location', ''))
+                ids = Inventory(db).register(product, body.get('barcode', ''),
+                    body['quantity'], str(body.get('price', '')), body.get('location', ''))
             self.respond(201, {'spool_ids': ids})
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
             self.respond(400, {'error': str(exc)})

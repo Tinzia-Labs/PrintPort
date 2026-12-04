@@ -533,7 +533,8 @@ async def search(
     await _attach_filament_spools(db, filaments, spools_per_filament, allow_archived=allow_archived)
 
     # Numeric query: surface the spool with that exact id at the very top.
-    if q.isascii() and q.isdigit():
+    # (bounded to the database integer range: a longer number is only searched as text)
+    if q.isascii() and q.isdigit() and len(q) <= 18:
         spool_id = int(q)
         spool = await db.get(
             models.Spool, spool_id, options=[joinedload(models.Spool.filament).joinedload(models.Filament.vendor)]

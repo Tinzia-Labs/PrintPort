@@ -208,7 +208,7 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
                 await conn.run_sync(work)
                 await conn.rollback()
         except accounting.AccountingError as exc:
-            await JSONResponse({'message': str(exc)}, status_code=exc.status)(scope, receive, send)
+            await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
             return True
         answer: list[dict] = []
 
@@ -225,7 +225,7 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
         async with engine.begin() as conn:
             event = await conn.run_sync(work)
     except accounting.AccountingError as exc:
-        await JSONResponse({'message': str(exc)}, status_code=exc.status)(scope, receive, send)
+        await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
         return True
 
     if event is not None and event.get('state') == 'proposed':

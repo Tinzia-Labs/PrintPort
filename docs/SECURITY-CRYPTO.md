@@ -103,3 +103,16 @@ pp2.<key-id>.<base64url(nonce 12 B)>.<base64url(ciphertext ‖ tag)>
 Each step ships with tests: legacy Fernet values decrypt after the upgrade; tampered, truncated or row-swapped
 `pp2` values fail closed; rewrap is idempotent and resumable; a ChatGPT connection made before the upgrade still
 works after it without signing in again.
+
+## 6. Static analysis findings reviewed (CodeQL, 0.9.0-beta.1)
+
+Every CodeQL alert on the release branch was investigated. Seven were real and are fixed in code (log injection in
+three log lines, two error answers now built from explicit messages, a world-writable test file, a test socket bound
+to every interface). The three below were checked against the code and are false positives; each is dismissed in
+code scanning with this reasoning, not suppressed in the source.
+
+| Alert | Location | Why it is not a vulnerability |
+|---|---|---|
+| `py/clear-text-logging-sensitive-data` | `services/printport/store.py`, the `stats` command | The flagged value is `secrets_available`, a boolean that says whether the encryption key is configured. `stats()` prints the schema version, row counts of non-secret tables and the file size; it never reads the `secrets` table or any key material. The name contains "secret", which is what the rule matches. |
+| `py/weak-sensitive-data-hashing` | `services/printport_inventory/core/tags/openprinttag.py`, `uuid5_bytes` | SHA-1 here is the hash that RFC 9562 (formerly RFC 4122) prescribes for name-based version 5 UUIDs, called with `usedforsecurity=False`. It derives a stable identifier from an NFC tag's serial number (which is printed in every tag read and is not secret), so that other OpenPrintTag readers compute the same UUID. A different hash would break that interoperability and add no protection. |
+| `go/unvalidated-url-redirection` | `tools/signin-app/main.go`, `/auth/callback` | The redirect target is built by `returnURL()` from `originFromState()`, which keeps only scheme and host (no user info, path, query or fragment) and requires `https`, or `http` only for a loopback or private address. A redirect happens only to an origin the person already trusted on this computer, or after they confirm that exact origin on a page that names it, using a one-time nonce. The callback query is OpenAI's authorization answer for that sign-in. |

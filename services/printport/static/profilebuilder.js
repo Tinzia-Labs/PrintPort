@@ -109,14 +109,15 @@ export function initBuilder(ctx) {
       if (f.kind === 'filament' && !f.filament_id && !f.spool_id) { st.error = 'Choose a filament product or spool.'; render(host); return; }
       if (f.objective === 'custom' && !f.requirements.trim()) { st.error = 'Describe your custom requirements.'; render(host); return; }
       st.busy = true; st.error = null;
-      const ticket = st.requestTicket = (st.requestTicket || 0) + 1, sent = JSON.stringify(f), btns = host.querySelectorAll('.pb-go'); btns.forEach(b => { b.disabled = true; });
+      const ticket = st.requestTicket = (st.requestTicket || 0) + 1, sent = JSON.stringify(f), route = location.hash, btns = host.querySelectorAll('.pb-go'); btns.forEach(b => { b.disabled = true; });
       status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' ', useAI ? 'Collecting evidence and asking the AI… this can take up to a minute.' : 'Collecting evidence…');
       try {
         const proposal = await json('POST', '/api/profiles/ai/generate', {kind: f.kind, slicer: f.slicer, printer_id: f.printer_id || null, nozzle: f.nozzle,
           nozzle_type: f.nozzle_type, plate: f.plate, filament_id: f.spool_id ? null : f.filament_id, spool_id: f.spool_id, objective: f.objective,
           requirements: f.requirements.trim() || null, use_ai: useAI, machine_profile_id: f.kind === 'process' && f.machine_profile ? f.machine_profile : null, base: f.base_profile ? {profile_id: f.base_profile} : f.base_official ? {official: f.base_official} : null});
         // a late answer for a form that has since changed (another type, product or page) is dropped
-        if (ticket !== st.requestTicket || st.form !== f || JSON.stringify(f) !== sent || !host.isConnected) {
+        // dropped when the form changed, the page was left (a hidden section stays connected) or a newer request runs
+        if (ticket !== st.requestTicket || st.form !== f || JSON.stringify(f) !== sent || !host.isConnected || location.hash !== route) {
           if (ticket === st.requestTicket) { st.busy = false; if (host.isConnected) render(host); }
           return;
         }

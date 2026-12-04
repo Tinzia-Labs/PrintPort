@@ -133,7 +133,9 @@ def _ofd_rows(rows):
                'weight': r.get('weight'), 'spool_weight': r.get('spool_weight'), 'density': r.get('density'),
                'gtin': r.get('gtin'), 'article_number': r.get('article_number'), 'specs': r.get('specs') or {},
                'url': r.get('source_url') or 'https://openfilamentdatabase.org',
-               'ref': {'filament_id': r.get('filament_id'), 'variant_id': r.get('variant_id')}}
+               # the size is part of the identity: a variant's 500 g and 1000 g spools are different products
+               'ref': {'filament_id': r.get('filament_id'), 'variant_id': r.get('variant_id'),
+                       'size': r.get('gtin') or (f"{r.get('weight')}g" if r.get('weight') is not None else None)}}
 
 
 def _spoolmandb_rows(rows):

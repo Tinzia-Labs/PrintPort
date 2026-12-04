@@ -649,13 +649,28 @@ class PreflightBundleTests(_Base):
         self.assertEqual(st['printport']['corrections'][0]['to'], '18')
         mach = json.loads(z.read(st['printer_config'][0]))
         self.assertEqual((mach['retraction_distances_when_cut'], mach['machine_start_gcode']), (['18'], K2_USER_MACHINE['machine_start_gcode']))
-        for n in names:          # every preset carries the settings id Creality Print uses to classify it
-            if n.endswith('.json') and n != 'bundle_structure.json':
-                d = json.loads(z.read(n))
-                self.assertTrue({'printer_settings_id', 'print_settings_id', 'filament_settings_id'} & set(d), n)
+        ids = {'printer': 'printer_settings_id', 'process': 'print_settings_id', 'filament': 'filament_settings_id'}
+
+        def check_ids(archive, files):
+            # every preset carries exactly the settings id of its own kind (the one the slicers use to classify
+            # it), set to its own preset name, and none of the other kinds' ids
+            checked = 0
+            for n in files:
+                kind = next((k for k in ids if f'{k}/' in n), None)
+                if not kind or not n.endswith('.json'):
+                    continue
+                d = json.loads(archive.read(n))
+                got = d.get(ids[kind])        # Orca writes the filament id as a one-element list, like its other
+                self.assertEqual(got[0] if kind == 'filament' and isinstance(got, list) and len(got) == 1 else got,
+                                 d.get('name'), n)     # per-extruder filament values
+                self.assertFalse({v for k, v in ids.items() if k != kind} & set(d), n)
+                checked += 1
+            return checked
+        self.assertEqual(check_ids(z, names), 3)
         zr = self.c.post('/api/profiles/bundle', json={'format': 'crealityprint', 'process': pr['id'], 'filament': fil['id'], 'packaging': 'zip'}, headers=W)
         self.assertEqual(zr.status_code, 200, zr.text)
         zz = zipfile.ZipFile(io.BytesIO(zr.content))
+        self.assertGreaterEqual(check_ids(zz, zz.namelist()), 2)
         readme = next(n for n in zz.namelist() if n.endswith('README.txt'))
         text = zz.read(readme).decode()
         self.assertIn('Import Configs', text)

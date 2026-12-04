@@ -9,7 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.printport_inventory.core.api.v1.models import EventType, Vendor, VendorEvent
 from services.printport_inventory.core.database import models
-from services.printport_inventory.core.database.extra_field_query import apply_extra_field_filters_and_sort
+from services.printport_inventory.core.database.extra_field_query import (
+    add_order_by_extra_field_name,
+    apply_extra_field_filters_and_sort,
+)
 from services.printport_inventory.core.database.utils import (
     SortOrder,
     add_where_clause_str,
@@ -92,13 +95,17 @@ async def find(
         base_obj=models.Vendor,
         entity_type=EntityType.vendor,
         extra_field_filters=extra_field_filters,
-        sort_by=sort_by,
+        sort_by=None,  # sorted below, every field in the requested order
     )
 
     if sort_by is not None:
         for fieldstr, order in sort_by.items():
             # Check if this is a custom field sort
             if fieldstr.startswith("extra."):
+                stmt = await add_order_by_extra_field_name(
+                    db=db, stmt=stmt, base_obj=models.Vendor, entity_type=EntityType.vendor,
+                    field_name=fieldstr, order=order,
+                )
                 continue
 
             field = parse_nested_field(models.Vendor, fieldstr)

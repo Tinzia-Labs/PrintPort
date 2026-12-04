@@ -101,7 +101,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .input:focus{border-color:var(--accent-line)}
 .seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:10px;overflow:hidden}
 .seg button{border:0;background:transparent;padding:8px 12px;min-height:40px;cursor:pointer;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
-.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-text)}
+.seg button[aria-pressed=true],.seg button[aria-checked=true]{background:var(--accent-soft);color:var(--accent-text)}
 .seg button svg{width:18px;height:18px}
 .notice{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--card-2);border:1px solid var(--border);color:var(--muted);font-size:.86rem}
 .notice.warn{background:var(--warn-soft);border-color:transparent;color:var(--warn)}

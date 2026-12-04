@@ -121,9 +121,16 @@ class NativeIntegrationTests(unittest.TestCase):
             self.assertEqual(c.get('/api/printport/v1/print-jobs', headers={'Authorization': 'Bearer ' + token}).status_code, 200)
 
     def test_not_configured(self):
-        with patch.dict(os.environ, ENV), self.session(), TestClient(app) as c:
-            os.environ.pop('PRINT_INVENTORY_DB_URL', None)
-            self.assertIn(c.get('/api/v1/spool').status_code, (404, 503))
+        # every database setting (URL, URL file, host) and its legacy alias is cleared before the app starts,
+        # so a setting inherited from the environment running the tests cannot configure one
+        names = [f'{prefix}_{key}{suffix}' for prefix in ('PRINTPORT', 'PRINT_INVENTORY')
+                 for key in (('DATABASE_URL',) if prefix == 'PRINTPORT' else ('DB_URL',)) + ('DB_HOST',)
+                 for suffix in ('', '_FILE')]
+        with patch.dict(os.environ, ENV):
+            for name in names:
+                os.environ.pop(name, None)
+            with self.session(), TestClient(app) as c:
+                self.assertIn(c.get('/api/v1/spool').status_code, (404, 503))
 
 
 if __name__ == '__main__':

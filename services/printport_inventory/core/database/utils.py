@@ -253,7 +253,12 @@ def parse_datetime_filter_bound(raw: str, field_name: str) -> datetime:
         # astimezone() must not be used here: on a naive datetime it assumes the server's local
         # time and would silently shift the bound by the host's UTC offset.
         return parsed
-    return parsed.astimezone(tz=timezone.utc).replace(tzinfo=None)
+    try:
+        return parsed.astimezone(tz=timezone.utc).replace(tzinfo=None)
+    except (OverflowError, ValueError):
+        raise ValueError(
+            f"Datetime '{raw}' for '{field_name}' is out of range once converted to UTC.",
+        ) from None
 
 
 def add_where_clause_datetime_opt(

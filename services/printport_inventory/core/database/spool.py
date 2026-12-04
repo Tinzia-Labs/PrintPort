@@ -26,6 +26,7 @@ from services.printport_inventory.core.api.v1.models import (
 from services.printport_inventory.core.database import filament, models
 from services.printport_inventory.core.database.extra_field_query import (
     ExtraFieldJoin,
+    add_order_by_extra_field_name,
     apply_extra_field_filters_and_sort,
     apply_spool_related_extra_filters,
     extra_field_join,
@@ -209,7 +210,7 @@ async def find(  # noqa: C901
         base_obj=models.Spool,
         entity_type=EntityType.spool,
         extra_field_filters=extra_field_filters,
-        sort_by=sort_by,
+        sort_by=None,  # sorted below, every field in the requested order
     )
     stmt = await apply_spool_related_extra_filters(
         db=db,
@@ -222,6 +223,10 @@ async def find(  # noqa: C901
         for fieldstr, order in sort_by.items():
             # Check if this is a custom field sort
             if fieldstr.startswith("extra."):
+                stmt = await add_order_by_extra_field_name(
+                    db=db, stmt=stmt, base_obj=models.Spool, entity_type=EntityType.spool,
+                    field_name=fieldstr, order=order,
+                )
                 continue
 
             sorts = []

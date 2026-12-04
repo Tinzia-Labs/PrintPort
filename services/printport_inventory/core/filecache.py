@@ -1,5 +1,6 @@
 """A file-based cache system for reading/writing files."""
 
+import os
 from pathlib import Path
 
 from services.printport_inventory.core.env import get_cache_dir
@@ -16,7 +17,16 @@ def update_file(name: str, data: bytes) -> None:
     if path.exists() and path.read_bytes() == data:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    # written beside the file and swapped in only once complete: a failed write never leaves a truncated catalog
+    tmp = path.with_name(f'.{path.name}.{os.getpid()}.partial')
+    try:
+        with open(tmp, 'wb') as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def get_file_contents(name: str) -> bytes:

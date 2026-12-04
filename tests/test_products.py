@@ -88,17 +88,22 @@ class ProductTests(ProductEnv):
         self.assertEqual(inv[res['spool_ids'][0]]['photo_kind'], 'product')
 
     def test_invalid_spec_rejected_before_anything_is_written(self):
-        before = len(self.c.get('/api/inventory').json()['spools'])
+        def state():                       # every record a registration could create: spools, products, vendors
+            return (sorted(s['id'] for s in self.c.get('/api/v1/spool').json()),
+                    sorted(f['id'] for f in self.c.get('/api/v1/filament').json()),
+                    sorted(v['id'] for v in self.c.get('/api/v1/vendor').json()))
+        before = state()
         r = self.c.post('/api/inventory/register', headers=W, json={
             'request_id': str(uuid.uuid4()), 'quantity': 1,
             'filament': {'vendor': 'X', 'name': 'Y', 'material': 'PLA'},
             'spec': {'values': {'nozzle_temp_min': 900}, 'source': {'source': 'label-photo'}}})
         self.assertEqual(r.status_code, 400)
+        self.assertEqual(state(), before)
         r = self.c.post('/api/inventory/register', headers=W, json={
             'request_id': str(uuid.uuid4()), 'quantity': 1, 'filament': {'vendor': 'X', 'name': 'Y', 'material': 'PLA'},
             'spec': {'values': {'product_url': 'javascript:alert(1)'}, 'source': {'source': 'label-photo'}}})
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(len(self.c.get('/api/inventory').json()['spools']), before)
+        self.assertEqual(state(), before)
 
     def test_invalid_overwrite_list_is_refused_before_any_write(self):
         res = self.register(spec={'values': {'nozzle_temp_min': 190}, 'source': {'source': 'label-photo'}})

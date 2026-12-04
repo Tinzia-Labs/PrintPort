@@ -553,7 +553,7 @@ async def diagnose(profile_id: str, request: Request):
     p = await _get(engine, profile_id)
     problem = _str(body, 'problem', 1500)
     issues = body.get('issues') or []
-    if not isinstance(issues, list) or not all(i in profilegen.ISSUES for i in issues):
+    if not isinstance(issues, list) or not all(isinstance(i, str) and i in profilegen.ISSUES for i in issues):
         raise HTTPException(400, 'Unknown problem category')
     ids = body.get('images') or []
     if not isinstance(ids, list) or len(ids) > MAX_DIAG_IMAGES:
@@ -570,6 +570,8 @@ async def diagnose(profile_id: str, request: Request):
             raise HTTPException(404, 'Photo not found; upload it again')
         images.append(data)
     related = []
+    if not isinstance(body.get('related') or [], list):
+        raise HTTPException(400, 'related: a list of profile IDs')
     for rid in (body.get('related') or [])[:2]:
         if isinstance(rid, str) and rid != profile_id:
             r = await _get(engine, rid[:32])
@@ -618,7 +620,8 @@ async def apply_diagnosis(profile_id: str, diagnosis_id: str, request: Request):
     the profile history. Nothing is sent to the printer."""
     engine = _writable(request)
     body = await write_body(request)
-    if not isinstance(body, dict) or not isinstance(body.get('accept'), list) or not body['accept']:
+    if not isinstance(body, dict) or not isinstance(body.get('accept'), list) or not body['accept'] \
+            or not all(isinstance(k, str) for k in body['accept']):
         raise HTTPException(400, 'Choose the adjustments to apply')
     p = await _get(engine, profile_id)
     expected = body.get('expected_version')
@@ -702,7 +705,7 @@ async def record_outcome(profile_id: str, request: Request):
     body = await write_body(request)
     if not isinstance(body, dict):
         raise HTTPException(400, 'Invalid request')
-    if body.get('outcome') not in OUTCOMES:
+    if not isinstance(body.get('outcome'), str) or body['outcome'] not in OUTCOMES:
         raise HTTPException(400, 'Choose improved, partly improved, no change or worse')
     await _get(engine, profile_id)
     async with engine.connect() as c:

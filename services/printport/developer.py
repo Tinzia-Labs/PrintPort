@@ -131,17 +131,45 @@ class Activity:
         self.since = time.time()
         self.counts: Counter = Counter()
 
-    @staticmethod
-    def template(path: str) -> str:
-        """The route shape only: route words stay, IDs become {id} and any other value (a name, barcode or
-        search text in the path) becomes {value}, so nothing a person typed is kept."""
+    def learn_routes(self, app) -> None:
+        """The literal words of every registered route (also inside mounted applications). Only these are kept
+        when a request path is recorded."""
+        words: set[str] = set()
+
+        def walk(routes):
+            for r in routes or []:
+                for part in str(getattr(r, 'path', '') or '').split('/'):
+                    if part and '{' not in part:
+                        words.add(part)
+                inner, target = getattr(r, 'routes', None), getattr(r, 'app', None)
+                for _ in range(3):                # a mount can wrap its application (LazyMount -> FastAPI)
+                    if inner or target is None:
+                        break
+                    inner, target = getattr(target, 'routes', None), getattr(target, 'app', None)
+                if inner and inner is not routes:
+                    walk(inner)
+        walk(getattr(app, 'routes', None))
+        self.words = frozenset(words)
+
+    def template(self, path: str) -> str:
+        """The route shape only: words of registered routes stay, IDs become {id} and any other segment (a name,
+        barcode or search text in the path, or an unmatched path) becomes {value}, so nothing a person typed is
+        kept."""
+        words = getattr(self, 'words', None) or frozenset({'api', 'v1'})
+
         def seg(p: str) -> str:
+            if not p:
+                return p
             if _ID.match(p):
                 return '{id}'
-            return p if not p or _WORD.match(p) else '{value}'
+            return p if p in words and _WORD.match(p) else '{value}'
         return '/'.join(seg(p) for p in path.split('/'))[:200]
 
-    def record(self, method: str, path: str, status: int, ms: float, user: dict | None) -> None:
+    def record(self, method: str, path: str, status: int, ms: float, user: dict | None, app=None) -> None:
+        # routes can be added after start (the inventory API is mounted once its database is ready): relearn
+        if app is not None and time.time() - getattr(self, 'learned_at', 0) > 60:
+            self.learn_routes(app)
+            self.learned_at = time.time()
         sub = (user or {}).get('sub') or ''
         who = f'token “{(user or {}).get("token_name")}”' if sub.startswith('token:') else 'session' if sub else 'anonymous'
         api = 'native' if path.startswith('/api/printport/v1') else 'spoolman'

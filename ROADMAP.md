@@ -31,16 +31,24 @@ Printport is in beta (0.9). Planned, in rough order:
   shadow or retirement.
 - **Review follow-ups for 0.9.x** (from the initial import review; none affects authentication, credentials or stored
   data, because the server checks every write with expected values, versions and idempotency keys):
-  - Browser state races: stale results in the add-spool wizard (manual search, code-image decoding, identification
-    controls), AI Import history and photo bench (six-photo limit across concurrent selections, results after Back),
-    and the enrollment form's double submit.
+  - Browser regression harness (a DOM test runner in CI) and tests for the browser fixes made in 0.9.0-beta.1 that
+    have none yet: a late light answer for another printer (`app.js`); the add-spool wizard (swatch edits clear a
+    chosen product, an identification result is bound to the link and photos it was sent for, a code image decoded
+    for an earlier scan is dropped); printer detection answers dropped after the address changes (`printers.js`);
+    a profile proposal dropped after leaving the page (`profilebuilder.js`); export errors shown in the dialog
+    (`profileexport.js`); the printer link cleared when the model changes, `aria-checked` validation radios, a
+    file-read error shown, and a newer archive preview kept open (`profiles.js`); late loader failures for another
+    spool (`spooldetail.js`); an error answer for the provider list (`settings-ai.js`); one two-factor enrolment
+    at a time (`auth.js`).
+  - Browser state races: AI Import history and photo bench (six-photo limit across concurrent selections, results
+    after Back).
   - Interface details: keep zero values from labels, re-enable an Ask AI proposal after an edit, list slots by
     occupancy in “Loaded in printer”, keep custom anchors with their own bundled image, show bundled-photo credits
     beside the Live printer photo.
   - Server polish: SemVer build metadata in the update feed and serialized feed refreshes; Anthropic 503 cooldown;
     comparison runs excluded from fallback statistics; identification links checked over the full time window;
     sign-in helper socket timeouts; barcode lookup without a manufacturer; relative data-sheet links; camera URL
-    check when a printer's address changes; a total deadline for relay probes.
-  - The `filament_lab` development prototype (not shipped in the image): input validation and its label format.
+    check when a printer's address changes.
+  - The `filament_lab` development prototype (not shipped in the image): its label format.
 
 Not planned: printer control beyond the chamber light, firmware or printer settings changes.

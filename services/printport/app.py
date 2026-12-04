@@ -374,7 +374,7 @@ async def api_activity(request: Request, call_next):
         return response
     finally:
         developer.activity.record(request.method, path, status, (time.perf_counter() - started) * 1000,
-                                  getattr(request.state, 'user', None))
+                                  getattr(request.state, 'user', None), app)   # not request.app: a mount replaces it
 
 
 @app.get('/api/app/openapi.json', include_in_schema=False)

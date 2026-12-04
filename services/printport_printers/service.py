@@ -7,7 +7,9 @@ For each enabled pp_printer with a live adapter:
   * record terminal print jobs in pp_print_job exactly once (unique printer+job);
   * when the inventory is the record of authority, propose (never apply) usage for
     jobs whose slot→spool assignment is known; proposals need a person to apply.
-No printer commands, RFID writes or deductions are ever issued here.
+This module only observes: it issues no printer commands, RFID writes or deductions. The one printer command
+Printport has (switching the chamber light, off until an administrator enables it per printer) is sent by the
+adapter on an explicit request, never from polling.
 """
 from __future__ import annotations
 

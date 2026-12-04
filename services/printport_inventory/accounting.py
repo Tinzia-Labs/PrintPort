@@ -35,9 +35,13 @@ KINDS = {'print', 'manual', 'correction'}
 
 
 class AccountingError(RuntimeError):
+    """A refusal meant for the client: ``message`` is written for the person who made the request and never carries
+    exception details or internal state."""
+
     def __init__(self, status: int, message: str):
         super().__init__(message)
         self.status = status
+        self.message = message
 
 
 def _event(conn: Connection, uid: str, lock: bool = False) -> dict | None:

@@ -106,11 +106,13 @@ class CompatTests(unittest.TestCase):
         self.assertEqual(mismatches, [])
 
     def test_shadow_refuses_writes(self):
+        before = self.client.get('/api/v1/spool/1').json()
         for method, path, body in [('POST', '/vendor', {'name': 'x'}), ('PATCH', '/spool/1', {'location': 'x'}),
                                    ('DELETE', '/spool/1', None), ('PUT', '/spool/1/use', {'use_weight': 1})]:
             r = self.client.request(method, '/api/v1' + path, json=body)
             self.assertEqual(r.status_code, 423, path)
-        self.assertIsNone(self.client.get('/api/v1/spool/1').json().get('location'))
+        # unchanged, whatever the reference data holds (a refused write leaves the spool as it was)
+        self.assertEqual(self.client.get('/api/v1/spool/1').json(), before)
 
 
 if __name__ == '__main__':

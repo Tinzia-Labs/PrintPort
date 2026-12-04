@@ -101,7 +101,7 @@ class OpenFilamentDatabase:
             LIMIT 21''', (barcode,)).fetchall()
         return [{'manufacturer': b, 'name': f'{name} {variant}'.strip(), 'material': material,
                  'color': color, 'density': density, 'diameter': diameter, 'weight': weight,
-                 'source_id': size_id, 'filament_id': filament_id, 'variant_id': variant_id,
+                 'source_id': size_id, 'filament_id': filament_id, 'variant_id': variant_id, 'gtin': barcode,
                  'provenance': 'Open Filament Database', 'source_url': self.URL}
                 for b, name, material, variant, color, density, diameter, weight, filament_id, variant_id, size_id in rows]
 

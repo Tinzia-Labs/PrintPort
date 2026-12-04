@@ -1,4 +1,4 @@
-"""Profiles: versioning, calibration records, slicer import/export against real upstream presets."""
+"""Profiles: versioning, calibration records, slicer import/export against synthetic presets in the slicers' formats."""
 import json
 import uuid
 import unittest
@@ -13,19 +13,20 @@ FIX = Path(__file__).parent / 'fixtures' / 'presets'
 class SlicerFormatTests(unittest.TestCase):
     def test_parse_orcaslicer_system_preset(self):
         p = slicer.parse((FIX / 'orcaslicer-example-pla-k2.json').read_text())
-        self.assertEqual((p['format'], p['name'], p['inherits']), ('orcaslicer', 'Example PLA @K2-all', 'fdm_filament_pla'))
+        self.assertEqual((p['format'], p['name'], p['inherits']), ('orcaslicer', 'Sample Matte PLA @Test K2', 'fdm_filament_pla'))
         s = p['settings']
-        self.assertEqual((s['bed_temp'], s['flow_ratio'], s['max_volumetric_speed'], s['retraction_length']), (55, 0.96, 17, 0.8))
-        self.assertEqual(s['nozzle_temp_high'], 235)
+        self.assertEqual((s['bed_temp'], s['flow_ratio'], s['max_volumetric_speed'], s['retraction_length']), (58, 0.97, 14, 0.6))
+        self.assertEqual(s['nozzle_temp_high'], 228)
         self.assertNotIn('pressure_advance', s, 'enable_pressure_advance is 0 in the preset')
         self.assertNotIn('retraction_speed', s, '"nil" means inherited')
-        self.assertEqual(p['compatible_printers'], ['Creality K2 0.4 nozzle'])
+        self.assertEqual(p['compatible_printers'], ['Test K2 0.4 nozzle'])
 
     def test_parse_crealityprint_scalar_preset(self):
         p = slicer.parse((FIX / 'crealityprint-example-pla-k2-0.4.json').read_text())
         self.assertEqual(p['format'], 'crealityprint')
         self.assertEqual((p['settings']['nozzle_temp'], p['settings']['nozzle_temp_low'], p['vendor'], p['material']),
-                         (215, 195, 'Example Filaments', 'PLA'))
+                         (212, 198, 'Sample Filament Works', 'PLA'))
+        self.assertEqual(p['settings']['pressure_advance'], 0.028)        # enabled in this preset
 
     def test_rejects_non_filament(self):
         for bad in ('[1]', '{"type": "machine", "name": "x"}', 'not json', '{"type": "filament"}'):
@@ -119,7 +120,7 @@ class ProfileApiTests(_Base):
         content = (FIX / 'orcaslicer-example-pla-k2.json').read_text()
         r = self.c.post('/api/profiles/import/preview', json={'content': content}, headers=W)
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()['settings']['flow_ratio'], 0.96)
+        self.assertEqual(r.json()['settings']['flow_ratio'], 0.97)
         self.assertEqual(self.c.post('/api/profiles/import/preview', json={'content': '{}'}, headers=W).status_code, 400)
         self.assertEqual(self.c.post('/api/profiles/import/preview', json={'content': content}).status_code, 403)
 

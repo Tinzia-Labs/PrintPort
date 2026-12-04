@@ -705,7 +705,8 @@ async def rename_field_value(
     ],
     body: RenameFieldValueParameters,
 ) -> JSONResponse:
-    logger.info('Renaming a spool %s value', field[:80])           # values can be personal: never logged
+    # only the field name is logged (values can be personal), on one line whatever the request contains
+    logger.info('Renaming a spool %s value', field[:80].replace('\r', '').replace('\n', ''))
     try:
         updated = await spool.rename_field_value(
             db=db,

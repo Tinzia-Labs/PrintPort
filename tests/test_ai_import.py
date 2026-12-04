@@ -185,14 +185,20 @@ class AIRouteTests(unittest.TestCase):
             fake = AsyncMock(return_value=({'manufacturer': 'Elegoo', 'name': 'PLA+ Space Grey', 'material': 'PLA+',
                                             'net_weight_g': 1000, 'is_filament': True,
                                             'confidence': {'manufacturer': 'high'}}, {'provider': 'Ollama', 'model': 'v'}))
+            def inventory():                 # what identification must never change
+                r = c.get('/api/inventory')
+                return r.status_code, r.json()
+            before = inventory()
             with patch('services.printport.ai.AIClient.complete_json', fake):
                 r = c.post('/api/ai/identify/photo', headers=WRITE, json={'images': [up.json()['id']]})
+                self.assertEqual(inventory(), before)
                 self.assertEqual(r.status_code, 200, r.text)
                 self.assertEqual(r.json()['proposal']['manufacturer'], 'Elegoo')
                 self.assertFalse(r.json()['cached'])
                 again = c.post('/api/ai/identify/photo', headers=WRITE, json={'images': [up.json()['id']]}).json()
                 self.assertTrue(again['cached'])
                 self.assertEqual(fake.await_count, 1)
+                self.assertEqual(inventory(), before)
             self.assertEqual(c.get('/api/inventory/status').json()['writes_enabled'], False)  # nothing saved to inventory
 
     def test_url_import_without_ai_uses_structured_data(self):

@@ -12,6 +12,7 @@ Remote pages are untrusted:
 """
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import re
@@ -106,11 +107,14 @@ async def fetch(url: str, transport: httpx.AsyncBaseTransport | None = None) -> 
 
 
 async def _fetch(url: str, transport: httpx.AsyncBaseTransport | None) -> tuple[str, str]:
-    current = check_url(url)
+    # check_url resolves names with the blocking resolver: run it in a worker thread, so a slow DNS answer
+    # neither stalls other requests nor escapes the import deadline
+    current = await asyncio.to_thread(check_url, url)
     async with httpx.AsyncClient(timeout=httpx.Timeout(12, connect=5), follow_redirects=False, trust_env=False,
                                  headers={'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml,text/plain'},
                                  transport=PublicTransport(transport)) as client:
         for _ in range(4):
+            client.cookies.clear()               # no cookies: a Set-Cookie from one hop never reaches the next
             try:
                 async with client.stream('GET', current) as resp:
                     stream = resp.extensions.get('network_stream')
@@ -121,7 +125,7 @@ async def _fetch(url: str, transport: httpx.AsyncBaseTransport | None) -> tuple[
                         location = resp.headers.get('location')
                         if not location:
                             raise ImportRejected(502, 'The page redirected without a target')
-                        current = check_url(urljoin(current, location))
+                        current = await asyncio.to_thread(check_url, urljoin(current, location))
                         continue
                     if resp.status_code != 200:
                         raise ImportRejected(502, f'The page answered {resp.status_code}')
@@ -143,6 +147,7 @@ async def _fetch(url: str, transport: httpx.AsyncBaseTransport | None) -> tuple[
 
 class _Extract(HTMLParser):
     SKIP = {'script', 'style', 'noscript', 'svg', 'template', 'iframe'}
+    VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -166,15 +171,18 @@ class _Extract(HTMLParser):
                 self.meta[key] = a['content'][:500]
         if tag == 'title':
             self._title = True
-        self._stack.append(tag)
+        if tag not in self.VOID:                 # void elements have no end tag and never enclose text
+            self._stack.append(tag)
 
     def handle_endtag(self, tag):
         if tag == 'script':
             self._ld = False
         if tag == 'title':
             self._title = False
-        if self._stack and self._stack[-1] == tag:
-            self._stack.pop()
+        # an end tag closes the most recent open element of that name and anything left unclosed inside it
+        # (HTML allows <p> or <li> without an end tag), so a skipped <template> always ends at </template>
+        if tag in self._stack:
+            del self._stack[len(self._stack) - 1 - self._stack[::-1].index(tag):]
 
     def handle_data(self, data):
         if self._ld:

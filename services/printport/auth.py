@@ -196,10 +196,14 @@ class LocalAuthenticator:
         return self._locks.setdefault(name, asyncio.Lock())
 
     async def _serialize(self, c, name: str) -> None:
-        """Within a transaction: one writer at a time for `name`, across processes (PostgreSQL advisory lock);
-        SQLite serialises writers itself and the in-process lock covers this process."""
+        """Within a transaction: one writer at a time for `name`, across processes and authenticator instances.
+        PostgreSQL: an advisory lock. SQLite: a no-op write takes the database write lock before anything is read,
+        so a second transaction waits and then reads what the first committed (a deferred transaction would read
+        first and let both insert)."""
         if self.engine.dialect.name == 'postgresql':
             await c.execute(text('SELECT pg_advisory_xact_lock(hashtext(:n))'), {'n': 'printport.' + name})
+        elif self.engine.dialect.name == 'sqlite':
+            await c.execute(text('UPDATE pp_user SET id = id WHERE 0'))
 
     # setup ---------------------------------------------------------------------------
     @staticmethod

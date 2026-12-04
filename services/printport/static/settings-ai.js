@@ -18,8 +18,12 @@ export function initAIProviders({$, h}) {
 
   async function load() {
     try { session = await (await fetch('/api/auth/session')).json(); } catch { session = {}; }
-    try { meta = await (await fetch('/api/ai/providers')).json(); }
-    catch { host.replaceChildren(h('p', {class: 'muted'}, 'AI provider settings are unavailable.')); return; }
+    try {
+      const r = await fetch('/api/ai/providers');
+      if (!r.ok) throw new Error(String(r.status));            // an error body is not a provider list
+      meta = await r.json();
+      if (!meta || typeof meta !== 'object' || !Array.isArray(meta.providers)) throw new Error('unexpected answer');
+    } catch { host.replaceChildren(h('p', {class: 'muted'}, 'AI provider settings are unavailable.')); return; }
     render();
   }
 

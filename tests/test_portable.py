@@ -1,5 +1,6 @@
 """Standalone distribution: local accounts, first-run setup, health, updates, schema compatibility."""
 import asyncio
+import hashlib
 import os
 import tempfile
 import unittest
@@ -20,6 +21,16 @@ W = {'Origin': ORIGIN, 'X-Printport-Request': '1'}
 
 
 class LocalInstallTests(unittest.TestCase):
+    def _session_ids(self) -> list[str]:
+        async def read():
+            e = create_async_engine(self.db)
+            try:
+                async with e.connect() as conn:
+                    return [r[0] for r in (await conn.execute(text('SELECT id FROM pp_session'))).all()]
+            finally:
+                await e.dispose()
+        return asyncio.run(read())
+
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         d = Path(self.dir.name)
@@ -58,6 +69,7 @@ class LocalInstallTests(unittest.TestCase):
             r = c.post('/api/auth/setup', json={**body, 'code': code}, headers=W)
             self.assertEqual(r.status_code, 201, r.text)
             cookie = r.headers['set-cookie']
+            session_cookie = c.cookies.get('printport_session')
             self.assertIn('HttpOnly', cookie)
             self.assertIn('SameSite=Strict', cookie)
             self.assertNotIn('Secure', cookie)                                                 # plain-http LAN install
@@ -67,6 +79,11 @@ class LocalInstallTests(unittest.TestCase):
             self.assertEqual(c.get('/api/inventory/status').json()['writes_enabled'], True)
             v = c.get('/api/system/version').json()
             self.assertEqual((v['auth'], v['schema']['printport']), ('local', 7))
+            stored_before_logout = self._session_ids()
+            self.assertTrue(session_cookie)
+            # the database keeps only a digest of the cookie, never the cookie itself
+            self.assertIn(hashlib.sha256(session_cookie.encode()).hexdigest(), stored_before_logout)
+            self.assertNotIn(session_cookie, stored_before_logout)
             c.post('/api/auth/logout', headers=W)
             self.assertEqual(c.get('/api/inventory').status_code, 401)
             for _ in range(5):

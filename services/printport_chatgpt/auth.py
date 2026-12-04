@@ -373,7 +373,7 @@ def parse_credential_file(raw: bytes, expected_host: str) -> dict:
     for k in ('client_id', 'ext_agent_host_id', 'id_token', 'access_token', 'refresh_token'):
         if not isinstance(data.get(k), str) or not data[k] or len(data[k]) > 16000:
             raise ChatGPTAuthError(400, f'Credential file is missing {k}')
-    if data['issuer'] != ISSUER:
+    if data.get('issuer') != ISSUER:
         raise ChatGPTAuthError(400, 'Credential was not issued by OpenAI')
     if data['client_id'] == DYNAMIC_CLIENT or not data['client_id'].startswith('oaiapp_'):
         raise ChatGPTAuthError(400, 'Credential has no issued client ID')

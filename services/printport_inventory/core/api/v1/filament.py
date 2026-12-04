@@ -188,8 +188,22 @@ class FilamentParameters(BaseModel):
 
 
 class FilamentUpdateParameters(FilamentParameters):
+    """A PATCH carries only the fields it changes. The colour rules are checked against the stored filament combined
+    with this patch (a direction-only change of a multi-colour filament is valid); a patch that would leave the
+    filament with both a single colour and several colours, or without a direction for several colours, is
+    rejected with 400."""
+
     density: float | None = Field(None, gt=0, description="The density of this filament in g/cm3.", examples=[1.24])
     diameter: float | None = Field(None, gt=0, description="The diameter of this filament in mm.", examples=[1.75])
+
+    @model_validator(mode="after")  # type: ignore[]
+    def validate(self) -> "FilamentUpdateParameters":
+        """Only rules that hold for the supplied fields alone; the rest is checked with the stored values."""
+        if self.color_hex and self.multi_color_hexes:
+            raise ValueError("Cannot specify both color_hex and multi_color_hexes.")
+        if self.multi_color_hexes and len(self.multi_color_hexes.split(",")) < 2:  # noqa: PLR2004
+            raise ValueError("Must specify at least two colors in multi_color_hexes.")
+        return self
 
     @field_validator("density", "diameter")
     @classmethod
@@ -361,11 +375,14 @@ async def find(
         vendor_ids = None
 
     if color_hex is not None:
-        filter_by_ids = await filament.find_by_color(
-            db=db,
-            color_query_hex=color_hex,
-            similarity_threshold=color_similarity_threshold,
-        )
+        try:
+            filter_by_ids = await filament.find_by_color(
+                db=db,
+                color_query_hex=color_hex,
+                similarity_threshold=color_similarity_threshold,
+            )
+        except ValueError:
+            return JSONResponse(status_code=400, content=Message(message="Invalid color_hex.").dict())
     else:
         filter_by_ids = None
 

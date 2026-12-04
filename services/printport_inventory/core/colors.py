@@ -169,13 +169,14 @@ def resolve_color(query: str) -> str | None:
     Accepts a hex code (``#rgb``, ``#rrggbb`` or the same without ``#``) or a CSS
     color name (case-insensitive, surrounding/internal whitespace ignored).
     """
-    normalized = query.strip().lower()
+    # every kind of whitespace (spaces, tabs, line breaks) is removed once, for both the hex and the name lookup
+    normalized = "".join(query.split()).lower()
 
-    match = _HEX_RE.match(normalized.replace(" ", ""))
+    match = _HEX_RE.match(normalized)
     if match is not None:
         hex_digits = match.group(1)
         if len(hex_digits) == 3:  # noqa: PLR2004 - expand shorthand #rgb -> #rrggbb
             hex_digits = "".join(ch * 2 for ch in hex_digits)
         return hex_digits
 
-    return CSS_COLORS.get(normalized.replace(" ", ""))
+    return CSS_COLORS.get(normalized)

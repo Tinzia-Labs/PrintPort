@@ -70,10 +70,13 @@ function read(prefix, def) {
   return raw === '' ? null : raw;
 }
 
-function same(a, b) {
+// Whether an edited value equals the stored one. Only colour codes ignore case and a leading '#'; any other text
+// must match exactly, so changing "pla" to "PLA" is saved.
+export function same(a, b, key = '') {
   if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-6;
   if ((a === null || a === undefined || a === '') && (b === null || b === undefined || b === '')) return true;
-  if (typeof a === 'string' && typeof b === 'string') return a.replace(/^#/, '').toUpperCase() === b.replace(/^#/, '').toUpperCase();
+  if (typeof a === 'string' && typeof b === 'string' && /color|colour|hex/.test(key))
+    return a.replace(/^#/, '').toUpperCase() === b.replace(/^#/, '').toUpperCase();
   return a === b;
 }
 
@@ -117,8 +120,8 @@ export async function renderSpoolEditor(panel, id, {onSaved, sameFilamentCount =
   save.addEventListener('click', async () => {
     const spoolChanges = {}, filamentChanges = {};
     try {
-      for (const d of SPOOL_FIELDS) { const v = read('es', d); if (Number.isNaN(v)) throw new Error(`Check ${d[1]}`); if (!same(v, spoolStart[d[0]])) spoolChanges[d[0]] = v; }
-      for (const d of FILAMENT_FIELDS) { const v = read('ef', d); if (Number.isNaN(v)) throw new Error(`Check ${d[1]}`); if (!same(v, filamentStart[d[0]])) filamentChanges[d[0]] = v; }
+      for (const d of SPOOL_FIELDS) { const v = read('es', d); if (Number.isNaN(v)) throw new Error(`Check ${d[1]}`); if (!same(v, spoolStart[d[0]], d[0])) spoolChanges[d[0]] = v; }
+      for (const d of FILAMENT_FIELDS) { const v = read('ef', d); if (Number.isNaN(v)) throw new Error(`Check ${d[1]}`); if (!same(v, filamentStart[d[0]], d[0])) filamentChanges[d[0]] = v; }
       if (filamentChanges.color_hex !== undefined && filamentChanges.color_hex !== null && !/^[0-9A-F]{6}$/.test(filamentChanges.color_hex)) throw new Error('Color must be #RRGGBB');
       if ('remaining_weight' in spoolChanges && spoolChanges.remaining_weight === null) throw new Error('Remaining weight cannot be cleared');
       for (const k of ['name', 'material']) if (k in filamentChanges && !filamentChanges[k]) throw new Error(`${k === 'name' ? 'Product name' : 'Material'} is required`);

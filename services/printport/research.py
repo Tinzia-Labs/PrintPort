@@ -227,18 +227,52 @@ def _quote_names(key: str, quote: str) -> bool:
     return terms is None or re.search(terms, quote) is not None
 
 
+_WEIGHT_KEYS = ('weight', 'spool_weight', 'net_weight')
+_WEIGHT_TOKEN = re.compile(r'(?<![\d.,])(\d+(?:[.,]\d+)?)(?![\d.,]*\d)\s*(kgs?|kilograms?|g|grams?|lbs?|pounds?|oz)?\b', re.I)
+
+
 def _quote_states(key: str, value: float, quote: str) -> bool:
-    """The quote contains this exact number (a whole token, not a prefix of 65.5); a gram value may be quoted
-    in kilograms only when the quote says kg."""
+    """The quote contains this exact number (a whole token, not a prefix of 65.5). For weights the unit written
+    right after that number decides: grams (or no unit) must equal the value, kilograms times 1000 must; pounds
+    and ounces never verify a gram value."""
     if re.search(r'\d\s*°?\s*f\b', quote) and key.endswith(('_temp', '_temp_min', '_temp_max')):
         return False
+    if key in _WEIGHT_KEYS:
+        for num, unit in _WEIGHT_TOKEN.findall(quote):
+            n, u = float(num.replace(',', '.')), (unit or '').lower()
+            if u.startswith('k'):
+                if abs(n * 1000 - value) < 1e-6:
+                    return True
+            elif u in ('', 'g', 'gram', 'grams') and abs(n - value) < 1e-9:
+                return True
+        return False
     for tok in re.findall(r'(?<![\d.,])\d+(?:[.,]\d+)?(?![\d.,]*\d)', quote):
-        n = float(tok.replace(',', '.'))
-        if abs(n - value) < 1e-9:
-            return True
-        if key in ('weight', 'spool_weight', 'net_weight') and 'kg' in quote and abs(n * 1000 - value) < 1e-6:
+        if abs(float(tok.replace(',', '.')) - value) < 1e-9:
             return True
     return False
+
+
+_NEGATION = re.compile(r"\b(?:not|no|never|without|isn't|is not|doesn't|does not|unnecessary|optional)\b", re.I)
+_ENCLOSURE_STATES = {
+    'required': re.compile(r'\b(?:required|requires?|must|necessary|needed|need)\b', re.I),
+    'recommended': re.compile(r'\b(?:recommended|recommend|preferably|advised|suggested|ideally)\b', re.I),
+    'not_needed': re.compile(r"\b(?:not (?:required|needed|necessary)|no enclosure|without (?:an )?enclosure|"
+                             r"unnecessary|optional|open (?:frame|printer))\b", re.I),
+}
+
+
+def _enum_supported(key: str, value: str, quote: str) -> bool:
+    """An enclosure reading is verified only when the quote names the enclosure and says exactly that state:
+    "An enclosure is not needed" never verifies "required", and a quote that matches several states is ambiguous."""
+    if key != 'enclosure':
+        return True
+    if not re.search(r'\benclos', quote, re.I):
+        return False
+    states = {k for k, rx in _ENCLOSURE_STATES.items() if rx.search(quote)}
+    if _NEGATION.search(quote):
+        # a negated statement verifies only "not needed", and only without a competing recommendation
+        return value == 'not_needed' and 'not_needed' in states and 'recommended' not in states
+    return states == {value}
 
 
 def _endpoint_ok(key: str, value: float, quote: str) -> bool:
@@ -269,6 +303,9 @@ def verify_page_answer(raw: Any, text: str, url: str, wanted: list[str], model: 
             continue
         if FIELDS[key][2] == 'num' and not (_quote_names(key, quote) and _quote_states(key, value, quote)
                                              and _endpoint_ok(key, value, quote)):
+            rejected.append(key)
+            continue
+        if FIELDS[key][2] == 'enum' and not _enum_supported(key, value, quote):
             rejected.append(key)
             continue
         f = finding(key, value, 'product-page', url=url, confidence='medium', model=model,

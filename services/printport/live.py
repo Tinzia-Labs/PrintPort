@@ -32,14 +32,20 @@ def feeder_units(feeders: list[dict] | None, fresh: bool) -> tuple[list[dict], l
             if raw.get('mount') == 'external':
                 external.append((slot, unit['connected']))
                 continue
-            slot['unit_index'], slot['unit_connected'] = len(units), unit['connected']
+            if not isinstance(unit.get('unit_index'), int):
+                unit['unit_index'] = len(units)
+            # a slot carries its own unit's index (reported indices can have gaps), never its position in the list
+            slot['unit_index'], slot['unit_connected'] = unit['unit_index'], unit['connected']
             unit['slots'].append(slot['label'])
             slots.append(slot)
         if unit['slots']:
             units.append(unit)
     for slot, connected in external:
-        slot['unit_index'], slot['unit_connected'] = len(units), connected
-        units.append({'kind': 'external-holder', 'name': 'Spool holder', 'unit_index': len(units),
+        # an index no enclosure unit uses (their reported indices can have gaps), so photo keys never collide
+        used = {u.get('unit_index') for u in units if isinstance(u.get('unit_index'), int)} | set(range(len(units)))
+        index = max(used, default=-1) + 1
+        slot['unit_index'], slot['unit_connected'] = index, connected
+        units.append({'kind': 'external-holder', 'name': 'Spool holder', 'unit_index': index,
                       'connected': connected, 'reported': True, 'slots': [slot['label']]})
         slots.append(slot)
     return units, slots

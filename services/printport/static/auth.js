@@ -80,13 +80,20 @@
       if (!r || !r.ok) { $('enrol-status').textContent = 'Sign-out failed; you are still signed in. Try again.'; return; }
       location.replace('/login');
     };
+    // one enrolment at a time: a second submit would start another enrolment, replace the pending secret on the
+    // server and leave the QR code already shown stale
+    let starting = false;
     $('enrol-pw').onsubmit = e => {
-      e.preventDefault(); $('enrol-status').textContent = '';
+      e.preventDefault();
+      if (starting) return;
+      starting = true; $('enrol-status').textContent = '';
+      const submit = $('enrol-pw').querySelector('button[type=submit], button:not([type])'); if (submit) submit.disabled = true;
       const host = $('enrol-host');
       window.PrintportMFA.enrol(host, {password: $('enrol-password').value,
         onDone: () => location.replace('/'),
         onCancel: err => { $('enrol-status').textContent = err?.message || ''; $('enrol-pw').hidden = false; }})
-        .then(() => { if (host.querySelector('.mfa-box')) $('enrol-pw').hidden = true; });
+        .then(() => { if (host.querySelector('.mfa-box')) $('enrol-pw').hidden = true; })
+        .finally(() => { starting = false; if (submit) submit.disabled = false; });
     };
   }
 })();

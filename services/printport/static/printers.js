@@ -252,9 +252,13 @@ export function initPrintersPage(ctx) {
     if (adapter === 'manual') { w.detected = {adapter: 'manual', address: null, units: [], feeders: []}; w.step = 3; renderWizard(); return; }
     if (adapter === 'bambu-lan' && (!w.serial || !w.secret)) { w.error = 'Enter the serial number and LAN access code.'; renderWizard(); return; }
     w.busy = 'detect'; renderWizard();
+    // the answer belongs to the connection inputs that were sent: if they change while detection runs, it is dropped
+    const inputs = () => JSON.stringify([w.mode, w.mode === 'discover' ? w.picked?.address : w.address.trim(), adapterFor(w), w.serial || null, w.secret || null, w.username || null]);
+    const sent = inputs();
     try {
       const address = w.mode === 'discover' ? w.picked.address : w.address.trim();
       const d = await json('POST', '/printers/detect', {address, adapter: adapter === 'creality-k2' ? null : adapter, serial: w.serial || null, secret: w.secret || null, username: w.username || null});
+      if (inputs() !== sent) throw new Error('The connection details changed during detection. Detect again.');
       if (d.needs_credentials) throw new Error(adapter === 'prusalink' ? 'PrusaLink asks for the password.' : 'Enter the printer credentials.');
       if (adapter === 'creality-k2' && d.adapter !== 'creality-k2') d.note = 'No CFS detected: added as a Klipper/Moonraker printer.';
       w.detected = d; w.step = 3;
@@ -504,7 +508,7 @@ export function initPrintersPage(ctx) {
   function capabilityCard(p) {
     const caps = Object.entries(p.support || {});
     const names = {telemetry: 'Status and temperatures', history: 'Print history', camera: 'Camera', feeder_slots: 'Filament slots', remaining: 'Remaining filament',
-      rfid_read: 'Spool tag presence', sensors: 'Sensors', printer_writes: 'Printer commands', rfid_write: 'RFID programming', auto_deductions: 'Automatic deductions'};
+      rfid_read: 'Spool tag presence', sensors: 'Sensors', printer_writes: 'Printer commands (none; the chamber light is separate)', rfid_write: 'RFID programming', auto_deductions: 'Automatic deductions'};
     return h('article', {class: 'card'}, h('div', {class: 'card-head'}, h('h2', {}, 'Capabilities')),
       h('dl', {class: 'kv'}, caps.flatMap(([k, v]) => [h('dt', {}, names[k] || k), h('dd', {}, levelPill(v))])),
       h('p', {class: 'small faint', style: 'margin-top:8px'}, p.adapter_note || ''));

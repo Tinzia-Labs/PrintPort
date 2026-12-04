@@ -205,6 +205,30 @@ def _parse_boolean_filter(value: str) -> bool:
     raise ValueError(f"Invalid boolean filter value: {value!r}")
 
 
+async def add_order_by_extra_field_name(
+    *,
+    db: AsyncSession,
+    stmt: Select,
+    base_obj: type[models.Base],
+    entity_type: EntityType,
+    field_name: str,
+    order: SortOrder,
+) -> Select:
+    """Order by one `extra.<key>` sort field (an unknown key changes nothing). Callers walk the requested sort
+    fields in order and call this for the extra ones, so `sort=name:asc,extra.rank:desc` sorts by name first."""
+    extra_field = {f.key: f for f in await get_extra_fields(db, entity_type)}.get(field_name[6:])
+    if extra_field is None:
+        return stmt
+    return add_order_by_extra_field(
+        stmt=stmt,
+        base_obj=base_obj,
+        entity_type=entity_type,
+        field_key=extra_field.key,
+        field_type=extra_field.field_type,
+        order=order,
+    )
+
+
 async def apply_extra_field_filters_and_sort(
     *,
     db: AsyncSession,
@@ -399,7 +423,8 @@ def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
                 field_condition = sqlalchemy.and_(*int_conditions)
             else:
                 try:
-                    field_condition = field_table.value == json.dumps(int(parsed_value))
+                    # compared as integers, not by stored spelling (" 42 ", "-0" and "42" are the same value)
+                    field_condition = sqlalchemy.cast(field_table.value, sqlalchemy.Integer) == int(parsed_value)
                 except ValueError as exc:
                     raise ValueError(f"Invalid integer filter value for '{field_key}': {parsed_value}") from exc
         elif field_type == ExtraFieldType.float:
@@ -516,7 +541,8 @@ async def find_extra_field_values(
     decoded = _JsonScalarText(field_table.value)
     stmt = sqlalchemy.select(decoded).where(field_table.key == field_key).distinct()
     rows = await db.execute(stmt)
-    values = {row[0] for row in rows.all() if row[0] is not None and row[0] != ""}
+    # SQLite returns a stored JSON number as a number: the endpoint answers strings for every value
+    values = {str(row[0]) for row in rows.all() if row[0] is not None and row[0] != ""}
     return sorted(values)
 
 

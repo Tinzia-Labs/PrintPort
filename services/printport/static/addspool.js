@@ -48,8 +48,9 @@ function renderReviewPreview(){
   else{host.innerHTML=window.PrintportSpool.spoolSVG({colors:hex?[hex]:[],fill:1,title:'Representative spool preview'});const note=el('review-render-note');if(note)note.textContent='Representative render, not a product photo'}
   el('review-title').textContent=[el('manufacturer').value,el('name').value,el('color').value&&!/^#?[0-9a-f]{6}$/i.test(el('color').value)?el('color').value:''].filter(Boolean).join(' · ')||'New spool';
 }
+let imageGeneration=0;   // a code image decoded for an earlier scan never changes the barcode of the current one
 function resetWizard(){
-  lookupGeneration++;lookupPending=false;el('form').reset();el('barcode').value='';productId=null;source='manual';
+  imageGeneration++;lookupGeneration++;lookupPending=false;el('form').reset();el('barcode').value='';productId=null;source='manual';
   el('status').textContent='';el('manual-status').textContent='';el('catalog-results').replaceChildren();el('manual-results').replaceChildren();
   el('result').hidden=true;el('source').textContent='Source: manual entry';el('qr-labels').replaceChildren();el('ids').textContent='';
   aiReset();specReset();
@@ -62,7 +63,7 @@ function openWizard(method){
 }
 function closeWizard(){stopCamera();const dialog=el('wizard');if(dialog.open)dialog.close()}
 window.printportWizard={open:openWizard,close:closeWizard};
-if(el('color-picker')&&el('color-hex')){el('color-picker').oninput=()=>{colProv.color_hex={source:'manual'};el('color-hex').value=el('color-picker').value.toUpperCase();renderReviewPreview()};el('color-hex').oninput=()=>{colProv.color_hex={source:'manual'};const h=hexValue();if(h)el('color-picker').value='#'+h.toLowerCase();renderReviewPreview()}}
+if(el('color-picker')&&el('color-hex')){el('color-picker').oninput=()=>{colProv.color_hex={source:'manual'};existingFilament=null;el('color-hex').value=el('color-picker').value.toUpperCase();renderReviewPreview()};el('color-hex').oninput=()=>{colProv.color_hex={source:'manual'};existingFilament=null;const h=hexValue();if(h)el('color-picker').value='#'+h.toLowerCase();renderReviewPreview()}}
 inventoryTarget().catch(()=>{}).then(()=>{if(wizardStage==='review')show('review')});
 el('wz-close').onclick=closeWizard;
 el('wizard').addEventListener('cancel',()=>stopCamera());
@@ -88,7 +89,7 @@ function choice(text,onclick){const button=document.createElement('button');butt
 async function lookup(){const generation=++lookupGeneration;const code=el('barcode').value.trim();if(!code){el('status').textContent='Enter or scan a code, or continue to enter details manually.';return}const existing=/^web\+spoolman:s-(\d+)$/i.exec(code)||/^https?:\/\/[^/]+\/spool\/show\/(\d+)\/?$/i.exec(code);if(existing){el('status').textContent=`This label identifies existing spool #${existing[1]}. Opening it; nothing will be added.`;closeWizard();location.hash='#/inventory/spool/'+existing[1];return}if(code.startsWith('tinzia-spool:')){el('status').textContent=`This label identifies existing fixture spool ${code.slice(13)}, not a product. It will not be added again.`;return}lookupPending=true;el('status').textContent='Looking up…';try{const r=await fetch('/api/lookup?barcode='+encodeURIComponent(code));const result=await r.json();const p=result.product;if(generation!==lookupGeneration||el('barcode').value.trim()!==code)return;productId=p?.id||null;source=p?.provenance||'manual';fill(p);el('source').textContent='Source: '+(p?.provenance||'manual entry');el('catalog-results').replaceChildren();const candidates=result.candidates||[];if(!p&&candidates.length){for(const candidate of candidates){el('catalog-results').append(choice(`${candidate.manufacturer} · ${candidate.name} · ${candidate.material}`,()=>{if(generation!==lookupGeneration||el('barcode').value.trim()!==code){el('status').textContent='Barcode changed; search again.';return}lookupGeneration++;lookupPending=false;productId=null;source=candidate.provenance;fill(candidate);el('source').textContent=`Source: ${candidate.provenance} · review before adding`;el('status').textContent='Confirm the product details.';el('catalog-results').replaceChildren();show('review')}))}}el('status').textContent=p?'Product found. Continue to confirm the details.':candidates.length?'Several products match. Choose the right one:':result.catalog_status==='unavailable'?'Catalog unavailable. Continue to enter details manually.':'Product not found. Continue to enter the details manually.'}catch{if(generation===lookupGeneration)el('status').textContent='Lookup unavailable. You can continue and enter details manually.'}finally{if(generation===lookupGeneration)lookupPending=false}}
 el('catalog-search').onclick=async()=>{const host=el('manual-results');host.replaceChildren();el('manual-status').textContent='Searching SpoolmanDB…';try{const r=await fetch('/api/catalog?q='+encodeURIComponent(el('catalog-query').value));const data=await r.json();if(!r.ok)throw Error('Catalog unavailable. Continue to enter details manually.');el('manual-status').textContent=data.products.length?`${data.products.length} results. Choose a product:`:'No results. Continue to enter details manually.';for(const p of data.products){host.append(choice(`${p.manufacturer} · ${p.name} · ${p.material}`,()=>{lookupGeneration++;lookupPending=false;productId=null;source='SpoolmanDB';fill(p);el('source').textContent='Source: SpoolmanDB · review before adding';host.replaceChildren();show('review')}))}}catch(e){el('manual-status').textContent=e.message}};
 el('catalog-query').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();el('catalog-search').onclick()}};
-el('lookup').onclick=lookup;el('barcode').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();lookup()}};el('barcode').oninput=()=>{lookupGeneration++;lookupPending=false;el('catalog-results').replaceChildren();productId=null;source='manual';for(const key of ['name','manufacturer','material','color'])el(key).value='';el('source').textContent='Source: manual entry'};el('reset').onclick=resetWizard;
+el('lookup').onclick=lookup;el('barcode').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();lookup()}};el('barcode').oninput=()=>{imageGeneration++;lookupGeneration++;lookupPending=false;el('catalog-results').replaceChildren();productId=null;source='manual';for(const key of ['name','manufacturer','material','color'])el(key).value='';el('source').textContent='Source: manual entry'};el('reset').onclick=resetWizard;
 /* Production registration goes to the native inventory through /api/inventory/register when the
    native inventory is the record; otherwise to the isolated fixture store.
    One request id per distinct payload makes retries safe: Printport resumes or
@@ -154,6 +155,7 @@ el('stop-camera').onclick=stopCamera;
 el('print-labels').onclick=()=>{const root=el('print-root');root.replaceChildren();for(const label of el('qr-labels').children||[])root.append(label.cloneNode(true));window.print()};
 el('code-image').onchange=async()=>{
   const file=el('code-image').files?.[0];el('code-image').value='';if(!file)return;
+  const generation=++imageGeneration,current=()=>generation===imageGeneration&&wizardStage==='scan';
   if(!isPhoto(file)||file.size>12*1024*1024){el('status').textContent='Choose a JPEG, PNG, WebP, HEIC or HEIF image under 12 MB.';return}
   if(!window.ZXingBrowser){el('status').textContent='Code reading is unavailable here. Type the code instead.';return}
   // Browsers decode JPEG/PNG/WebP locally; HEIC/HEIF is converted by the server first (metadata removed).
@@ -161,8 +163,9 @@ el('code-image').onchange=async()=>{
   try{if(local)url=URL.createObjectURL(file);else{el('status').textContent='Converting the HEIC photo…';url='/api/uploads/'+(await aiPost('/api/uploads',file,undefined,file.type||'application/octet-stream')).id}}
   catch(e){el('status').textContent=`That photo could not be used: ${e.message}`;return}
   el('status').textContent='Reading code…';
-  try{const result=await new ZXingBrowser.BrowserMultiFormatReader().decodeFromImageUrl(url);el('barcode').value=result.getText();el('barcode').oninput();lookup()}
-  catch{el('status').textContent='No code found in that image. Try another photo or type the code.'}
+  if(!current())return;
+  try{const result=await new ZXingBrowser.BrowserMultiFormatReader().decodeFromImageUrl(url);if(!current())return;el('barcode').value=result.getText();el('barcode').oninput();lookup()}
+  catch{if(current())el('status').textContent='No code found in that image. Try another photo or type the code.'}
   finally{if(local)URL.revokeObjectURL(url)}
 };
 el('camera').onclick=async()=>{
@@ -244,16 +247,19 @@ async function aiRun(refresh){
   if(!aiState.images.length&&!url){el('ai-status').textContent='Add a photo or paste a product link first.';return}
   aiAbort();const ctl=new AbortController();aiState.busy=ctl;el('ai-cancel').hidden=false;el('ai-run').disabled=true;el('ai-candidates').replaceChildren();
   try{
-    let result;
+    let result,sentKey;
     if(aiState.images.length){
       if(aiState.images.some(i=>i.pending)){el('ai-status').textContent='Preparing photos…';await Promise.all(aiState.images.map(i=>i.pending))}
       const ready=aiState.images.filter(i=>i.id);
       if(!ready.length){el('ai-status').textContent='None of the photos could be used. Remove them and try other photos.';return}
       el('ai-status').textContent=`Reading the label with ${aiState.provider?.vision_model||'the AI model'}… this can take up to a minute.`;
+      sentKey=aiInputKey();
       result=await aiPost('/api/ai/identify/photo',{images:ready.map(i=>i.id),refresh:!!refresh},ctl.signal);
-    }else{el('ai-status').textContent='Reading the product page…';result=await aiPost('/api/ai/identify/url',{url,refresh:!!refresh},ctl.signal)}
+    }else{el('ai-status').textContent='Reading the product page…';sentKey=aiInputKey();result=await aiPost('/api/ai/identify/url',{url,refresh:!!refresh},ctl.signal)}
+    // the result belongs to the inputs that were sent: if the link or photos changed meanwhile, it is dropped
+    if(aiInputKey()!==sentKey){el('ai-status').textContent='The link or photos changed while identifying. Identify again.';return}
     if(result.proposal&&result.proposal.is_filament===false){el('ai-status').textContent='That does not look like a filament label. Try a clearer photo of the printed label, or enter the details manually.';return}
-    aiState.result=result;aiState.resultKey=aiInputKey();aiApply(result);
+    aiState.result=result;aiState.resultKey=sentKey;aiApply(result);
   }catch(e){if(e.name==='AbortError')return;el('ai-status').textContent=`Couldn't identify it: ${e.message}. You can retry, try other photos, or continue and enter the details manually.`}
   finally{if(aiState.busy===ctl)aiState.busy=null;el('ai-cancel').hidden=true;el('ai-run').disabled=false}
 }
@@ -360,7 +366,7 @@ function renderIdCard(){
     mk('div',{class:'id-head'},mk('span',{class:'id-swatch',style:hex?`background:#${hex}`:''}),mk('div',{},mk('strong',{},[val.manufacturer,p.name].filter(Boolean).join(' ')||'Identified product'),
       mk('div',{class:'muted'},[p.color_name,p.material].filter(Boolean).join(' · ')),mk('div',{class:'small faint'},`From the ${result.source_url?'product page':'label photo'}${result.meta?.model?' · '+result.meta.model:''}${result.cached?' · cached':''}`))),
     mk('dl',{class:'kv id-kv'},rows),
-    mk('div',{class:'id-actions'},mk('button',{type:'button',class:'btn primary',onclick:()=>show('review')},existingFilament?'Use identified product (add a spool)':'Use identified product'),
+    mk('div',{class:'id-actions'},mk('button',{type:'button',class:'btn primary',onclick:()=>{if(aiState.resultKey!==aiInputKey()){el('ai-status').textContent='The link or photos changed since this result. Identify again.';return}show('review')}},existingFilament?'Use identified product (add a spool)':'Use identified product'),
       mk('button',{type:'button',class:'btn ghost sm',onclick:()=>aiRun(true)},'Identify again')));
   // exact matches
   if(exact.length){const box=mk('div',{class:'id-exact'},mk('h4',{},exact.length===1?'Exact match':'Exact matches'));

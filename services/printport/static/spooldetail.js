@@ -64,13 +64,17 @@ export function initSpoolDetail(ctx) {
   const kv = rows => h('dl', {class: 'kv'}, rows.filter(Boolean).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   const card = (title, ico, ...body) => h('article', {class: 'card'}, h('div', {class: 'card-head'}, ico ? h('span', {html: icon(ico, 'class="ico"')}).firstChild : null, h('h2', {}, title), h('span', {class: 'grow'})), ...body);
 
+  // Each loader writes into the state object of the spool it was started for: a late answer (or failure) for
+  // spool A never replaces what is shown for spool B.
   async function loadProduct(fid) {
-    try { state.product = await json('GET', `/api/inventory/product/${fid}`); }
-    catch (e) { state.product = {error: e.message}; }
+    const mine = state;
+    try { mine.product = await json('GET', `/api/inventory/product/${fid}`); }
+    catch (e) { mine.product = {error: e.message}; }
   }
   async function loadHistory(id) {
-    try { state.history = await json('GET', `/api/inventory/spool/${id}/history`); }
-    catch (e) { state.history = {error: e.message, items: []}; }
+    const mine = state;
+    try { mine.history = await json('GET', `/api/inventory/spool/${id}/history`); }
+    catch (e) { mine.history = {error: e.message, items: []}; }
   }
 
   async function show(id) {

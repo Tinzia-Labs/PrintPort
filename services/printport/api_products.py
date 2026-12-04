@@ -15,8 +15,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
+import re
+import secrets
 import sqlite3
 
 from fastapi import APIRouter, HTTPException, Request
@@ -51,22 +54,61 @@ def _audit(request: Request):
     return getattr(request.app.state.store, 'audit', None)
 
 
+_SECRET_KEY = re.compile(r'pass|secret|token|key|auth|cookie|credential|session|otp|recovery|api', re.I)
+_EMAIL = re.compile(r'[^\s@/]+@[^\s@/]+\.[A-Za-z]{2,}')
+_IPV4 = re.compile(r'\b\d{1,3}(?:\.\d{1,3}){3}\b')
+_IPV6 = re.compile(r'\b(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}\b')
+_URL = re.compile(r'\b[a-z][a-z0-9+.-]*://\S+', re.I)
+_ACTOR_REF_KEY = secrets.token_bytes(32)
+
+
+def _actor_ref(value) -> str | None:
+    """The kind of account and a reference that is stable for this process, never the user name or address."""
+    if value is None:
+        return None
+    text = str(value)
+    kind = text.split(':', 1)[0] if ':' in text and text.split(':', 1)[0] in ('local', 'token', 'authentik') else \
+        ('nologin' if text == 'nologin' else 'user')
+    return f'{kind}-' + hmac.new(_ACTOR_REF_KEY, text.encode(), 'sha256').hexdigest()[:12]
+
+
+def _log_safe(value, depth: int = 0):
+    """A copy of an audit detail for the application log: values under credential-like keys are dropped, and
+    e-mail addresses, IP addresses and URLs in text are replaced. Numbers, booleans and field names stay."""
+    if depth > 4:
+        return '[nested]'
+    if isinstance(value, dict):
+        return {str(k)[:60]: '[redacted]' if _SECRET_KEY.search(str(k)) else _log_safe(v, depth + 1)
+                for k, v in list(value.items())[:50]}
+    if isinstance(value, (list, tuple)):
+        return [_log_safe(v, depth + 1) for v in list(value)[:50]]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    text = _URL.sub('[url]', str(value))
+    text = _EMAIL.sub('[email]', text)
+    text = _IPV6.sub('[address]', _IPV4.sub('[address]', text))
+    return text[:120]
+
+
 def _record_audit(request: Request, *records: tuple) -> None:
     """Write audit records (actor, action, target, detail) for a change that has already committed. A failure never
-    turns the saved change into an error response: each record that could not be written is logged in full, so the
-    operator can restore it."""
+    turns the saved change into an error response. Each record that could not be written is logged so the
+    operator can restore the change's content: action, target and detail, with the actor as a reference and the
+    detail passed through _log_safe, so the log never receives credentials, user names, e-mail or IP addresses."""
     audit = _audit(request)
     for record in records:
         try:
             if audit is None:
                 raise RuntimeError('no audit store')
             audit(*record)
-        except Exception:
-            # JSON escapes control characters; the replace calls keep the record on one log line regardless
-            entry = json.dumps({'actor': record[0], 'action': record[1], 'target': record[2], 'detail': record[3]},
+        except Exception as exc:
+            entry = json.dumps({'actor': _actor_ref(record[0]), 'action': _log_safe(record[1]),
+                                'target': _log_safe(record[2]), 'detail': _log_safe(record[3])},
                                default=str, sort_keys=True)
-            log.exception('Audit record not written for a committed change: %s',
-                          entry.replace('\r', '').replace('\n', ''))
+            # JSON escapes control characters; the replace calls keep the record on one log line regardless.
+            # Only the exception type is logged: its message or traceback could carry the values redacted above.
+            log.error('Audit record not written for a committed change (%s): %s', type(exc).__name__,
+                      entry.replace('\r', '').replace('\n', ''))
 
 
 async def _filament(request: Request, filament_id: int) -> dict:

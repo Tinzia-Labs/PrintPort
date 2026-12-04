@@ -224,6 +224,8 @@ export function initProfiles(ctx) {
     const base = prefill?.settings || suggested();
     const nameIn = h('input', {class: 'input', id: 'np-name', maxlength: 120, value: prefill?.name || `${st.product?.name || 'Filament'}${model ? ' @ ' + model : ''} 0.4`});
     const modelIn = h('input', {class: 'input', id: 'np-model', maxlength: 80, value: prefill?.printer_model || model, list: 'np-models'});
+    // the printer is linked only while the model field still names it; another model means no linked printer
+    const linked = () => (pr && modelIn.value.trim() === model ? pr.id : null);
     const nozzle = h('select', {class: 'input', id: 'np-nozzle'}, ['0.2', '0.4', '0.6', '0.8'].map(n => h('option', {value: n, selected: n === (prefill?.nozzle || '0.4')}, `${n} mm`)));
     const plate = h('input', {class: 'input', id: 'np-plate', maxlength: 40, placeholder: 'e.g. Textured PEI', value: prefill?.plate || ''});
     const grid = settingsGrid(base, {}, 'np');
@@ -234,8 +236,8 @@ export function initProfiles(ctx) {
       try {
         const res = prefill?.content
           ? await json('POST', '/api/profiles/import', {content: prefill.content, file_name: prefill.import_name, format: prefill.format, kind: 'filament', name: nameIn.value.trim(),
-              filament_id: st.product.id, printer_model: modelIn.value.trim() || null, printer_id: pr?.id || null, nozzle: nozzle.value, settings})
-          : await json('POST', '/api/profiles', {name: nameIn.value.trim(), filament_id: st.product.id, printer_model: modelIn.value.trim() || null, printer_id: pr?.id || null,
+              filament_id: st.product.id, printer_model: modelIn.value.trim() || null, printer_id: linked(), nozzle: nozzle.value, settings})
+          : await json('POST', '/api/profiles', {name: nameIn.value.trim(), filament_id: st.product.id, printer_model: modelIn.value.trim() || null, printer_id: linked(),
           nozzle: nozzle.value, plate: plate.value.trim() || null, settings: Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== null)),
           source: prefill?.source || (Object.keys(base).length ? 'product-spec' : 'manual'), import_name: prefill?.import_name});
         await loadLibrary(); location.hash = `#/profiles/p/${res.id}`;
@@ -421,7 +423,7 @@ export function initProfiles(ctx) {
     const inputs = (step.inputs || []).map(([k, t, min, max, stp]) => field('cal-in-' + k, t, h('input', {class: 'input', id: 'cal-in-' + k, type: 'number', min, max, step: stp, value: k === 'previous' && isNum(pr.settings.flow_ratio) ? pr.settings.flow_ratio : ''})));
     const results = step.result.map(([k, t, min, max, stp]) => field('cal-res-' + k, t, h('input', {class: 'input', id: 'cal-res-' + k, type: 'number', min, max, step: stp}),
       h('span', {class: 'small faint'}, `Current: ${pr.settings[k] ?? 'inherits'}`)));
-    const passed = step.kind === 'validation' ? h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Result'}, ['Passed', 'Failed'].map(t => h('button', {type: 'button', role: 'radio', 'aria-pressed': 'false', onclick: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); }}, t))) : null;
+    const passed = step.kind === 'validation' ? h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Result'}, ['Passed', 'Failed'].map(t => h('button', {type: 'button', role: 'radio', 'aria-checked': 'false', onclick: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); }}, t))) : null;
     const recalc = () => { if (!step.calc) return; const v = Object.fromEntries((step.inputs || []).map(([k]) => [k, Number($('cal-in-' + k).value === '' ? NaN : $('cal-in-' + k).value)])); const r = step.calc(v);
       // a calculated result is replaced or, when a measurement is cleared or invalid, removed (a value the owner typed stays)
       for (const [k, val] of Object.entries(lastAuto)) { const el = $('cal-res-' + k); if (el && el.value === val) el.value = ''; }
@@ -435,7 +437,7 @@ export function initProfiles(ctx) {
     const save = h('button', {class: 'btn primary', type: 'button', onclick: async () => {
       const result = {};
       for (const [k] of step.result) { const raw = $('cal-res-' + k).value.trim(); if (raw === '') { status.textContent = 'Enter the measured result.'; return; } result[k] = Number(raw); }
-      if (passed) { const on = passed.querySelector('[aria-pressed=true]'); if (!on) { status.textContent = 'Choose passed or failed.'; return; } result.passed = on.textContent === 'Passed'; }
+      if (passed) { const on = passed.querySelector('[aria-checked=true]'); if (!on) { status.textContent = 'Choose passed or failed.'; return; } result.passed = on.textContent === 'Passed'; }
       const inputVals = Object.fromEntries((step.inputs || []).map(([k]) => [k, $('cal-in-' + k).value === '' ? undefined : Number($('cal-in-' + k).value)]).filter(([, v]) => v !== undefined));
       save.disabled = true;
       try {
@@ -466,9 +468,12 @@ export function initProfiles(ctx) {
     dlg.replaceChildren(h('div', {class: 'cal-body'}, h('div', {class: 'card-head'}, h('h2', {id: 'arch-title'}, `Import from ${file.name}`), h('span', {class: 'grow'}),
       h('button', {class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => dlg.close(), html: icon('x')})), body, status));
     if (!dlg.open) dlg.showModal();
-    const data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => fail(r.error); r.readAsDataURL(file); });
+    const session = String(Date.now()) + Math.random(); dlg.dataset.session = session;   // this archive's preview
     let rows;
-    try { rows = (await json('POST', '/api/profiles/import/archive/preview', {data, file_name: file.name.slice(0, 120)})).entries; }
+    try {
+      const data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => fail(r.error || new Error('The file could not be read')); r.readAsDataURL(file); });
+      rows = (await json('POST', '/api/profiles/import/archive/preview', {data, file_name: file.name.slice(0, 120)})).entries;
+    }
     catch (e) { body.replaceChildren(h('p', {class: 'bad-text'}, e.message)); return; }
     if (!st.products.length) await loadLibrary();
     const chosen = new Set(rows.filter(r => !r.error && r.kind !== 'filament').map(r => r.index));
@@ -494,7 +499,8 @@ export function initProfiles(ctx) {
           done.add(i); chosen.delete(i);
           if (boxes[i]) { boxes[i].checked = false; boxes[i].disabled = true; boxes[i].closest('tr')?.classList.add('faint'); boxes[i].setAttribute('aria-label', `${r?.name || ''} imported`); }
         }
-        if (res.imported.length && !res.skipped.length) { dlg.close(); const f = res.imported[0]; location.hash = f.kind === 'filament' ? `#/profiles/p/${f.id}` : `#/profiles/${f.kind}/p/${f.id}`; }
+        // a newer archive opened in the shared dialog meanwhile: leave it open and stay on this page
+        if (res.imported.length && !res.skipped.length && dlg.dataset.session === session) { dlg.close(); const f = res.imported[0]; location.hash = f.kind === 'filament' ? `#/profiles/p/${f.id}` : `#/profiles/${f.kind}/p/${f.id}`; }
       } catch (e) { status.textContent = `Not imported: ${e.message}`; go.disabled = false; }
     }}, 'Import selected as drafts');
     body.replaceChildren(

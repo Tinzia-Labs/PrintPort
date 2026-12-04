@@ -93,7 +93,7 @@ class CompatPortTests(unittest.TestCase):
 
     def test_port_in_use_does_not_stop_printport(self):
         busy = socket.socket()
-        busy.bind(('0.0.0.0', 0))
+        busy.bind(('127.0.0.1', 0))       # the compat listener binds the wildcard address, so this still conflicts
         busy.listen(1)
         try:
             with patch.dict(os.environ, {'PRINTPORT_SPOOLMAN_COMPAT_PORT': str(busy.getsockname()[1])}), \

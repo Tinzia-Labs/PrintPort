@@ -45,8 +45,16 @@ AI providers → Continue with ChatGPT. In no-login mode they first choose **Sig
 local account (`printport-admin create-admin <name>`). Other providers are unaffected. See
 [CHATGPT-SIGNIN](CHATGPT-SIGNIN.md).
 
-**0.9.0-beta.1: images.** The application image is now based on Alpine Linux (smaller, no known
-vulnerabilities at release); data, settings and credentials are unchanged and the container user stays
+**0.9.0-beta.1: chamber light.** Printport stays read-only towards printers, with one opt-in exception: switching
+a printer's chamber light. It is off until an administrator turns on **Light control** for that printer (Settings →
+Printers); no other printer command, RFID write or automatic deduction is sent.
+
+**0.9.0-beta.1: one Printport process per database.** Run a single Printport container against a database. Locks
+that serialize first-time setup and extra-field definitions work within that process; several Printport processes
+sharing one database are not supported.
+
+**0.9.0-beta.1: images.** The application image is now based on Alpine Linux (smaller; the scan status at release
+is in [VULNERABILITIES](VULNERABILITIES.md)); data, settings and credentials are unchanged and the container user stays
 10002:10002. The optional camera relay is now `ghcr.io/tinzia-labs/printport-camera` (the same go2rtc version
 with a current FFmpeg) and runs as an unprivileged user (10003); set `PRINTPORT_CAMERA_IMAGE` if your `.env`
 predates it. Your `go2rtc.yaml` stays as is but must be readable by that user: `chmod 644 go2rtc.yaml`, or

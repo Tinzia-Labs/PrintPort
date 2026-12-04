@@ -276,11 +276,10 @@ async def _find_vendor_by_exact_name(db: AsyncSession, name: str) -> models.Vend
     box), which is the wrong tool for "does this vendor already exist" -- a substring hit on
     an unrelated, longer vendor name would silently attach an auto-created filament to it.
     """
-    matches, _total = await vendor.find(db=db, name=name)
-    for candidate in matches:
-        if candidate.name == name:
-            return candidate
-    return None
+    # Literal equality, not the list filter: that one reads enclosing quotes as filter syntax.
+    return (await db.execute(
+        sqlalchemy.select(models.Vendor).where(models.Vendor.name == name).order_by(models.Vendor.id).limit(1),
+    )).scalars().first()
 
 
 def _check_finite(*values: float | None) -> None:

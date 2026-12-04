@@ -118,9 +118,18 @@ class NoLoginTests(unittest.TestCase):
             self.assertEqual(c.post('/api/tokens', json={'name': 'x', 'scopes': ['inventory:read']}, headers=W).status_code, 201)
             other = self._client()                                                        # another browser is still locked
             self.assertEqual(other.post('/api/tokens', json={'name': 'y', 'scopes': ['inventory:read']}, headers=W).status_code, 403)
+            unlocked_cookie = c.cookies.get('printport_admin')
+            self.assertTrue(unlocked_cookie)
             self.assertEqual(c.post('/api/auth/lock', json={}, headers=W).status_code, 200)
-            c.cookies.clear()
+            # this browser is locked again (the cookie it still holds, if any, no longer unlocks) ...
+            self.assertFalse(c.get('/api/auth/session').json()['unlocked'])
             self.assertEqual(c.post('/api/tokens', json={'name': 'z', 'scopes': ['inventory:read']}, headers=W).status_code, 403)
+            # ... and the pre-lock session is rejected even when a copy of its cookie is replayed
+            replay = self._client()
+            replay.cookies.set('printport_admin', unlocked_cookie)
+            self.assertFalse(replay.get('/api/auth/session').json()['unlocked'])
+            r = replay.post('/api/tokens', json={'name': 'w', 'scopes': ['inventory:read']}, headers=W)
+            self.assertEqual((r.status_code, r.json().get('admin_unlock_required')), (403, True))
             actions = {r_[0] for r_ in self._sql("SELECT action FROM pp_audit WHERE action LIKE 'auth.%'")}
             self.assertTrue({'auth.unlock', 'auth.login.failed'} <= actions)
 

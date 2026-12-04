@@ -88,7 +88,9 @@ class ScanRelay:
         # (uid, reader_id, match) -> when it was last broadcast. The match is part of the key
         # because it is part of the answer: a repeat is only a repeat while the scan still
         # resolves to the same thing.
-        self._last_broadcast: dict[tuple[str, str, tuple[str, int] | None], datetime] = {}
+        # (uid, reader) -> (match, time) of the latest broadcast: a scan is a duplicate only when it repeats the
+        # latest answer for that tag on that reader, so spool -> filament -> spool is three broadcasts
+        self._last_broadcast: dict[tuple[str, str], tuple[tuple[str, int] | None, datetime]] = {}
         self._readers: dict[str, Reader] = {}
         # Scans arrive on the event loop, but the loop is not the only thing that can touch
         # this: pruning walks the dicts while a scan may be inserting into them. A plain lock
@@ -145,13 +147,14 @@ class ScanRelay:
         every subscriber that trusts the broadcast still showing "unknown tag".
         """
         now = now or datetime.now(tz=timezone.utc)
-        key = (uid, reader_id, match)
+        key = (uid, reader_id)
         with self._lock:
             self._prune_debounce(now)
             last = self._last_broadcast.get(key)
-            if last is not None and now - last < self.debounce_window:
+            if last is not None and last[0] == match and now - last[1] < self.debounce_window:
                 return False
-            self._last_broadcast[key] = now
+            self._last_broadcast.pop(key, None)            # re-inserted last, so the oldest entry is evicted first
+            self._last_broadcast[key] = (match, now)
             while len(self._last_broadcast) > MAX_DEBOUNCE_ENTRIES:
                 self._last_broadcast.pop(next(iter(self._last_broadcast)))
             return True
@@ -176,7 +179,7 @@ class ScanRelay:
     def _prune_debounce(self, now: datetime) -> None:
         """Drop debounce entries older than the window. Caller holds the lock."""
         cutoff = now - self.debounce_window
-        for key in [k for k, seen in self._last_broadcast.items() if seen < cutoff]:
+        for key in [k for k, (_match, seen) in self._last_broadcast.items() if seen < cutoff]:
             del self._last_broadcast[key]
 
 

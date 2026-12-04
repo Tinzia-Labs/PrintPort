@@ -12,7 +12,10 @@ from sqlalchemy.orm import contains_eager, joinedload
 
 from services.printport_inventory.core.api.v1.models import EventType, Filament, FilamentEvent, MultiColorDirection
 from services.printport_inventory.core.database import models, vendor
-from services.printport_inventory.core.database.extra_field_query import apply_extra_field_filters_and_sort
+from services.printport_inventory.core.database.extra_field_query import (
+    add_order_by_extra_field_name,
+    apply_extra_field_filters_and_sort,
+)
 from services.printport_inventory.core.database.utils import (
     SortOrder,
     add_where_clause_int_in,
@@ -162,13 +165,17 @@ async def find(
         base_obj=models.Filament,
         entity_type=EntityType.filament,
         extra_field_filters=extra_field_filters,
-        sort_by=sort_by,
+        sort_by=None,  # sorted below, every field in the requested order
     )
 
     if sort_by is not None:
         for fieldstr, order in sort_by.items():
             # Check if this is a custom field sort
             if fieldstr.startswith("extra."):
+                stmt = await add_order_by_extra_field_name(
+                    db=db, stmt=stmt, base_obj=models.Filament, entity_type=EntityType.filament,
+                    field_name=fieldstr, order=order,
+                )
                 continue
 
             field = parse_nested_field(models.Filament, fieldstr)
@@ -220,6 +227,13 @@ async def update(
     if filament.color_hex is not None and filament.multi_color_hexes is not None:
         await db.rollback()
         raise ValueError("A filament has either a single colour or several colours, not both.")
+    # the colour rules for the stored values combined with this patch
+    if filament.multi_color_hexes and not filament.multi_color_direction:
+        await db.rollback()
+        raise ValueError("Multi-color filament must have multi_color_direction set.")
+    if not filament.multi_color_hexes and filament.multi_color_direction:
+        await db.rollback()
+        raise ValueError("Single-color filament must not have multi_color_direction set.")
     await db.commit()
     # A spool's response embeds its filament and carries values derived from it
     # (remaining_length, and the initial_weight/price fall-backs), so this edit changed
@@ -298,7 +312,10 @@ async def find_by_color(
     The similarity threshold is a value between 0 and 100, where 0 means the colors must be identical and 100 means
     pretty much all colors are considered similar.
     """
-    color_query_lab = rgb_to_lab(hex_to_rgb(color_query_hex))
+    query = (color_query_hex or "").strip().removeprefix("#")
+    if len(query) not in (6, 8) or any(c not in "0123456789abcdefABCDEF" for c in query):
+        raise ValueError("Invalid color_hex.")
+    color_query_lab = rgb_to_lab(hex_to_rgb(query))
 
     stmt = select(
         models.Filament.id,
@@ -316,7 +333,10 @@ async def find_by_color(
             continue
 
         for color in colors:
-            color_lab = rgb_to_lab(hex_to_rgb(color))
+            try:
+                color_lab = rgb_to_lab(hex_to_rgb(color))
+            except (ValueError, TypeError):      # a malformed stored colour never fails the whole search
+                continue
             if delta_e(color_query_lab, color_lab) <= similarity_threshold:
                 matched_ids.append(filament_id)
                 break

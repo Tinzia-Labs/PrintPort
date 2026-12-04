@@ -1,6 +1,7 @@
 """Vendor related endpoints."""
 
 import asyncio
+import contextlib
 import logging
 from typing import Annotated
 
@@ -12,7 +13,11 @@ from services.printport_inventory.core.api.v1.models import Message, SettingEven
 from services.printport_inventory.core.database import setting
 from services.printport_inventory.core.database.database import get_db_session
 from services.printport_inventory.core.exceptions import ItemNotFoundError
-from services.printport_inventory.core.extra_field_registry import invalidate_extra_field_cache, validate_extra_field_setting
+from services.printport_inventory.core.extra_field_registry import (
+    invalidate_extra_field_cache,
+    registry_lock,
+    validate_extra_field_setting,
+)
 from services.printport_inventory.core.settings import SETTINGS, parse_setting
 from services.printport_inventory.core.ws import websocket_manager
 
@@ -200,31 +205,35 @@ async def update(
     except ValueError as e:
         return JSONResponse(status_code=404, content=Message(message=str(e)).dict())
 
-    if body and body != "null":
-        try:
-            definition.validate_type(body)
-            # The extra-field settings feed a registry that the /field endpoints and every entity
-            # response depend on. Writing a malformed one through here used to be accepted and then
-            # wedged GET /field/{entity} into a permanent 500, so validate the shape up front.
-            validate_extra_field_setting(key, body)
-        except ValueError as e:
-            return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
+    # Extra-field definitions are also written by the /field endpoints: both paths take the registry lock, so a
+    # field addition and a settings write cannot overwrite each other's list.
+    lock = registry_lock() if key.startswith("extra_fields_") else contextlib.nullcontext()
+    async with lock:
+        if body and body != "null":
+            try:
+                definition.validate_type(body)
+                # The extra-field settings feed a registry that the /field endpoints and every entity
+                # response depend on. Writing a malformed one through here used to be accepted and then
+                # wedged GET /field/{entity} into a permanent 500, so validate the shape up front.
+                validate_extra_field_setting(key, body)
+            except ValueError as e:
+                return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
 
-        try:
-            # Raised when the value exceeds the column limit; a client error, not a server one.
-            await setting.update(db=db, definition=definition, value=body)
-        except ValueError as e:
-            return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
-        logger.info('Setting "%s" has been set.', key)
-    else:
-        await setting.delete(db=db, definition=definition)
-        logger.info('Setting "%s" has been unset.', key)
+            try:
+                # Raised when the value exceeds the column limit; a client error, not a server one.
+                await setting.update(db=db, definition=definition, value=body)
+            except ValueError as e:
+                return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
+            logger.info('Setting "%s" has been set.', definition.key)        # the registered name, not request text
+        else:
+            await setting.delete(db=db, definition=definition)
+            logger.info('Setting "%s" has been unset.', definition.key)
 
-    await db.commit()
+        await db.commit()
 
-    # The registry caches extra fields in memory and is otherwise only refreshed by the /field
-    # endpoints, so without this the two paths disagree until the next restart.
-    invalidate_extra_field_cache(key)
+        # The registry caches extra fields in memory and is otherwise only refreshed by the /field
+        # endpoints, so without this the two paths disagree until the next restart.
+        invalidate_extra_field_cache(key)
 
     # Get the new value of the setting.
     try:

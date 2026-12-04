@@ -48,7 +48,16 @@ export function initExport({$, h, icon, json}) {
     const go = h('button', {class: 'btn primary', type: 'button', html: icon('upload', 'style="transform:rotate(180deg)"') + 'Download', onclick: () => {
       const q = new URLSearchParams({format: fmt}); for (const k of approved) q.append('fix', k);
       if (approved.size && profile.version !== undefined) q.set('version', String(profile.version));   // the version that was checked
-      download(`/api/profiles/${encodeURIComponent(profile.id)}/export?${q}`); dlg.close();
+      // fetched first, so a refused export (404, or 409 when the profile changed since this check) is shown here
+      // instead of a silent failed download
+      fetch(`/api/profiles/${encodeURIComponent(profile.id)}/export?${q}`, {credentials: 'same-origin'}).then(async r => {
+        if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(typeof d.detail === 'string' ? d.detail : `Export failed (${r.status})`); }
+        const name = /filename="?([^";]+)"?/.exec(r.headers.get('Content-Disposition') || '')?.[1] || pf.file_name;
+        const url = URL.createObjectURL(await r.blob());
+        const a = h('a', {href: url, download: name}); document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        dlg.close();
+      }).catch(e => { body.prepend(h('p', {class: 'bad-text', role: 'alert'}, e.message)); });
     }});
     body.replaceChildren(...[
       h('p', {class: 'small muted'}, `File: ${pf.file_name}${pf.parent ? ` · parent preset “${pf.parent}”` : ''}. Printport never changes your stored profile, imported settings or custom G-code; a correction you tick is written into this download only and noted in the file.`),

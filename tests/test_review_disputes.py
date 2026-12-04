@@ -1,0 +1,363 @@
+"""Regression tests for the review findings that were reopened after verification against the current code: each
+test fails on the revision before its fix."""
+import asyncio
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+
+from services.printport import live, research, webimport
+from services.printport.developer import Activity
+from tests.test_products import ProductEnv, W
+
+
+class ResearchQuoteTests(unittest.TestCase):
+    def test_a_weight_number_is_read_with_its_own_unit(self):
+        self.assertFalse(research._quote_states('spool_weight', 1, 'Empty spool weight: 1 kg'))
+        self.assertTrue(research._quote_states('spool_weight', 1000, 'Empty spool weight: 1 kg'))
+        self.assertTrue(research._quote_states('weight', 250, 'Spool weight 250g'))
+        self.assertFalse(research._quote_states('weight', 1000, 'Net weight 2.2 lbs'))
+        self.assertFalse(research._quote_states('weight', 2.2, 'Net weight 2.2 lbs'))
+        # "kg" somewhere else in the quote does not convert an unrelated gram number
+        self.assertFalse(research._quote_states('weight', 250000, 'Spool 250 g, ships from the 5 kg warehouse box'))
+
+    def test_a_negated_enclosure_quote_never_verifies_required(self):
+        cases = [('An enclosure is not needed.', 'required', False), ('An enclosure is not needed.', 'not_needed', True),
+                 ('An enclosure is required for ABS.', 'required', True), ('No enclosure required', 'required', False),
+                 ('Enclosure recommended, not required', 'recommended', False),
+                 ('Enclosure recommended, not required', 'not_needed', False),
+                 ('Prints well on open printers', 'not_needed', False)]          # the quote must name the enclosure
+        for quote, value, expected in cases:
+            self.assertEqual(research._enum_supported('enclosure', value, quote), expected, (quote, value))
+
+
+class WebImportParserTests(unittest.TestCase):
+    def test_text_after_a_template_with_unclosed_elements_is_kept(self):
+        p = webimport._Extract()
+        p.feed('<template><p>hidden<li>also hidden</template><main><p>Nozzle 210 C</p><img src=x>Bed 60 C</main>')
+        text = ' '.join(p.text) if isinstance(p.text, list) else str(p.text)
+        self.assertIn('Nozzle 210 C', text)
+        self.assertIn('Bed 60 C', text)
+        self.assertNotIn('hidden', text)
+
+    def test_no_cookie_is_sent_to_the_next_hop(self):
+        seen = []
+
+        def handler(req):
+            seen.append(req.headers.get('cookie'))
+            if req.url.path == '/a':
+                return httpx.Response(302, headers={'Location': 'https://93.184.215.14/b', 'Set-Cookie': 'sid=abc; Path=/'})
+            return httpx.Response(200, headers={'Content-Type': 'text/html'}, text='<p>ok</p>')
+
+        # a public address literal: no name lookup is needed
+        asyncio.run(webimport._fetch('https://93.184.215.14/a', httpx.MockTransport(handler)))
+        self.assertEqual(seen, [None, None])
+
+
+class LabelMatchIdentityTests(unittest.TestCase):
+    def test_two_sizes_of_one_variant_are_two_candidates(self):
+        from services.printport import labelmatch
+        rows = [{'manufacturer': 'Example', 'name': 'PLA Blue', 'filament_id': 1, 'variant_id': 2, 'weight': w, 'gtin': g}
+                for w, g in ((500, '4006381333931'), (1000, '4006381333948'))]
+        refs = [c['ref'] for c in labelmatch._ofd_rows(rows)]
+        self.assertNotEqual(refs[0], refs[1])
+
+
+class LiveUnitIndexTests(unittest.TestCase):
+    def test_reported_indices_with_gaps_are_kept(self):
+        feeders = [{'kind': 'cfs', 'unit_index': 0, 'slots': [{'label': '1A'}]},
+                   {'kind': 'cfs', 'unit_index': 2, 'slots': [{'label': '3A'}]},
+                   {'kind': 'cfs', 'unit_index': 1, 'slots': [{'label': 'EXT', 'mount': 'external'}]}]
+        units, slots = live.feeder_units(feeders, True)
+        by_label = {s['label']: s['unit_index'] for s in slots}
+        self.assertEqual(by_label['3A'], 2)
+        holder = [u for u in units if u['kind'] == 'external-holder'][0]
+        self.assertNotIn(holder['unit_index'], {0, 2})
+        self.assertEqual(by_label['EXT'], holder['unit_index'])
+
+
+class ActivityTemplateTests(unittest.TestCase):
+    def test_only_route_words_are_kept(self):
+        from fastapi import FastAPI
+        app = FastAPI()
+        app.get('/api/inventory/spool/{sid}')(lambda sid: None)
+        a = Activity.__new__(Activity)
+        a.learn_routes(app)
+        self.assertEqual(a.template('/api/inventory/spool/12'), '/api/inventory/spool/{id}')
+        # a lowercase word typed by a person (a name or search text) is not a route word
+        self.assertEqual(a.template('/api/inventory/search/alice'), '/api/inventory/{value}/{value}')
+
+
+class SmallFixTests(unittest.TestCase):
+    def test_an_out_of_range_datetime_bound_is_a_value_error(self):
+        from services.printport_inventory.core.database.utils import parse_datetime_filter_bound
+        with self.assertRaises(ValueError):
+            parse_datetime_filter_bound('0001-01-01T00:00:00+01:00', 'registered')
+
+    def test_a_scan_sequence_broadcasts_each_new_answer(self):
+        from services.printport_inventory.core.scanrelay import ScanRelay
+        relay, t = ScanRelay(), datetime(2026, 1, 1, tzinfo=timezone.utc)
+        answers = [relay.should_broadcast('04AA', 'r1', m, t + timedelta(seconds=i))
+                   for i, m in enumerate([('spool', 7), ('filament', 7), ('spool', 7), ('spool', 7)])]
+        self.assertEqual(answers, [True, True, True, False])
+
+    def test_a_credential_file_without_issuer_is_refused(self):
+        import json
+        from services.printport_chatgpt import auth
+        data = {'format': auth.APP.file_format, **{k: 'x' for k in ('ext_agent_host_id', 'id_token', 'access_token',
+                                                                     'refresh_token')}, 'client_id': 'oaiapp_x'}
+        with self.assertRaises(auth.ChatGPTAuthError) as cm:
+            auth.parse_credential_file(json.dumps(data).encode(), 'printport.invalid')
+        self.assertIn('not issued', str(cm.exception))
+
+    def test_a_failed_cache_write_keeps_the_previous_file(self):
+        from services.printport_inventory.core import filecache
+        with tempfile.TemporaryDirectory() as d, patch.object(filecache, 'get_cache_dir', return_value=Path(d)):
+            filecache.update_file('catalog.json', b'complete old catalog')
+            with patch('os.fsync', side_effect=OSError('disk full')), self.assertRaises(OSError):
+                filecache.update_file('catalog.json', b'new')
+            self.assertEqual((Path(d) / 'catalog.json').read_bytes(), b'complete old catalog')
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ['catalog.json'])
+
+
+class RouterPlanTests(unittest.TestCase):
+    def test_an_earlier_provider_without_vision_does_not_hide_a_later_vision_provider(self):
+        from services.printport import ai_router
+        text_only = {'id': 'a', 'name': 'Text only', 'kind': 'ollama', 'enabled': True, 'purposes': ['photo'],
+                     'model': 'text-model', 'vision_model': None}
+        vision = {'id': 'b', 'name': 'Vision', 'kind': 'ollama', 'enabled': True, 'purposes': ['photo'],
+                  'model': 'text-model', 'vision_model': 'vision-model'}
+        client = type('C', (), {'providers': lambda self: [text_only, vision]})()
+        with patch.object(ai_router.ai, 'AIClient', return_value=client), \
+                patch.object(ai_router, 'routing', return_value={'tasks': {}, 'default_provider': None, 'fallbacks': []}), \
+                patch.object(ai_router, 'paused', return_value=None):
+            plan = ai_router.plan(object(), 'photo')
+        self.assertEqual([c['provider']['id'] for c in plan['candidates']], ['b'])
+        self.assertFalse(plan['candidates'][0]['automatic'])
+
+
+class CameraProbeTests(unittest.TestCase):
+    def test_a_body_that_never_ends_does_not_hold_the_probe(self):
+        from services.printport import camera_health
+
+        class Endless(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                while True:
+                    await asyncio.sleep(0.01)
+                    yield b'x'
+
+        async def go():
+            transport = httpx.MockTransport(lambda req: httpx.Response(200, stream=Endless()))
+            async with httpx.AsyncClient(transport=transport) as c:
+                m = camera_health.CameraRelayMonitor(lambda: 'http://camera.invalid:1984', c)
+                with patch.object(camera_health, 'PROBE_DEADLINE', 0.5):
+                    return await asyncio.wait_for(m.probe(), 3)
+        self.assertEqual(asyncio.run(go()), 'ok')
+
+
+class ColourNameTests(unittest.TestCase):
+    def test_any_whitespace_is_ignored(self):
+        from services.printport_inventory.core.colors import resolve_color
+        for q in ('light blue', 'light\tblue', ' Light\nBlue ', 'lightblue'):
+            self.assertEqual(resolve_color(q), 'add8e6', repr(q))
+        self.assertEqual(resolve_color('#ff\t0000'), 'ff0000')
+
+
+class ExtraFieldSettingLockTests(unittest.TestCase):
+    def test_a_settings_write_waits_for_a_field_addition_in_progress(self):
+        from unittest.mock import AsyncMock
+        from services.printport_inventory.core.api.v1 import setting as api
+        from services.printport_inventory.core.extra_field_registry import registry_lock
+
+        async def go():
+            written = AsyncMock()
+            with patch.object(api.setting, 'update', written), patch.object(api.setting, 'get', AsyncMock(
+                    side_effect=api.ItemNotFoundError('x'))), patch.object(api, 'validate_extra_field_setting'):
+                async with registry_lock():                 # a field addition holds the registry
+                    task = asyncio.create_task(api.update(db=AsyncMock(), key='extra_fields_spool', body='[]'))
+                    await asyncio.sleep(0.05)
+                    self.assertFalse(written.await_count, 'the settings write must wait for the registry lock')
+                await asyncio.wait_for(task, 2)
+                self.assertEqual(written.await_count, 1)
+        asyncio.run(go())
+
+
+class FirstSetupTests(unittest.TestCase):
+    def test_two_authenticators_on_one_sqlite_database_create_one_first_account(self):
+        from sqlalchemy.ext.asyncio import create_async_engine
+        from services.printport import auth
+        from services.printport_inventory import schema
+
+        async def go(d):
+            url = f'sqlite+aiosqlite:///{Path(d) / "a.db"}'
+            e1, e2 = create_async_engine(url), create_async_engine(url)
+            try:
+                async with e1.begin() as c:
+                    await c.run_sync(schema.metadata.create_all)
+                a1, a2 = auth.LocalAuthenticator(e1), auth.LocalAuthenticator(e2)
+                with patch.object(auth, '_kdf', new=lambda f, p: asyncio.sleep(0.05, 'h')):
+                    return await asyncio.gather(*(a.create_user(f'admin{i}', 'correct horse battery', first=True)
+                                                  for i, a in enumerate((a1, a2, a1, a2))), return_exceptions=True)
+            finally:
+                await e1.dispose()
+                await e2.dispose()
+        with tempfile.TemporaryDirectory() as d:
+            results = asyncio.run(go(d))
+        self.assertEqual(sum(isinstance(r, dict) for r in results), 1, results)
+        self.assertTrue(all(isinstance(r, (dict, PermissionError)) for r in results), results)
+
+
+class PrototypeRegistrationTests(unittest.TestCase):
+    def test_malformed_registrations_are_json_400s(self):
+        import json
+        import threading
+        from http.server import HTTPServer
+        from services.filament_lab import server
+        with tempfile.TemporaryDirectory() as d:
+            server.Handler.database = str(Path(d) / 'f.sqlite3')
+            httpd = HTTPServer(('127.0.0.1', 0), server.Handler)
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            try:
+                url = f'http://127.0.0.1:{httpd.server_address[1]}/api/register'
+                headers = {'Origin': 'http://127.0.0.1:18765', 'X-Fixture-Request': '1'}
+                for body in ({'product': None, 'quantity': 1},
+                             {'product': {'manufacturer': 'Example', 'name': 5, 'material': 'PLA'}, 'quantity': 1},
+                             {'product': {'manufacturer': 'Example', 'name': 'PLA', 'material': 'PLA'}, 'quantity': 1,
+                              'barcode': 123}):
+                    r = httpx.post(url, content=json.dumps(body), headers=headers, timeout=5)
+                    self.assertEqual(r.status_code, 400, (body, r.text))
+                    self.assertIn('error', r.json())
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+
+class EditorComparisonTests(unittest.TestCase):
+    @unittest.skipUnless(__import__('shutil').which('node'), 'Node.js runs the browser function')
+    def test_only_colour_codes_ignore_case(self):
+        import re
+        import subprocess
+        src = Path('services/printport/static/spooledit.js').read_text()
+        fn = re.search(r'export function same\(.*?\n}\n', src, re.S).group(0).replace('export ', '')
+        script = fn + """
+const checks = [[same('pla', 'PLA', 'material'), false], [same('Shelf A', 'Shelf A', 'location'), true],
+  [same('#ff0000', 'FF0000', 'color_hex'), true], [same('', null, 'comment'), true], [same(1, 1.0000001, 'weight'), true]];
+const bad = checks.findIndex(([got, want]) => got !== want);
+if (bad >= 0) { console.error('check ' + bad); process.exit(1); }
+"""
+        r = subprocess.run(['node', '--input-type=module'], input=script, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class PersonalSignInChallengeTests(unittest.TestCase):
+    @unittest.skipUnless(__import__('shutil').which('node'), 'Node.js runs the browser script')
+    def test_a_failed_session_lookup_is_retried_at_the_next_challenge(self):
+        import subprocess
+        src = Path('services/printport/static/adminlock.js').read_text()
+        harness = r"""
+const dialogs = [];
+function dialogStub() {
+  const d = {returnValue: '', listeners: {}, setAttribute() {}, set innerHTML(v) {}, querySelector: () => ({focus() {},
+    select() {}, addEventListener() {}, textContent: '', value: ''}), addEventListener(t, f) { this.listeners[t] = f; },
+    showModal() { dialogs.push(this); }, remove() {}, close(v) { this.returnValue = v; this.listeners.close(); }};
+  return d;
+}
+globalThis.CustomEvent = class { constructor(t) { this.type = t; } };
+globalThis.document = {createElement: dialogStub, body: {append() {}}};
+const sessionAnswers = ['network', 'http', 'json', 'ok'];
+let sessionCalls = 0;
+const challenge = () => new Response(JSON.stringify({detail: 'Sign in as yourself'}),
+  {status: 403, headers: {'X-Printport-Personal-Sign-In': 'required'}});
+globalThis.window = {addEventListener() {}, dispatchEvent() {}, fetch: async url => {
+  if (url === '/api/auth/session') {
+    const a = sessionAnswers[Math.min(sessionCalls++, sessionAnswers.length - 1)];
+    if (a === 'network') throw new TypeError('offline');
+    if (a === 'http') return new Response('{}', {status: 502});
+    if (a === 'json') return new Response('not json', {status: 200});
+    return new Response(JSON.stringify({mode: 'none', personal_sign_in: true}), {status: 200});
+  }
+  return challenge();
+}};
+""" + src + r"""
+(async () => {
+  for (const failure of ['network', 'http', 'json']) {
+    const r = await window.fetch('/api/ai/identify/photo');
+    if (r.status !== 403 || dialogs.length) throw new Error('after a ' + failure + ' failure the challenge must pass through');
+  }
+  const pending = window.fetch('/api/ai/identify/photo');
+  await new Promise(r => setTimeout(r, 20));
+  if (dialogs.length !== 1) throw new Error('the next challenge after a successful lookup must ask to sign in');
+  dialogs[0].close('cancel');
+  const r = await pending;
+  if (r.status !== 403) throw new Error('a cancelled sign-in returns the original answer');
+  if (sessionCalls !== 4) throw new Error('lookups: ' + sessionCalls);
+})().catch(e => { console.error(e.message); process.exit(1); });
+"""
+        r = subprocess.run(['node', '--input-type=commonjs'], input=harness, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class InventoryApiTests(ProductEnv):
+    def test_sort_fields_apply_in_the_requested_order(self):
+        r = self.c.post('/api/v1/field/vendor/rank', json={'name': 'Rank', 'field_type': 'integer'}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        for name, rank in (('B vendor', 1), ('A vendor', 2), ('C vendor', 3)):
+            r = self.c.post('/api/v1/vendor', json={'name': name, 'extra': {'rank': str(rank)}}, headers=W)
+            self.assertEqual(r.status_code, 200, r.text)
+        names = [v['name'] for v in self.c.get('/api/v1/vendor', params={'sort': 'name:asc,extra.rank:desc'}).json()
+                 if v['name'].endswith(' vendor')]
+        self.assertEqual(names, ['A vendor', 'B vendor', 'C vendor'])
+        names = [v['name'] for v in self.c.get('/api/v1/vendor', params={'sort': 'extra.rank:desc,name:asc'}).json()
+                 if v['name'].endswith(' vendor')]
+        self.assertEqual(names, ['C vendor', 'A vendor', 'B vendor'])
+
+    def test_diagnosis_inputs_of_the_wrong_type_are_400(self):
+        fid = self.register()['filament_id']
+        prof = self.c.post('/api/profiles', json={'name': 'Mine', 'filament_id': fid, 'nozzle': '0.4',
+                                                  'settings': {'flow_ratio': 0.98}}, headers=W).json()
+        base = f'/api/profiles/{prof["id"]}/ai'
+        for url, body in ((f'{base}/diagnose', {'images': [], 'issues': [{}]}),
+                          (f'{base}/diagnose', {'images': [], 'issues': ['stringing'], 'related': {'a': 1}}),
+                          (f'{base}/diagnose/none/apply', {'accept': [{}]}),
+                          (f'{base}/outcome', {'outcome': ['improved']})):
+            r = self.c.post(url, json=body, headers=W)
+            self.assertEqual(r.status_code, 400, (url, body, r.text))
+
+
+    def test_an_oversized_numeric_search_is_text_and_a_small_id_still_matches(self):
+        res = self.register()
+        r = self.c.get('/api/v1/search', params={'q': '9' * 40})
+        self.assertIn(r.status_code, (200, 404), r.text)
+        self.assertNotEqual(r.status_code, 500)
+        sid = res['spool_ids'][0]
+        r = self.c.get('/api/v1/search', params={'q': str(sid)})
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def test_conflicting_filament_patches_and_bad_colours_are_400(self):
+        fid = self.register()['filament_id']
+        for body in ({'color_hex': 'FF0000', 'multi_color_hexes': 'FF0000,00FF00'},
+                     {'multi_color_hexes': 'FF0000,00FF00'},                          # no direction for several colours
+                     {'multi_color_direction': 'coaxial'}):                           # a direction without colours
+            r = self.c.patch(f'/api/v1/filament/{fid}', json=body, headers=W)
+            self.assertIn(r.status_code, (400, 422), (body, r.text))
+        r = self.c.get('/api/v1/filament', params={'color_hex': 'zz'})
+        self.assertIn(r.status_code, (400, 422), r.text)
+
+    def test_integer_extra_fields_match_by_value(self):
+        r = self.c.post('/api/v1/field/spool/shelf_no', json={'name': 'Shelf', 'field_type': 'integer'}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        sid = self.register()['spool_ids'][0]
+        r = self.c.patch(f'/api/v1/spool/{sid}', json={'extra': {'shelf_no': ' 42 '}}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        for q in ('42', ' 42 ', '+42'):
+            ids = [s['id'] for s in self.c.get('/api/v1/spool', params={'extra.shelf_no': q}).json()]
+            self.assertIn(sid, ids, q)
+        values = self.c.get('/api/v1/field/spool/shelf_no/values').json()
+        self.assertTrue(all(isinstance(v, str) for v in values), values)
+
+
+if __name__ == '__main__':
+    unittest.main()
