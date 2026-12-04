@@ -1,0 +1,31 @@
+# Native inventory engine: upstream provenance
+
+`core/` and `migrations/` are adapted from **Spoolman** by Daniel Hultgren and
+contributors, MIT License (see `LICENSE.spoolman`, which must be kept with this code).
+
+| Item | Value |
+|---|---|
+| Repository | https://github.com/Donkie/Spoolman |
+| Tag | v0.27.1 |
+| Commit | ff8efd517b76a4b2783f29c89e9b9fbcd8cd167b |
+| Alembic head | fe4970567bb3 |
+
+## What was taken
+Backend only: SQLAlchemy models, Alembic migrations, REST API v1 (vendors, filaments,
+spools, weights/usage, settings, extra fields, tags/RFID/NFC incl. OpenPrintTag decoding,
+scan relay, external catalog (SpoolmanDB), export, search, websockets).
+**Not taken:** the web clients (`client/`, `client_v2/`), `spoolman/client.py` (SPA
+serving), `spoolman/main.py` (process entry point) and `spoolman/bump.py`.
+
+## Printport modifications
+* Package imports rewritten from `spoolman.` to `services.printport_inventory.core.`.
+* `migrations/env.py`: accepts an explicit URL or caller connection (marked
+  "Printport modification") so migrations can target an isolated database.
+Everything else in `core/` and `migrations/versions/` is unmodified upstream code, so
+upstream fixes can be diffed and merged. Printport's own tables are `pp_*`, created by
+`schema.py`, never by changing upstream migrations.
+
+## Updating upstream
+Clone the new tag, rsync the same paths, re-run the import rewrite, re-apply the two
+marked env.py changes, bump `engine.UPSTREAM_HEAD`, then run the differential
+compatibility test (`tests/test_inventory_compat.py`) against genuine Spoolman.

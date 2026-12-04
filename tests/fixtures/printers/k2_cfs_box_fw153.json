@@ -1,0 +1,184 @@
+{
+ "_note": "Moonraker box object from a Creality K2 Combo, CFS firmware 1.5.3, captured 2026-12-03 (read-only GET). Tag payloads, UUIDs, serial numbers and wheel counters removed.",
+ "box": {
+  "filament": 1,
+  "state": "connect",
+  "auto_refill": 1,
+  "enable": 1,
+  "filament_useup": 0,
+  "same_material": [
+   [
+    "006001",
+    "000a3ff",
+    [
+     "T1A"
+    ],
+    "PETG"
+   ],
+   [
+    "101001",
+    "0C12E1F",
+    [
+     "T1B"
+    ],
+    "PLA"
+   ],
+   [
+    "000003",
+    "0000000",
+    [
+     "T1C"
+    ],
+    "PETG"
+   ],
+   [
+    "101001",
+    "0FFFFFF",
+    [
+     "T1D"
+    ],
+    "PLA"
+   ]
+  ],
+  "T1": {
+   "state": "connect",
+   "filament": "None",
+   "temperature": "24",
+   "dry_and_humidity": "45",
+   "filament_detected": "None",
+   "version": "1.5.3",
+   "sn": "REDACTED",
+   "mode": "0",
+   "vender": [
+    "unknown",
+    "REDACTED-TAG-PAYLOAD",
+    "unknown",
+    "REDACTED-TAG-PAYLOAD"
+   ],
+   "remain_len": [
+    "0",
+    "57",
+    "0",
+    "20"
+   ],
+   "color_value": [
+    "000a3ff",
+    "0C12E1F",
+    "0000000",
+    "0FFFFFF"
+   ],
+   "material_type": [
+    "006001",
+    "101001",
+    "000003",
+    "101001"
+   ],
+   "type": "CFS"
+  },
+  "T2": {
+   "state": "None",
+   "filament": "None",
+   "temperature": "None",
+   "dry_and_humidity": "None",
+   "filament_detected": "None",
+   "version": "-1",
+   "sn": "-1",
+   "mode": "-1",
+   "vender": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "remain_len": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "color_value": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "material_type": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "type": "None"
+  },
+  "T3": {
+   "state": "None",
+   "filament": "None",
+   "temperature": "None",
+   "dry_and_humidity": "None",
+   "filament_detected": "None",
+   "version": "-1",
+   "sn": "-1",
+   "mode": "-1",
+   "vender": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "remain_len": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "color_value": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "material_type": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "type": "None"
+  },
+  "T4": {
+   "state": "None",
+   "filament": "None",
+   "temperature": "None",
+   "dry_and_humidity": "None",
+   "filament_detected": "None",
+   "version": "-1",
+   "sn": "-1",
+   "mode": "-1",
+   "vender": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "remain_len": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "color_value": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "material_type": [
+    "-1",
+    "-1",
+    "-1",
+    "-1"
+   ],
+   "type": "None"
+  }
+ }
+}

@@ -1,0 +1,26 @@
+# Live configuration and secrets
+.env
+.env.*
+!.env.example
+**/*.env
+!**/.env.example
+
+# Persistent application state and backups
+/data/
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+*.tar
+*.tar.gz
+*.7z
+
+# Local tools and build output
+.venv/
+venv/
+target/
+dist/
+__pycache__/
+*.py[cod]
+.DS_Store

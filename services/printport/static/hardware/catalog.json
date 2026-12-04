@@ -1,0 +1,46 @@
+{
+  "about": "Bundled hardware images. Only images whose licence allows redistribution are listed; see SOURCES.md. Manufacturer images are added only with written permission (license: manufacturer-permission). Anchors are normalised slot centres (x, y) and radii (r, share of the width) for the live filament overlay.",
+  "images": [
+    {
+      "id": "community/bambu-x1c-ams",
+      "kind": "printer",
+      "title": "Bambu Lab X1 Carbon with AMS",
+      "match": ["\\bX1\\s*(C|Carbon)\\b", "\\bX1\\b(?!\\s*E)"],
+      "file": "community/bambu-x1c-ams.webp",
+      "width": 572, "height": 900,
+      "anchors": [{"x": 0.28, "y": 0.09, "r": 0.06}, {"x": 0.44, "y": 0.09, "r": 0.06},
+                  {"x": 0.60, "y": 0.09, "r": 0.06}, {"x": 0.79, "y": 0.09, "r": 0.06}],
+      "anchors_for": "first filament unit (AMS)",
+      "credit": {"author": "Benlisquare", "license": "CC-BY-SA-4.0",
+                 "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+                 "source": "https://commons.wikimedia.org/wiki/File:Bambu_Lab_X1_Carbon_with_AMS_module.jpg",
+                 "changes": "cropped, background removed, resized; licensed CC BY-SA 4.0 by the same terms"}
+    },
+    {
+      "id": "community/creality-k1c",
+      "kind": "printer",
+      "title": "Creality K1C",
+      "match": ["\\bK1\\s*C\\b"],
+      "file": "community/creality-k1c.webp",
+      "width": 407, "height": 628,
+      "anchors": [],
+      "credit": {"author": "Mortymore", "license": "CC-BY-2.0",
+                 "license_url": "https://creativecommons.org/licenses/by/2.0/",
+                 "source": "https://commons.wikimedia.org/wiki/File:Creality-K1C.jpg",
+                 "changes": "cropped, background removed, resized"}
+    },
+    {
+      "id": "community/prusa-mk4",
+      "kind": "printer",
+      "title": "Original Prusa MK4",
+      "match": ["\\bMK4\\b"],
+      "file": "community/prusa-mk4.webp",
+      "width": 634, "height": 726,
+      "anchors": [],
+      "credit": {"author": "Majkluss", "license": "CC-BY-SA-4.0",
+                 "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+                 "source": "https://commons.wikimedia.org/wiki/File:Prusa_MK4.jpg",
+                 "changes": "cropped, background removed, resized; licensed CC BY-SA 4.0 by the same terms"}
+    }
+  ]
+}

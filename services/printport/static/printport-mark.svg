@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" role="img" aria-label="Printport">
+  <rect x="5" y="5" width="38" height="38" rx="7" stroke="currentColor" stroke-width="3.2"/>
+  <path d="M5 15.5h38" stroke="currentColor" stroke-width="3.2"/>
+  <rect x="19.5" y="12" width="9" height="7.5" rx="1.6" fill="currentColor"/>
+  <path d="M20.6 21.5h6.8L24 27.2z" fill="#16C746"/>
+  <path d="M12 35.5h24" stroke="#16C746" stroke-width="3.4" stroke-linecap="round"/>
+</svg>

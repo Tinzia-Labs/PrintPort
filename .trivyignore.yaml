@@ -1,0 +1,6 @@
+---
+# Reviewed vulnerability exceptions for the Printport image. The CI and release gates fail on any critical or
+# high finding that is not listed here. Every entry needs: the finding, the affected package, why it does not
+# apply at runtime (or the mitigation), who reviewed it, and an expiry date (statement + expired_at).
+# Empty: the current image has no known critical or high vulnerabilities.
+vulnerabilities: []

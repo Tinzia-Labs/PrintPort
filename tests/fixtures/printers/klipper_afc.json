@@ -1,0 +1,6 @@
+{"AFC": {"current_load": "lane2", "lanes": ["lane1", "lane2", "lane3", "lane4", "lane5"], "units": ["Turtle_1", "Turtle_2"]},
+ "AFC_stepper lane1": {"name": "lane1", "unit": "Turtle_1", "prep": true, "load": true, "material": "PLA", "color": "#FF8800", "weight": 812.5, "spool_id": 4},
+ "AFC_stepper lane2": {"name": "lane2", "unit": "Turtle_1", "prep": true, "load": true, "tool_loaded": true, "material": "PETG", "color": "#00aaff", "weight": 300},
+ "AFC_stepper lane3": {"name": "lane3", "unit": "Turtle_1", "prep": false, "load": false, "material": "", "color": "#000000"},
+ "AFC_stepper lane4": {"name": "lane4", "unit": "Turtle_1", "prep": false, "load": false},
+ "AFC_lane lane5": {"name": "lane5", "unit": "Turtle_2:1", "prep": true, "load": true, "material": "ASA", "color": "#ffffff"}}

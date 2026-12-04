@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · Printport</title>
+<meta name="theme-color" content="#0c1928">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/mfa.js" defer></script>
+<script src="/static/auth.js" defer></script>
+</head>
+<body class="auth-page">
+<main class="auth-card card" aria-labelledby="auth-title">
+  <div class="auth-brand"><img src="/favicon.svg" alt="" width="40" height="40"><strong>Printport</strong></div>
+  <h1 id="auth-title">Sign in</h1>
+  <p class="muted small" id="auth-intro"></p>
+  <form id="auth-form" novalidate>
+    <div class="field" id="code-field" hidden>
+      <label for="code">Setup code</label>
+      <input class="input mono" id="code" autocomplete="one-time-code" spellcheck="false">
+      <p class="small faint">Find it on the server: <code>docker compose exec printport cat /var/lib/printport/secrets/setup-code</code></p>
+    </div>
+    <div class="field"><label for="username">User name</label><input class="input" id="username" autocomplete="username" required></div>
+    <div class="field"><label for="password">Password</label><input class="input" id="password" type="password" autocomplete="current-password" required aria-describedby="password-hint">
+      <small class="muted" id="password-hint" hidden>At least 12 characters, different from the user name. You can add two-factor authentication in the next step.</small></div>
+    <div class="field" id="confirm-field" hidden><label for="confirm">Repeat password</label><input class="input" id="confirm" type="password" autocomplete="new-password"></div>
+    <p class="status-line" id="auth-status" role="alert"></p>
+    <button class="btn primary" type="submit" id="auth-submit">Sign in</button>
+  </form>
+  <form id="mfa-form" novalidate hidden>
+    <div class="field"><label for="mfa-code">Code from your authenticator app</label>
+      <input class="input mono" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" maxlength="24"></div>
+    <p class="small faint">Lost your phone? Enter one of your recovery codes (XXXX-XXXX-XXXX-XXXX) instead.</p>
+    <p class="status-line" id="mfa-status" role="alert"></p>
+    <button class="btn primary" type="submit" id="mfa-submit">Verify</button>
+  </form>
+  <div id="enrol" hidden>
+    <form id="enrol-pw" novalidate>
+      <div class="field"><label for="enrol-password">Confirm your password</label><input class="input" id="enrol-password" type="password" autocomplete="current-password"></div>
+      <p class="status-line" id="enrol-status" role="alert"></p>
+      <div class="row-actions"><button class="btn primary" type="submit">Continue</button><button class="btn" type="button" id="enrol-signout">Sign out</button></div>
+    </form>
+    <div id="enrol-host"></div>
+  </div>
+</main>
+</body>
+</html>

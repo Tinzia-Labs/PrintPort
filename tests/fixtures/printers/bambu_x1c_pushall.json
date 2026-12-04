@@ -1,0 +1,16 @@
+{"print": {"command": "push_status", "msg": 0, "sequence_id": "2021",
+  "gcode_state": "RUNNING", "mc_percent": 42, "subtask_name": "benchy", "gcode_file": "/data/Metadata/plate_1.gcode",
+  "nozzle_temper": 219.8, "nozzle_target_temper": 220, "bed_temper": 54.9, "bed_target_temper": 55, "chamber_temper": 31,
+  "ams": {"ams_exist_bits": "3", "tray_exist_bits": "f7", "tray_now": "1", "version": 1234,
+    "ams": [
+      {"id": "0", "humidity": "4", "temp": "24.5", "tray": [
+        {"id": "0", "tray_type": "PLA", "tray_color": "FFFFFFFF", "remain": 87, "tag_uid": "5A1B2C3D00000000", "tray_info_idx": "GFA00", "tray_sub_brands": "PLA Basic"},
+        {"id": "1", "tray_type": "PETG", "tray_color": "0A2989FF", "remain": 12, "tag_uid": "0000000000000000", "tray_info_idx": "GFG99"},
+        {"id": "2", "tray_type": "", "tray_color": "", "remain": -1, "tag_uid": "0000000000000000"},
+        {"id": "3", "tray_type": "PLA", "tray_color": "F72323FF", "remain": -1, "tag_uid": "0000000000000000", "tray_info_idx": "GFL99"}]},
+      {"id": "1", "humidity": "3", "temp": "25.1", "tray": [
+        {"id": "0", "tray_type": "PLA-CF", "tray_color": "000000FF", "remain": 64, "tag_uid": "7F00AA1100000000", "tray_info_idx": "GFA50"},
+        {"id": "1"}, {"id": "2"}, {"id": "3"}]},
+      {"id": "128", "humidity": "2", "temp": "45.0", "tray": [
+        {"id": "0", "tray_type": "PA-CF", "tray_color": "333333FF", "remain": 90, "tag_uid": "0000000000000000"}]}]},
+  "vt_tray": {"id": "254", "tray_type": "TPU", "tray_color": "FFEB3BFF", "tray_info_idx": "GFU99"}}}

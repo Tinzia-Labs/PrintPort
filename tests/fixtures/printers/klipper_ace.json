@@ -1,0 +1,5 @@
+{"ace": {"status": "ready", "dryer": {"status": "stop", "target_temp": 0}, "temp": 26,
+  "slots": [{"index": 0, "status": "ready", "type": "PLA", "color": [255, 255, 255], "sku": "AHPLBK-101", "rfid": 2},
+            {"index": 1, "status": "ready", "type": "PETG", "color": [10, 120, 200], "sku": "", "rfid": 0},
+            {"index": 2, "status": "empty", "type": "", "color": [0, 0, 0], "sku": "", "rfid": 0},
+            {"index": 3, "status": "ready", "type": "TPU", "color": [250, 220, 30], "sku": "", "rfid": 1}]}}

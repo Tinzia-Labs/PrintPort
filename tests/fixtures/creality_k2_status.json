@@ -1,0 +1,17 @@
+{
+  "state": "connect",
+  "same_material": [
+    ["006001", "000a3ff", ["T1A"], "PETG"],
+    ["101001", "0C12E1F", ["T1B"], "PLA"],
+    ["000003", "0000000", ["T1C"], "PETG"],
+    ["101001", "0FFFFFF", ["T1D"], "PLA"]
+  ],
+  "T1": {
+    "state": "connect",
+    "type": "CFS",
+    "tag_data_reported": [false, true, false, true],
+    "remain_len": ["0", "57", "0", "20"],
+    "color_value": ["000a3ff", "0C12E1F", "0000000", "0FFFFFF"],
+    "material_type": ["006001", "101001", "000003", "101001"]
+  }
+}

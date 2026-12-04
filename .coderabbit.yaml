@@ -1,0 +1,58 @@
+---
+# CodeRabbit pull request reviews for Printport. Automated review supports, but never replaces, maintainer and
+# independent security review: a pull request merges only with passing CI and every blocking finding resolved.
+language: en-US
+tone_instructions: "Be precise and brief. Lead with correctness, security and privacy defects; skip style nits."
+reviews:
+  profile: assertive
+  request_changes_workflow: true
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: [main]
+  path_filters:
+    - "!services/printport/static/vendor/**"
+    - "!services/filament_lab/vendor/**"
+    - "!schemas/compose-spec.json"
+    - "!services/printport/presets_official.json"
+    - "!services/printport/slicer_compat.json"
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Repository review standards (block the merge when violated):
+        - Security: authentication and authorization on every new route (local, Authentik and no-login modes),
+          CSRF/origin checks on mutations, input validation, SSRF guards on outbound requests (no arbitrary URL
+          fetching, keep the provider address guard), safe file handling, no shell or SQL injection.
+        - Privacy: no personal data, real IP addresses, hostnames, domains, printer serials, photographs,
+          credentials or tokens in code, fixtures, logs, errors or docs. Fixtures must be synthetic.
+        - Secrets: never logged, never returned to the browser, stored encrypted; *_FILE variants for configuration.
+        - AI: a ChatGPT plan is used only for requests from the person who connected it; never fall back
+          automatically to a separately billed API; no background AI calls.
+        - Printers: read-only by default; flag any new printer command or setting change.
+        - Tests: behaviour changes need regression tests; security fixes need a test that fails without the fix.
+        - Documentation: user-visible changes update docs/ and, for upgrades, docs/UPGRADE.md.
+    - path: "services/printport_inventory/**/migrations/**"
+      instructions: |
+        Database migrations: must upgrade existing PostgreSQL and SQLite databases without data loss, be
+        idempotent where the code expects it, never drop or rewrite user data without an explicit, documented
+        step, and come with a test. Check downgrade paths and long-running locks on large tables.
+    - path: "services/printport/{api_*,app,appdoc}.py"
+      instructions: |
+        API compatibility: existing /api and Spoolman-compatible /api/v1 endpoints keep their paths, fields and
+        status codes unless the change is versioned and documented. Every new route is documented in appdoc.py.
+    - path: "Dockerfile"
+      instructions: |
+        Image: base images pinned by digest, non-root user, no compiler or package manager in the final image,
+        binary wheels only, scanners must still see every installed package.
+    - path: ".github/workflows/**"
+      instructions: |
+        Workflows: GitHub-hosted runners only; third-party actions pinned to full commit SHAs; least-privilege
+        permissions per job; downloaded tools verified by SHA-256; no secrets exposed to pull requests from forks.
+chat:
+  auto_reply: true
+knowledge_base:
+  opt_out: false

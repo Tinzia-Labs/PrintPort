@@ -1,0 +1,4843 @@
+{
+ "note": "Curated values from the official slicer presets (inheritance resolved). Generated; do not edit by hand.",
+ "sources": {
+  "crealityprint": {
+   "commit": "eda82ef85191031f8ac3b6c420b660460ecd7d41",
+   "machine": {
+    "Creality K2 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 0.2 nozzle.json",
+     "values": {
+      "deretraction_speed": "40",
+      "machine_max_acceleration_extruding": "20000",
+      "machine_max_acceleration_travel": "20000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.14",
+      "min_layer_height": "0.04",
+      "nozzle_diameter": [
+       "0.2"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "260",
+      "printer_model": "Creality K2",
+      "printer_variant": "0.2",
+      "retraction_length": "0.5",
+      "retraction_minimum_travel": "1",
+      "retraction_speed": "40",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 0.4 nozzle.json",
+     "values": {
+      "deretraction_speed": "40",
+      "machine_max_acceleration_extruding": "20000",
+      "machine_max_acceleration_travel": "20000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.32",
+      "min_layer_height": "0.08",
+      "nozzle_diameter": [
+       "0.4"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "260",
+      "printer_model": "Creality K2",
+      "printer_variant": "0.4",
+      "retraction_length": "0.8",
+      "retraction_minimum_travel": "1",
+      "retraction_speed": "40",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 0.6 nozzle.json",
+     "values": {
+      "deretraction_speed": "30",
+      "machine_max_acceleration_extruding": "20000",
+      "machine_max_acceleration_travel": "20000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.42",
+      "min_layer_height": "0.12",
+      "nozzle_diameter": [
+       "0.6"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "260",
+      "printer_model": "Creality K2",
+      "printer_variant": "0.6",
+      "retraction_length": "1.5",
+      "retraction_minimum_travel": "2",
+      "retraction_speed": "30",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 0.8 nozzle.json",
+     "values": {
+      "deretraction_speed": "30",
+      "machine_max_acceleration_extruding": "20000",
+      "machine_max_acceleration_travel": "20000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.56",
+      "min_layer_height": "0.16",
+      "nozzle_diameter": [
+       "0.8"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "260",
+      "printer_model": "Creality K2",
+      "printer_variant": "0.8",
+      "retraction_length": "2",
+      "retraction_minimum_travel": "2",
+      "retraction_speed": "30",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "deretraction_speed": "40",
+      "machine_max_acceleration_extruding": "30000",
+      "machine_max_acceleration_travel": "30000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.14",
+      "min_layer_height": "0.04",
+      "nozzle_diameter": [
+       "0.2"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "350",
+      "printer_model": "Creality K2 Plus",
+      "printer_variant": "0.2",
+      "retraction_length": "0.5",
+      "retraction_minimum_travel": "1",
+      "retraction_speed": "40",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "deretraction_speed": "40",
+      "machine_max_acceleration_extruding": "30000",
+      "machine_max_acceleration_travel": "30000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.32",
+      "min_layer_height": "0.08",
+      "nozzle_diameter": [
+       "0.4"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "350",
+      "printer_model": "Creality K2 Plus",
+      "printer_variant": "0.4",
+      "retraction_length": "0.8",
+      "retraction_minimum_travel": "1",
+      "retraction_speed": "40",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "deretraction_speed": "40",
+      "machine_max_acceleration_extruding": "30000",
+      "machine_max_acceleration_travel": "30000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.42",
+      "min_layer_height": "0.12",
+      "nozzle_diameter": [
+       "0.6"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "350",
+      "printer_model": "Creality K2 Plus",
+      "printer_variant": "0.6",
+      "retraction_length": "1.5",
+      "retraction_minimum_travel": "1",
+      "retraction_speed": "40",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "deretraction_speed": "40",
+      "machine_max_acceleration_extruding": "30000",
+      "machine_max_acceleration_travel": "30000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.56",
+      "min_layer_height": "0.16",
+      "nozzle_diameter": [
+       "0.8"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "350",
+      "printer_model": "Creality K2 Plus",
+      "printer_variant": "0.8",
+      "retraction_length": "3",
+      "retraction_minimum_travel": "1",
+      "retraction_speed": "40",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 Pro 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 Pro 0.2 nozzle.json",
+     "values": {
+      "deretraction_speed": "40",
+      "machine_max_acceleration_extruding": "20000",
+      "machine_max_acceleration_travel": "20000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.14",
+      "min_layer_height": "0.04",
+      "nozzle_diameter": [
+       "0.2"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "300",
+      "printer_model": "Creality K2 Pro",
+      "printer_variant": "0.2",
+      "retraction_length": "0.5",
+      "retraction_minimum_travel": "1",
+      "retraction_speed": "40",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "deretraction_speed": "40",
+      "machine_max_acceleration_extruding": "20000",
+      "machine_max_acceleration_travel": "20000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.32",
+      "min_layer_height": "0.08",
+      "nozzle_diameter": [
+       "0.4"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "300",
+      "printer_model": "Creality K2 Pro",
+      "printer_variant": "0.4",
+      "retraction_length": "0.8",
+      "retraction_minimum_travel": "1",
+      "retraction_speed": "40",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 Pro 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 Pro 0.6 nozzle.json",
+     "values": {
+      "deretraction_speed": "30",
+      "machine_max_acceleration_extruding": "20000",
+      "machine_max_acceleration_travel": "20000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.42",
+      "min_layer_height": "0.12",
+      "nozzle_diameter": [
+       "0.6"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "300",
+      "printer_model": "Creality K2 Pro",
+      "printer_variant": "0.6",
+      "retraction_length": "1.5",
+      "retraction_minimum_travel": "2",
+      "retraction_speed": "30",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    },
+    "Creality K2 Pro 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/machine/Creality K2 Pro 0.8 nozzle.json",
+     "values": {
+      "deretraction_speed": "30",
+      "machine_max_acceleration_extruding": "20000",
+      "machine_max_acceleration_travel": "20000",
+      "machine_max_speed_x": "800",
+      "machine_max_speed_y": "800",
+      "max_layer_height": "0.56",
+      "min_layer_height": "0.16",
+      "nozzle_diameter": [
+       "0.8"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "300",
+      "printer_model": "Creality K2 Pro",
+      "printer_variant": "0.8",
+      "retraction_length": "2",
+      "retraction_minimum_travel": "2",
+      "retraction_speed": "30",
+      "support_chamber_temp_control": "0",
+      "wipe_distance": "2",
+      "z_hop": "0.4"
+     }
+    }
+   },
+   "process": {
+    "0.06mm Standard @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.06mm Standard @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.06",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.08mm HueForge @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.08mm HueForge @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "30",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "6000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.16",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "100%",
+      "sparse_infill_pattern": "zig-zag",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "1"
+     }
+    },
+    "0.08mm HueForge @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.08mm HueForge @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "30",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.16",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "350",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "100",
+      "sparse_infill_pattern": "zig-zag",
+      "sparse_infill_speed": "350",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "1"
+     }
+    },
+    "0.08mm HueForge @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.08mm HueForge @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "30",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "6000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.16",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "100%",
+      "sparse_infill_pattern": "zig-zag",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "1"
+     }
+    },
+    "0.08mm Standard @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.08mm Standard @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "7",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "6000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.08mm Standard @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.08mm Standard @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.08mm Standard @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.08mm Standard @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "7",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "350",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "350",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.08mm Standard @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.08mm Standard @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "7",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "6000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.10mm Standard @Creality K2 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.10mm Standard @Creality K2 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "40",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.1",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.10mm Standard @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.10mm Standard @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.1",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.10mm Standard @Creality K2 Pro 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.10mm Standard @Creality K2 Pro 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "40",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.1",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.12mm Standard @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.12mm Standard @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.12mm Standard @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.12mm Standard @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.12mm Standard @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.12mm Standard @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.12mm Standard @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.12mm Standard @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.14mm Standard @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.14mm Standard @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.14",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.16mm Standard @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.16mm Standard @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "4",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.16",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.16mm Standard @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.16mm Standard @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "4",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.16",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.16mm Standard @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.16mm Standard @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "4",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.16",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.18mm Standard @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.18mm Standard @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.18",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm High Quality @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.20mm High Quality @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "8000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "180",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "80",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "200",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "150",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm SpecialFilament @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.20mm SpecialFilament @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "200",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "500",
+      "outer_wall_speed": "300",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm Standard @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.20mm Standard @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm Standard @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.20mm Standard @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm Standard @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.20mm Standard @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm Strength @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.20mm Strength @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "200",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "30%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "250",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "6"
+     }
+    },
+    "0.24mm Standard @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.24mm Standard @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Standard @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.24mm Standard @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "250",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Standard @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.24mm Standard @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Standard @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.24mm Standard @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Standard @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.24mm Standard @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "230",
+      "internal_solid_infill_speed": "230",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "230",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.28mm Standard @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.28mm Standard @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "200",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.28",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "200",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.28mm Standard @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.28mm Standard @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "200",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.28",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "200",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.28mm Standard @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.28mm Standard @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "200",
+      "internal_solid_infill_speed": "200",
+      "ironing_type": "no ironing",
+      "layer_height": "0.28",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "180",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "200",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.30mm Standard @Creality K2 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.30mm Standard @Creality K2 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.3",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.30mm Standard @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.30mm Standard @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.3",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.30mm Standard @Creality K2 Pro 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.30mm Standard @Creality K2 Pro 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.3",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.30mm Strength @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.30mm Strength @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "100",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.3",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "80",
+      "seam_position": "aligned",
+      "sparse_infill_density": "30%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "6"
+     }
+    },
+    "0.32mm Standard @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.32mm Standard @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.32",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.36mm Standard @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.36mm Standard @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.36",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.40mm Standard @Creality K2 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.40mm Standard @Creality K2 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "20",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.8 nozzle"
+      ],
+      "default_acceleration": "8000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.4",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "3000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.40mm Standard @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.40mm Standard @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.4",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.40mm Standard @Creality K2 Pro 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.40mm Standard @Creality K2 Pro 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "20",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.8 nozzle"
+      ],
+      "default_acceleration": "8000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.4",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "3000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.40mm Strength @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.40mm Strength @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "100",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.4",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "80",
+      "seam_position": "aligned",
+      "sparse_infill_density": "30%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "6"
+     }
+    },
+    "0.42mm Standard @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.42mm Standard @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.42",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.48mm Standard @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.48mm Standard @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.48",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.56mm Standard @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/CrealityOfficial/CrealityPrint/blob/eda82ef85191031f8ac3b6c420b660460ecd7d41/resources/profiles/Creality/process/0.56mm Standard @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.56",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    }
+   },
+   "repo": "CrealityOfficial/CrealityPrint"
+  },
+  "orcaslicer": {
+   "commit": "f11840579d474fb5d91eb7569a08459fbdcb67b5",
+   "machine": {
+    "Creality K2 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 0.2 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "40"
+      ],
+      "machine_max_acceleration_extruding": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_acceleration_travel": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.14"
+      ],
+      "min_layer_height": [
+       "0.04"
+      ],
+      "nozzle_diameter": [
+       "0.2"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "260",
+      "printer_model": "Creality K2",
+      "printer_variant": "0.2",
+      "retraction_length": [
+       "0.5"
+      ],
+      "retraction_minimum_travel": [
+       "1"
+      ],
+      "retraction_speed": [
+       "40"
+      ],
+      "support_chamber_temp_control": "1",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 0.4 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "40"
+      ],
+      "machine_max_acceleration_extruding": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_acceleration_travel": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.32"
+      ],
+      "min_layer_height": [
+       "0.08"
+      ],
+      "nozzle_diameter": [
+       "0.4"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "260",
+      "printer_model": "Creality K2",
+      "printer_variant": "0.4",
+      "retraction_length": [
+       "0.8"
+      ],
+      "retraction_minimum_travel": [
+       "1"
+      ],
+      "retraction_speed": [
+       "40"
+      ],
+      "support_chamber_temp_control": "0",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 0.6 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "30"
+      ],
+      "machine_max_acceleration_extruding": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_acceleration_travel": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.42"
+      ],
+      "min_layer_height": [
+       "0.12"
+      ],
+      "nozzle_diameter": [
+       "0.6"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "260",
+      "printer_model": "Creality K2",
+      "printer_variant": "0.6",
+      "retraction_length": [
+       "1.5"
+      ],
+      "retraction_minimum_travel": [
+       "2"
+      ],
+      "retraction_speed": [
+       "30"
+      ],
+      "support_chamber_temp_control": "0",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 0.8 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "30"
+      ],
+      "machine_max_acceleration_extruding": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_acceleration_travel": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.56"
+      ],
+      "min_layer_height": [
+       "0.16"
+      ],
+      "nozzle_diameter": [
+       "0.8"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "260",
+      "printer_model": "Creality K2",
+      "printer_variant": "0.8",
+      "retraction_length": [
+       "2"
+      ],
+      "retraction_minimum_travel": [
+       "2"
+      ],
+      "retraction_speed": [
+       "30"
+      ],
+      "support_chamber_temp_control": "0",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "40"
+      ],
+      "machine_max_acceleration_extruding": [
+       "30000",
+       "30000"
+      ],
+      "machine_max_acceleration_travel": [
+       "30000",
+       "30000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.3"
+      ],
+      "min_layer_height": [
+       "0.08"
+      ],
+      "nozzle_diameter": [
+       "0.2"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "350",
+      "printer_model": "Creality K2 Plus",
+      "printer_variant": "0.2",
+      "retraction_length": [
+       "0.5"
+      ],
+      "retraction_minimum_travel": [
+       "1"
+      ],
+      "retraction_speed": [
+       "40"
+      ],
+      "support_chamber_temp_control": "1",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "40"
+      ],
+      "machine_max_acceleration_extruding": [
+       "30000",
+       "30000"
+      ],
+      "machine_max_acceleration_travel": [
+       "30000",
+       "30000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.3"
+      ],
+      "min_layer_height": [
+       "0.08"
+      ],
+      "nozzle_diameter": [
+       "0.4"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "350",
+      "printer_model": "Creality K2 Plus",
+      "printer_variant": "0.4",
+      "retraction_length": [
+       "0.8"
+      ],
+      "retraction_minimum_travel": [
+       "1"
+      ],
+      "retraction_speed": [
+       "40"
+      ],
+      "support_chamber_temp_control": "1",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "40"
+      ],
+      "machine_max_acceleration_extruding": [
+       "30000",
+       "30000"
+      ],
+      "machine_max_acceleration_travel": [
+       "30000",
+       "30000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.42"
+      ],
+      "min_layer_height": [
+       "0.08"
+      ],
+      "nozzle_diameter": [
+       "0.6"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "350",
+      "printer_model": "Creality K2 Plus",
+      "printer_variant": "0.6",
+      "retraction_length": [
+       "1.5"
+      ],
+      "retraction_minimum_travel": [
+       "1"
+      ],
+      "retraction_speed": [
+       "40"
+      ],
+      "support_chamber_temp_control": "1",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "40"
+      ],
+      "machine_max_acceleration_extruding": [
+       "30000",
+       "30000"
+      ],
+      "machine_max_acceleration_travel": [
+       "30000",
+       "30000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.56"
+      ],
+      "min_layer_height": [
+       "0.16"
+      ],
+      "nozzle_diameter": [
+       "0.8"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "350",
+      "printer_model": "Creality K2 Plus",
+      "printer_variant": "0.8",
+      "retraction_length": [
+       "3"
+      ],
+      "retraction_minimum_travel": [
+       "1"
+      ],
+      "retraction_speed": [
+       "40"
+      ],
+      "support_chamber_temp_control": "1",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 Pro 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 Pro 0.2 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "40"
+      ],
+      "machine_max_acceleration_extruding": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_acceleration_travel": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.32"
+      ],
+      "min_layer_height": [
+       "0.08"
+      ],
+      "nozzle_diameter": [
+       "0.2"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "300",
+      "printer_model": "Creality K2 Pro",
+      "printer_variant": "0.2",
+      "retraction_length": [
+       "0.5"
+      ],
+      "retraction_minimum_travel": [
+       "1"
+      ],
+      "retraction_speed": [
+       "40"
+      ],
+      "support_chamber_temp_control": "1",
+      "wipe_distance": [
+       "1"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "40"
+      ],
+      "machine_max_acceleration_extruding": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_acceleration_travel": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.32"
+      ],
+      "min_layer_height": [
+       "0.08"
+      ],
+      "nozzle_diameter": [
+       "0.4"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "300",
+      "printer_model": "Creality K2 Pro",
+      "printer_variant": "0.4",
+      "retraction_length": [
+       "0.8"
+      ],
+      "retraction_minimum_travel": [
+       "1"
+      ],
+      "retraction_speed": [
+       "40"
+      ],
+      "support_chamber_temp_control": "0",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 Pro 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 Pro 0.6 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "30"
+      ],
+      "machine_max_acceleration_extruding": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_acceleration_travel": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.42"
+      ],
+      "min_layer_height": [
+       "0.12"
+      ],
+      "nozzle_diameter": [
+       "0.6"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "300",
+      "printer_model": "Creality K2 Pro",
+      "printer_variant": "0.6",
+      "retraction_length": [
+       "1.5"
+      ],
+      "retraction_minimum_travel": [
+       "2"
+      ],
+      "retraction_speed": [
+       "30"
+      ],
+      "support_chamber_temp_control": "0",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    },
+    "Creality K2 Pro 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/machine/Creality K2 Pro 0.8 nozzle.json",
+     "values": {
+      "deretraction_speed": [
+       "30"
+      ],
+      "machine_max_acceleration_extruding": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_acceleration_travel": [
+       "20000",
+       "20000"
+      ],
+      "machine_max_speed_x": [
+       "800",
+       "800"
+      ],
+      "machine_max_speed_y": [
+       "800",
+       "800"
+      ],
+      "max_layer_height": [
+       "0.56"
+      ],
+      "min_layer_height": [
+       "0.16"
+      ],
+      "nozzle_diameter": [
+       "0.8"
+      ],
+      "nozzle_type": "hardened_steel",
+      "printable_height": "300",
+      "printer_model": "Creality K2 Pro",
+      "printer_variant": "0.8",
+      "retraction_length": [
+       "2"
+      ],
+      "retraction_minimum_travel": [
+       "2"
+      ],
+      "retraction_speed": [
+       "30"
+      ],
+      "support_chamber_temp_control": "0",
+      "wipe_distance": [
+       "2"
+      ],
+      "z_hop": [
+       "0.4"
+      ]
+     }
+    }
+   },
+   "process": {
+    "0.06mm SuperDetail @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.06mm SuperDetail @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.06",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.08mm HueForge @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.08mm HueForge @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "30",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "6000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.16",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "100%",
+      "sparse_infill_pattern": "zig-zag",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "1"
+     }
+    },
+    "0.08mm HueForge @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.08mm HueForge @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "30",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.16",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "350",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "100",
+      "sparse_infill_pattern": "zig-zag",
+      "sparse_infill_speed": "350",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "1"
+     }
+    },
+    "0.08mm HueForge @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.08mm HueForge @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "30",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "6000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.16",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "100%",
+      "sparse_infill_pattern": "zig-zag",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "1"
+     }
+    },
+    "0.08mm SuperDetail @Creality K2 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.08mm SuperDetail @Creality K2 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.08mm SuperDetail @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.08mm SuperDetail @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "7",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "6000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.08mm SuperDetail @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.08mm SuperDetail @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.08mm SuperDetail @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.08mm SuperDetail @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "7",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "350",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "350",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.08mm SuperDetail @Creality K2 Pro 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.08mm SuperDetail @Creality K2 Pro 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.08mm SuperDetail @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.08mm SuperDetail @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "7",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "6000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.08",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "9",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.10mm HighDetail @Creality K2 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.10mm HighDetail @Creality K2 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.1",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.10mm HighDetail @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.10mm HighDetail @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.1",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.10mm HighDetail @Creality K2 Pro 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.10mm HighDetail @Creality K2 Pro 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.1",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.12mm Detail @Creality K2 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.12mm Detail @Creality K2 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.12mm Detail @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.12mm Detail @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.12mm Detail @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.12mm Detail @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.12mm Detail @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.12mm Detail @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.12mm Detail @Creality K2 Pro 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.12mm Detail @Creality K2 Pro 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.12mm Detail @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.12mm Detail @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.12",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.14mm Optimal @Creality K2 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.14mm Optimal @Creality K2 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.14",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.14mm Optimal @Creality K2 Plus 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.14mm Optimal @Creality K2 Plus 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.14",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.14mm Optimal @Creality K2 Pro 0.2 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.14mm Optimal @Creality K2 Pro 0.2 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "5",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.2 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.1",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.14",
+      "line_width": "0.22",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "7",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "4"
+     }
+    },
+    "0.16mm Optimal @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.16mm Optimal @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "4",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.16",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.16mm Optimal @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.16mm Optimal @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "4",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.16",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "300",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.16mm Optimal @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.16mm Optimal @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "4",
+      "bridge_speed": "10",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.16",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "6",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.18mm Detail @Creality K2 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.18mm Detail @Creality K2 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.18",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.18mm Detail @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.18mm Detail @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.18",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.18mm Detail @Creality K2 Pro 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.18mm Detail @Creality K2 Pro 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.18",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm High Quality @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.20mm High Quality @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "8000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "180",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "80",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "200",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "150",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm Standard @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.20mm Standard @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm Standard @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.20mm Standard @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm Standard @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.20mm Standard @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.20mm Strength @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.20mm Strength @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "200",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.2",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "30%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "250",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "6"
+     }
+    },
+    "0.24mm Detail @Creality K2 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.24mm Detail @Creality K2 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Detail @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.24mm Detail @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Detail @Creality K2 Pro 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.24mm Detail @Creality K2 Pro 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Draft @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.24mm Draft @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "270",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Draft @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.24mm Draft @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "300",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "250",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Draft @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.24mm Draft @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "230",
+      "internal_solid_infill_speed": "230",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "230",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Optimal @Creality K2 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.24mm Optimal @Creality K2 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Optimal @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.24mm Optimal @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.24mm Optimal @Creality K2 Pro 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.24mm Optimal @Creality K2 Pro 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.24",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.28mm SuperDraft @Creality K2 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.28mm SuperDraft @Creality K2 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "200",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.28",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "200",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.28mm SuperDraft @Creality K2 Plus 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.28mm SuperDraft @Creality K2 Plus 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "50",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "200",
+      "internal_solid_infill_speed": "250",
+      "ironing_type": "no ironing",
+      "layer_height": "0.28",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "200",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "200",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.28mm SuperDraft @Creality K2 Pro 0.4 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.28mm SuperDraft @Creality K2 Pro 0.4 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.4 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.2",
+      "initial_layer_speed": "60",
+      "inner_wall_speed": "200",
+      "internal_solid_infill_speed": "200",
+      "ironing_type": "no ironing",
+      "layer_height": "0.28",
+      "line_width": "0.42",
+      "outer_wall_acceleration": "2000",
+      "outer_wall_speed": "180",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "200",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "200",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.30mm Standard @Creality K2 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.30mm Standard @Creality K2 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.3",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.30mm Standard @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.30mm Standard @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.3",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.30mm Standard @Creality K2 Pro 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.30mm Standard @Creality K2 Pro 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.3",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.30mm Strength @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.30mm Strength @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "100",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.3",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "80",
+      "seam_position": "aligned",
+      "sparse_infill_density": "30%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "6"
+     }
+    },
+    "0.32mm Optimal @Creality K2 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.32mm Optimal @Creality K2 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.32",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.32mm Optimal @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.32mm Optimal @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.32",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.32mm Optimal @Creality K2 Pro 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.32mm Optimal @Creality K2 Pro 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.32",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.36mm Draft @Creality K2 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.36mm Draft @Creality K2 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.36",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.36mm Draft @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.36mm Draft @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.36",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.36mm Draft @Creality K2 Pro 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.36mm Draft @Creality K2 Pro 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.36",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.40mm Standard @Creality K2 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.40mm Standard @Creality K2 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "20",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.8 nozzle"
+      ],
+      "default_acceleration": "8000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.4",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "3000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.40mm Standard @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.40mm Standard @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.4",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.40mm Standard @Creality K2 Pro 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.40mm Standard @Creality K2 Pro 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "20",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.8 nozzle"
+      ],
+      "default_acceleration": "8000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.4",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "3000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.40mm Strength @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.40mm Strength @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "100",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.4",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "80",
+      "seam_position": "aligned",
+      "sparse_infill_density": "30%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "5",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "6"
+     }
+    },
+    "0.42mm SuperDraft @Creality K2 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.42mm SuperDraft @Creality K2 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.42",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.42mm SuperDraft @Creality K2 Plus 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.42mm SuperDraft @Creality K2 Plus 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.42",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.42mm SuperDraft @Creality K2 Pro 0.6 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.42mm SuperDraft @Creality K2 Pro 0.6 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.6 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.3",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.42",
+      "line_width": "0.62",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.48mm Draft @Creality K2 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.48mm Draft @Creality K2 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.48",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.48mm Draft @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.48mm Draft @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.48",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.48mm Draft @Creality K2 Pro 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.48mm Draft @Creality K2 Pro 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.48",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.56mm SuperDraft @Creality K2 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.56mm SuperDraft @Creality K2 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.56",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.56mm SuperDraft @Creality K2 Plus 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.56mm SuperDraft @Creality K2 Plus 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_type": "auto_brim",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Plus 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.56",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "grid",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    },
+    "0.56mm SuperDraft @Creality K2 Pro 0.8 nozzle": {
+     "url": "https://github.com/SoftFever/OrcaSlicer/blob/f11840579d474fb5d91eb7569a08459fbdcb67b5/resources/profiles/Creality/process/0.56mm SuperDraft @Creality K2 Pro 0.8 nozzle.json",
+     "values": {
+      "bottom_shell_layers": "3",
+      "bridge_speed": "25",
+      "brim_width": "5",
+      "compatible_printers": [
+       "Creality K2 Pro 0.8 nozzle"
+      ],
+      "default_acceleration": "12000",
+      "elefant_foot_compensation": "0.15",
+      "enable_support": "0",
+      "initial_layer_print_height": "0.4",
+      "initial_layer_speed": "40",
+      "inner_wall_speed": "150",
+      "internal_solid_infill_speed": "150",
+      "ironing_type": "no ironing",
+      "layer_height": "0.56",
+      "line_width": "0.82",
+      "outer_wall_acceleration": "5000",
+      "outer_wall_speed": "100",
+      "seam_position": "aligned",
+      "sparse_infill_density": "15%",
+      "sparse_infill_pattern": "crosshatch",
+      "sparse_infill_speed": "120",
+      "support_threshold_angle": "30",
+      "support_type": "normal(auto)",
+      "top_shell_layers": "4",
+      "top_surface_speed": "100",
+      "travel_speed": "500",
+      "wall_loops": "2"
+     }
+    }
+   },
+   "repo": "SoftFever/OrcaSlicer"
+  }
+ }
+}
