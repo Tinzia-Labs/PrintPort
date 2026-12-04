@@ -378,6 +378,11 @@ class ProfileBuilderApiTests(_Base):
         self.c.patch(f'/api/profiles/{prof["id"]}', json={'printer_model': 'K2 Combo'}, headers=W)   # same family
         self.assertEqual(self._diagnosis_context(prof['id'])['printer_label'], 'Creality K2')
 
+    def test_an_unlinked_variant_name_uses_its_recognised_family(self):
+        prof = self.c.post('/api/profiles', json={'name': 'Combo', 'filament_id': self.fid, 'printer_model': 'K2 Combo',
+                                                  'nozzle': '0.4', 'settings': {}}, headers=W).json()
+        self.assertEqual(self._diagnosis_context(prof['id'])['printer_label'], 'Creality K2')
+
     def test_an_existing_profile_whose_link_names_another_model_gets_no_printer_context(self):
         prof = self.c.post('/api/profiles', json={'name': 'Conflicting', 'filament_id': self.fid, 'printer_id': self.printer,
                                                   'printer_model': 'K2 Pro', 'nozzle': '0.4', 'settings': {}}, headers=W).json()

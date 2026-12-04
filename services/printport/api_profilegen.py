@@ -530,7 +530,7 @@ async def _profile_context(request: Request, p: dict) -> dict:
     named = profilegen.printer_model({'name': p.get('printer_model')}) if p.get('printer_model') else None
     generated = gen.get('printer_model') if not p.get('printer_model') or (
         named and named == profilegen.printer_model({'name': gen.get('printer_model')})) else None
-    model = profilegen.printer_model(printer) or own or generated
+    model = profilegen.printer_model(printer) or own or named or generated
     nozzle = str(p.get('nozzle') or gen.get('nozzle') or '0.4')
     try:
         nozzle_mm = float(nozzle)

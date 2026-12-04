@@ -126,6 +126,17 @@ class CutoverTests(unittest.TestCase):
             self.assertTrue(c.get(f'/api/v1/spool/{ids[1]}').json()['archived'])
             self.assertAlmostEqual(c.get('/api/v1/spool/1001').json()['used_weight'], 500.0)
 
+    def test_the_spool_editor_saves_initial_and_remaining_weight_together(self):
+        """The editor's own request path (/api/inventory/spool/{id} with expected values), not /api/v1 directly."""
+        with self.session(), TestClient(app) as c:
+            before = c.get('/api/v1/spool/1001').json()
+            r = c.patch('/api/inventory/spool/1001', headers=WRITE, json={
+                'changes': {'initial_weight': 1200, 'remaining_weight': 900},
+                'expected': {'initial_weight': before.get('initial_weight'), 'remaining_weight': before.get('remaining_weight')}})
+            self.assertEqual(r.status_code, 200, r.text)
+            after = c.get('/api/v1/spool/1001').json()
+            self.assertEqual((after['initial_weight'], after['remaining_weight'], after['used_weight']), (1200, 900, 300))
+
     def test_rejected_mixed_patch_changes_nothing(self):
         with self.session(), TestClient(app) as c:
             before = c.get('/api/v1/spool/1001').json()

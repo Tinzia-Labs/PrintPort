@@ -117,6 +117,13 @@ class MalformedReplyTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(SpoolmanWriteError) as caught:
             await self.writer.resolve_vendor('Acme')
         self.assertEqual(caught.exception.status, 502)
+        for malformed in ([{'id': 7, 'vendor': 'bad'}], [{'id': 7, 'filament': {'id': 1, 'vendor': 3}}]):
+            self.replies = {'/api/v1/filament': malformed}
+            with self.assertRaises(SpoolmanWriteError) as caught:
+                await self.writer._get('/filament')
+            self.assertEqual(caught.exception.status, 502)
+        self.replies = {'/api/v1/filament': [{'id': 7, 'vendor': None}, {'id': 8, 'vendor': {'id': 1, 'name': 'V'}}]}
+        self.assertEqual(len(await self.writer._get('/filament')), 2)
         self.replies = {'/api/v1/field/spool': [{'key': 'rank', 'name': 'Rank'}]}
         self.assertEqual(await self.writer._get('/field/spool'), [{'key': 'rank', 'name': 'Rank'}])
 

@@ -231,6 +231,11 @@ class SpoolmanWriter:
                                                for row in data):
             # every record in a vendor/filament/spool list carries its integer id (field definitions have keys)
             raise SpoolmanWriteError(502, 'The inventory answered with a record without its id')
+        # Nested records (a filament's vendor, a spool's filament and its vendor) are objects or absent.
+        for row in (data if isinstance(data, list) else [data]):
+            for nested in (row, row.get('filament') if isinstance(row.get('filament'), dict) else {}):
+                if any(nested.get(k) is not None and not isinstance(nested.get(k), dict) for k in ('vendor', 'filament')):
+                    raise SpoolmanWriteError(502, 'The inventory answered with a malformed nested record')
         return data
 
     async def _send(self, method, path, body):

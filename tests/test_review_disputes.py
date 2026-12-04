@@ -460,6 +460,14 @@ class InventoryApiTests(ProductEnv):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertNotIn(fid, [m['filament']['id'] for m in r.json().get('filaments', [])])
 
+    def test_colour_ranking_skips_a_malformed_suffix_and_uses_the_valid_colour(self):
+        from types import SimpleNamespace
+        from services.printport_inventory.core.database import search
+        from services.printport_inventory.core.math import delta_e, hex_to_rgb, rgb_to_lab
+        query = rgb_to_lab(hex_to_rgb('0000ff'))
+        row = SimpleNamespace(color_hex=None, multi_color_hexes='0000ffZZ,ff0000')
+        self.assertAlmostEqual(search._filament_color_distance(row, query), delta_e(query, rgb_to_lab(hex_to_rgb('ff0000'))))
+
     def test_colour_lookup_matches_a_multi_colour_value_on_a_legacy_row(self):
         fid = self.register()['filament_id']
         self._filament_row(fid, color_hex='34276E', multi_color_hexes='FFFF00,00FFFF', multi_color_direction='coaxial')
@@ -485,6 +493,34 @@ class InventoryApiTests(ProductEnv):
                                                        'location': 'Shelf Z'}, headers=W)
         self.assertEqual(r.status_code, 400, r.text)
         self.assertEqual(self.c.get(f'/api/v1/spool/{sid}').json(), before)
+
+    def test_a_weight_refused_after_the_other_fields_were_saved_puts_them_back(self):
+        from unittest.mock import patch as mpatch
+        from sqlalchemy import text
+        from services.printport_inventory import usage_guard
+        res = self.register()
+        sid, fid = res['spool_ids'][0], res['filament_id']
+        self._filament_row(fid, weight=1000)
+        self.c.patch(f'/api/v1/spool/{sid}', json={'initial_weight': None, 'location': 'Shelf A'}, headers=W)
+        before = self.c.get(f'/api/v1/spool/{sid}').json()
+        real, calls = usage_guard._spool_numbers, []
+
+        def cleared_meanwhile(conn, spool_id, change=None):
+            calls.append(change)
+            if len(calls) == 2:      # the final correction: a filament edit cleared the weight after the dry run
+                conn.execute(text('UPDATE filament SET weight = NULL WHERE id = :f'), {'f': fid})
+            return real(conn, spool_id, change)
+        with mpatch.object(usage_guard, '_spool_numbers', cleared_meanwhile):
+            r = self.c.patch(f'/api/v1/spool/{sid}', json={'remaining_weight': 900, 'location': 'Shelf Z'}, headers=W)
+        self.assertEqual(r.status_code, 400, r.text)
+        after = self.c.get(f'/api/v1/spool/{sid}').json()
+        self.assertEqual((after['location'], after['used_weight']), (before['location'], before['used_weight']))
+
+    def test_a_numeric_string_filament_id_is_read_like_the_spool_model_reads_it(self):
+        res = self.register()
+        sid, fid = res['spool_ids'][0], res['filament_id']
+        r = self.c.patch(f'/api/v1/spool/{sid}', json={'filament_id': str(fid), 'remaining_weight': 900}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
 
     def test_a_concurrent_edit_cannot_interleave_with_a_combined_weight_edit(self):
         """Drives the guard directly with an inventory app that yields after saving: without the per-spool lock, a

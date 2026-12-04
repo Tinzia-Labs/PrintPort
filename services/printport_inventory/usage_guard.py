@@ -105,6 +105,17 @@ def _num(value):
     return float(value)
 
 
+def _int_like(value) -> int | None:
+    """An ID as the spool PATCH model reads it (lax: ``7`` or ``"7"``), or None."""
+    from pydantic import TypeAdapter, ValidationError
+    if isinstance(value, bool):
+        return None
+    try:
+        return TypeAdapter(int).validate_python(value)
+    except ValidationError:
+        return None
+
+
 def _spool_numbers(conn, spool_id: int, change: dict | None = None):
     """(used, initial, spool weight) of a spool; with ``change``, as they will be once that PATCH's own
     initial_weight / spool_weight / filament_id are saved (the dry run of a combined edit)."""
@@ -120,8 +131,9 @@ def _spool_numbers(conn, spool_id: int, change: dict | None = None):
     used, initial, spool_w, f_weight, f_spool_w = row
     change = change or {}
     if 'filament_id' in change:
+        fid = _int_like(change['filament_id'])
         other = conn.execute(text('SELECT weight, spool_weight FROM filament WHERE id = :f'),
-                             {'f': change['filament_id']}).first() if isinstance(change['filament_id'], int) else None
+                             {'f': fid}).first() if fid is not None else None
         if other is None:
             raise accounting.AccountingError(400, 'Unknown filament')
         f_weight, f_spool_w = other
@@ -131,6 +143,32 @@ def _spool_numbers(conn, spool_id: int, change: dict | None = None):
         spool_w = change['spool_weight']
     return float(used or 0), _num(initial) if initial is not None else _num(f_weight), \
         _num(spool_w) if spool_w is not None else _num(f_spool_w)
+
+
+def _get_scope(scope) -> dict:
+    get_scope = dict(scope, method='GET', raw_path=None, query_string=b'')
+    get_scope['headers'] = [(k, v) for k, v in scope.get('headers', []) if k.lower() not in (b'content-length', b'content-type')]
+    return get_scope
+
+
+def _path_only(scope) -> str:
+    return scope['path'].rsplit('/use', 1)[0].rsplit('/measure', 1)[0]
+
+
+async def _call(app, scope, body: bytes) -> tuple[int, dict]:
+    """Call the inventory app in-process; (status, JSON body)."""
+    sent: list[dict] = []
+
+    async def capture(message):
+        sent.append(message)
+    await app(scope, _replay(body), capture)
+    status = next((m.get('status') for m in sent if m['type'] == 'http.response.start'), 500)
+    raw = b''.join(m.get('body', b'') for m in sent if m['type'] == 'http.response.body')
+    try:
+        data = json.loads(raw or b'{}')
+    except ValueError:
+        data = {}
+    return status, data if isinstance(data, dict) else {}
 
 
 _SPOOL_LOCKS: dict[int, asyncio.Lock] = {}
@@ -236,6 +274,13 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
             except accounting.AccountingError as exc:
                 await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
                 return True
+            before = await _call(v1_app, dict(_get_scope(scope), path=_path_only(scope)), b'')
+            if before[0] != 200:
+                await JSONResponse({'message': 'Spool not found'}, status_code=404)(scope, receive, send)
+                return True
+            original = {k: before[1].get(k) for k in rest}
+            if 'filament_id' in rest:
+                original['filament_id'] = (before[1].get('filament') or {}).get('id')
             answer: list[dict] = []
 
             async def capture(message):
@@ -251,6 +296,10 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
             async with engine.begin() as conn:
                 event = await conn.run_sync(work)
         except accounting.AccountingError as exc:
+            if rest:
+                # The weight was refused after the other fields were saved (for example the filament's weight was
+                # cleared meanwhile): put those fields back, so a refused PATCH changes nothing.
+                await _call(v1_app, scope, json.dumps(original).encode())
             await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
             return True
 
