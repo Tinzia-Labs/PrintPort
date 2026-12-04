@@ -309,6 +309,73 @@ class ResearchAtomicityTests(ProductEnv):
         self.assertEqual(r.status_code, 423, r.text)
         self.assertEqual(self._state(reg)[0], density)
 
+    def test_an_authority_change_waits_for_a_running_apply(self):
+        import asyncio
+        import threading
+        import time
+        from sqlalchemy.ext.asyncio import create_async_engine
+        from sqlalchemy.pool import NullPool
+        from services.printport.app import app
+        from services.printport_inventory import engine as inventory_engine
+        reg = self.register()
+        density = self._state(reg)[0]
+        url = app.state.native.engine.url.render_as_string(hide_password=False)
+        done = threading.Event()
+
+        def retire():                                   # another process moving authority away, on its own connection
+            async def go():
+                e = create_async_engine(url, poolclass=NullPool)
+                try:
+                    async with e.begin() as c:
+                        await c.run_sync(lambda conn: inventory_engine.set_authority_sync(conn, 'retired', 'test'))
+                finally:
+                    await e.dispose()
+            asyncio.run(go())
+            done.set()
+        real, seen = products._merged, {}
+
+        def during(*a, **kw):                           # after the authority check, before the commit
+            if not seen:
+                worker = threading.Thread(target=retire)
+                worker.start()
+                time.sleep(0.8)
+                seen['finished_during_apply'] = done.is_set()
+                seen['worker'] = worker
+            return real(*a, **kw)
+        with patch.object(products, '_merged', during):
+            r = self.c.post(f'/api/inventory/product/{reg["filament_id"]}/research/apply', headers=W, json={
+                'items': [{'key': 'density', 'value': 1.31, 'source': self.SRC},
+                          {'key': 'drying_hours', 'value': 6, 'source': self.SRC}],
+                'expected': {'density': density}})
+        seen['worker'].join(30)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertFalse(seen['finished_during_apply'], 'the authority change waited for the apply to commit')
+        self.assertTrue(done.is_set())
+        r = self.c.post(f'/api/inventory/product/{reg["filament_id"]}/research/apply', headers=W, json={
+            'items': [{'key': 'density', 'value': 1.33, 'source': self.SRC}], 'expected': {'density': 1.31}})
+        self.assertEqual(r.status_code, 423, r.text)   # and after it, inventory writes are refused
+
+    def test_a_failed_audit_is_logged_in_full_and_the_change_acknowledged(self):
+        from services.printport.app import app
+        reg = self.register()
+        density = self._state(reg)[0]
+
+        def broken(*a, **kw):
+            raise RuntimeError('audit store unavailable')
+        with patch.object(app.state.store, 'audit', broken), self.assertLogs('printport', 'ERROR') as logs:
+            r = self.c.post(f'/api/inventory/product/{reg["filament_id"]}/research/apply', headers=W, json={
+                'items': [{'key': 'density', 'value': 1.31, 'source': self.SRC},
+                          {'key': 'drying_hours', 'value': 6, 'source': self.SRC}],
+                'expected': {'density': density}})
+            spec = self.c.put(f'/api/inventory/product/{reg["filament_id"]}/spec', headers=W,
+                              json={'values': {'fan_min': 30}})
+        self.assertEqual((r.status_code, spec.status_code), (200, 200), (r.text, spec.text))
+        text = '\n'.join(logs.output)
+        self.assertIn('"action": "spoolman.filament.edit"', text)
+        self.assertIn(f'"before": {{"density": {density}}}', text)
+        self.assertIn('"action": "product.spec.replace"', text)
+        self.assertIn('"action": "product.spec.manual"', text)
+
     def test_concurrent_applies_do_not_interleave(self):
         import asyncio
         import concurrent.futures

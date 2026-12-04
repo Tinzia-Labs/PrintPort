@@ -21,9 +21,10 @@ Printport is in beta (0.9). Planned, in rough order:
   - post-quantum release signatures (ML-DSA) once the signing ecosystem supports them.
 - **Sign-in helper:** code-signed Windows and macOS builds of the ChatGPT sign-in helper.
 - **Labels:** more label printers and templates.
-- **Audit in the same transaction:** administrative audit entries for inventory changes are written to the
-  application store after the change commits (a failure is logged with the full record). Moving them into the
-  inventory transaction would make the audit and the change atomic, including on retries.
+- **Audit in the same transaction:** administrative audit entries for product, image and research changes are
+  written to the application store after the change commits; a record that cannot be written is logged in full and
+  the saved change is still acknowledged. Moving them into the inventory transaction would make the audit and the
+  change atomic, including on retries.
 - **Inventory authority for Printport-only records:** inventory writes (usage, research values) check the inventory
   authority in their own transaction. Printport-only records (profiles, product specifications) are still gated on the
   mode chosen at startup; check the current mode there too, so a running instance stops all writes after a move to

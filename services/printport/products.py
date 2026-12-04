@@ -191,17 +191,21 @@ async def apply_research(engine: AsyncEngine, filament_id: int, *, columns: dict
     from services.printport.spoolman_writer import _same
     if set(columns) - set(RESEARCH_COLUMNS) or set(columns) - set(expected):
         raise ProductError(400, 'Every changed inventory value needs the value you started from')
-    from services.printport_inventory import engine as inventory_engine
     groups = [(clean_values(values), source) for values, source in groups]
     columns = dict(columns)
     now = time.time()
     applied, skipped, before = [], {}, {}
     async with engine.begin() as c:
         await _lock_product(c, filament_id)
-        # the authority is read in this transaction, not taken from startup: once inventory authority has moved
-        # away (shadow or retired), research no longer writes the shared filament inventory
-        if columns and (await c.run_sync(inventory_engine.get_authority_sync))['mode'] != 'printport':
-            raise ProductError(423, 'Inventory is not the record of authority here; inventory values cannot be changed')
+        # The authority is read in this transaction, not taken from startup: once inventory authority has moved away
+        # (shadow or retired), research no longer writes the shared filament inventory. The read holds a shared row
+        # lock (PostgreSQL), so an authority change waits until this apply has committed or rolled back; on SQLite
+        # the write lock taken by _lock_product serializes it the same way.
+        if columns:
+            share = ' FOR SHARE' if c.dialect.name == 'postgresql' else ''
+            mode = (await c.execute(text('SELECT mode FROM pp_authority WHERE id = 1' + share))).scalar()
+            if mode != 'printport':
+                raise ProductError(423, 'Inventory is not the record of authority here; inventory values cannot be changed')
         exists = (await c.execute(select(pp_filament_spec).where(pp_filament_spec.c.filament_id == filament_id)
                                   .with_for_update())).first()
         spec = _row_spec(exists)

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import sqlite3
 
@@ -48,6 +49,22 @@ def _raise(exc: products.ProductError):
 
 def _audit(request: Request):
     return getattr(request.app.state.store, 'audit', None)
+
+
+def _record_audit(request: Request, *records: tuple) -> None:
+    """Write audit records (actor, action, target, detail) for a change that has already committed. A failure never
+    turns the saved change into an error response: each record that could not be written is logged in full, so the
+    operator can restore it."""
+    audit = _audit(request)
+    for record in records:
+        try:
+            if audit is None:
+                raise RuntimeError('no audit store')
+            audit(*record)
+        except Exception:
+            log.exception('Audit record not written for a committed change: %s',
+                          json.dumps({'actor': record[0], 'action': record[1], 'target': record[2], 'detail': record[3]},
+                                     default=str, sort_keys=True))
 
 
 async def _filament(request: Request, filament_id: int) -> dict:
@@ -112,7 +129,7 @@ async def put_spec(filament_id: int, request: Request):
             raise products.ProductError(400, 'An import needs its source')
         return await products.merge_spec(engine, filament_id, body.get('values') or {}, source, mode=mode,
                                          actor=actor(request), locks=body.get('locks') if mode == 'manual' else None,
-                                         audit=_audit(request),
+                                         audit=lambda *record: _record_audit(request, record),
                                          overwrite_manual=_overwrite_list(body))
     except products.ProductError as exc:
         _raise(exc)
@@ -138,7 +155,7 @@ async def add_product_image(filament_id: int, request: Request):
         image = await products.attach_image(engine, digest, kind=kind, filament_id=filament_id, actor=actor(request))
     except products.ProductError as exc:
         _raise(exc)
-    request.app.state.store.audit(actor(request), 'product.image.attach', filament_id, {'image': digest[:16], 'kind': kind})
+    _record_audit(request, (actor(request), 'product.image.attach', filament_id, {'image': digest[:16], 'kind': kind}))
     return image
 
 
@@ -156,7 +173,7 @@ async def add_spool_image(spool_id: int, request: Request):
         image = await products.attach_image(engine, digest, kind='spool_photo', spool_id=spool_id, actor=actor(request))
     except products.ProductError as exc:
         _raise(exc)
-    request.app.state.store.audit(actor(request), 'spool.image.attach', spool_id, {'image': digest[:16]})
+    _record_audit(request, (actor(request), 'spool.image.attach', spool_id, {'image': digest[:16]}))
     return image
 
 
@@ -169,7 +186,7 @@ async def remove_image(digest: str, request: Request):
             raise HTTPException(404, 'Image not found')
     except products.ProductError as exc:
         _raise(exc)
-    request.app.state.store.audit(actor(request), 'image.detach', digest[:16], {})
+    _record_audit(request, (actor(request), 'image.detach', digest[:16], {}))
 
 
 def _require_file(request: Request, digest: str):
@@ -232,7 +249,7 @@ async def apply_registration_extras(request: Request, extras: dict, result: dict
             groups.setdefault(tuple(sorted(src.items())), {})[key] = value
         for src, values in groups.items():
             merged = await products.merge_spec(engine, filament_id, values, dict(src), mode='fill', actor=who,
-                                               audit=_audit(request))
+                                               audit=lambda *record: _record_audit(request, record))
             summary['spec_fields'] += merged['applied']
             summary['warnings'] += [f'{k}: {why}' for k, why in merged['skipped'].items()]
         if extras.get('columns'):
@@ -357,19 +374,15 @@ async def apply_research(filament_id: int, request: Request):
     changed = [k for k in r['applied'] if k in columns]
     spec_applied = [k for k in r['applied'] if k not in columns]
     # The change is committed (values and their provenance together). The administrative audit lives in the
-    # application store and is written afterwards: a failure there is logged with the full record and does not turn
-    # a saved change into an error response.
-    try:
-        if changed:
-            writer.store.audit(who, 'spoolman.filament.edit', filament_id,
-                               {'fields': changed, 'before': {k: r['before'][k] for k in changed}})
-        audit = _audit(request)
-        if audit and (spec_applied or r['skipped']):
-            audit(who, 'product.spec.replace', filament_id, {'fields': spec_applied, 'source': 'research',
-                                                             'skipped': r['skipped']})
-    except Exception:
-        log.exception('Research for product %s was saved but its audit entry failed: actor=%s fields=%s',
-                      filament_id, who, r['applied'])
+    # application store and is written afterwards; _record_audit logs any record it could not write in full.
+    records = []
+    if changed:
+        records.append((who, 'spoolman.filament.edit', filament_id,
+                        {'fields': changed, 'before': {k: r['before'][k] for k in changed}}))
+    if spec_applied or r['skipped']:
+        records.append((who, 'product.spec.replace', filament_id, {'fields': spec_applied, 'source': 'research',
+                                                                   'skipped': r['skipped']}))
+    _record_audit(request, *records)
     if changed:
         await _filament_event(filament_id)
     return {'applied': r['applied'], 'skipped': r['skipped']}

@@ -22,7 +22,7 @@ writes inventory. Optionally, Printport can answer Spoolman-style QR links (`/sp
 token-protected `/api/v1` API for existing tools. See `docs/INSTALL.md` ("Moving from Spoolman").
 
 ## Rollback
-1. `migrate authority --mode retired` (Printport refuses all writes from then on).
+1. `migrate authority --mode retired` (Printport refuses inventory writes from then on: the Spoolman-compatible API, usage and research values. Printport-only records such as profiles and product specifications are not covered yet; see ROADMAP.md).
 2. Export Printport changes since cutover: `pp_audit`, applied `pp_usage_event`, and rows
    with id greater than the cutover maxima or changed since (`spool.last_used`, audit targets).
 3. Redeploy the previous Printport compose (no 7912 listener), apply the exported changes to
