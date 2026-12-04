@@ -96,9 +96,10 @@ class Authority:
         """Read fresh for every write (never the cached mode): once an operator sets `retired`, no write is accepted,
         not even within the cache period."""
         async with self.engine.connect() as conn:
-            self._mode = (await conn.run_sync(get_authority_sync))['mode']
-        self._at = time.monotonic()
-        return self._mode == 'printport'
+            mode = (await conn.run_sync(get_authority_sync))['mode']
+        # the answer is this request's own read; the shared attribute is only the cache for mode()
+        self._mode, self._at = mode, time.monotonic()
+        return mode == 'printport'
 
 
 def make_engine(url) -> AsyncEngine:

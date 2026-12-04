@@ -257,6 +257,28 @@ class ProfileBuilderApiTests(_Base):
         self.assertEqual(self.c.patch(f'/api/profiles/{saved["id"]}', json={'settings': {'nozzle_temp': 200}}, headers=W).status_code, 400)
         self.assertEqual(self.c.get('/api/profiles?kind=process').json()['profiles'][0]['id'], saved['id'])
 
+    def test_spool_and_product_must_agree(self):
+        r = self.c.post('/api/profiles/ai/generate', json={'kind': 'filament', 'printer_id': self.printer, 'spool_id': 1,
+                                                          'filament_id': self.fid + 999, 'objective': 'quality'}, headers=W)
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertIn('different product', r.text)
+
+    def test_calibrated_needs_evidence_for_the_current_settings(self):
+        r = self.c.post('/api/profiles', json={'name': 'Ev', 'filament_id': self.fid, 'nozzle': '0.4',
+                                               'settings': {'nozzle_temp': 215}}, headers=W).json()
+        v = self.c.post(f'/api/profiles/{r["id"]}/calibrations', headers=W,
+                        json={'kind': 'validation', 'result': {'passed': True}})
+        self.assertEqual(v.status_code, 201, v.text)
+        # changing a setting and marking calibrated in one request is refused: the print was for the old value
+        both = self.c.patch(f'/api/profiles/{r["id"]}', json={'state': 'calibrated', 'settings': {'nozzle_temp': 225}}, headers=W)
+        self.assertEqual(both.status_code, 400, both.text)
+        # after a settings change, the earlier validation no longer counts
+        self.assertEqual(self.c.patch(f'/api/profiles/{r["id"]}', json={'settings': {'nozzle_temp': 225}}, headers=W).status_code, 200)
+        self.assertEqual(self.c.patch(f'/api/profiles/{r["id"]}', json={'state': 'calibrated'}, headers=W).status_code, 400)
+        self.c.post(f'/api/profiles/{r["id"]}/calibrations', headers=W, json={'kind': 'validation', 'result': {'passed': True}})
+        ok = self.c.patch(f'/api/profiles/{r["id"]}', json={'state': 'calibrated'}, headers=W)
+        self.assertEqual((ok.status_code, ok.json()['state']), (200, 'calibrated'))
+
     def test_filament_respects_manufacturer_range_and_calibration(self):
         r = self.c.post('/api/profiles', json={'name': 'Mine', 'filament_id': self.fid, 'nozzle': '0.4',
                                                'settings': {'nozzle_temp': 215, 'flow_ratio': 0.98}}, headers=W).json()
@@ -560,7 +582,7 @@ class PreflightBundleTests(_Base):
         # without approval the file is unchanged; with approval only the file changes, G-code untouched
         plain = self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer').json()
         self.assertNotIn('retraction_distances_when_cut', plain)
-        fixed = self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer&fix=retraction_distances_when_cut').json()
+        fixed = self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer&fix=retraction_distances_when_cut&version={m["version"]}').json()
         self.assertEqual(fixed['retraction_distances_when_cut'], ['18'])
         self.assertEqual(fixed['machine_start_gcode'], K2_USER_MACHINE['machine_start_gcode'])
         self.assertIn('Compatibility correction approved', fixed['printer_notes'])
@@ -570,8 +592,11 @@ class PreflightBundleTests(_Base):
         self.assertEqual(ok.status_code, 200, ok.text)
         stale = self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer&fix=retraction_distances_when_cut&version={m["version"] - 1}')
         self.assertEqual(stale.status_code, 409)
-        self.assertEqual(self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer&fix=machine_start_gcode').status_code, 400)
-        self.assertEqual(self.c.get(f'/api/profiles/{m["id"]}/export?format=crealityprint&fix=retraction_distances_when_cut').status_code, 400)
+        # a correction without the reviewed version is refused (it would be recalculated for whatever is current)
+        self.assertEqual(self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer&fix=retraction_distances_when_cut').status_code, 400)
+        v = m['version']
+        self.assertEqual(self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer&fix=machine_start_gcode&version={v}').status_code, 400)
+        self.assertEqual(self.c.get(f'/api/profiles/{m["id"]}/export?format=crealityprint&fix=retraction_distances_when_cut&version={v}').status_code, 400)
         # a value the slicer itself rewrites on load is never reported (Orca ironing_angle -1 -> 0)
         self.assertEqual(slicercompat.preflight('orcaslicer', {'ironing_angle': '-1'}, parent=None)['issues'], [])
         own = slicercompat.preflight('orcaslicer', {'retraction_distances_when_cut': ['25']}, parent='Unknown parent',

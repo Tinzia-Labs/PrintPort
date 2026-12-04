@@ -209,9 +209,11 @@ class MaintenanceTests(TrackerTests):
         audit = {'actor': 'alice', 'action': 'environment.maintenance.add', 'target': 'k2/creality-cfs:0'}
 
         async def go():                       # this database has no pp_audit table: the audit insert fails
-            with self.assertRaises(Exception):
+            from sqlalchemy.exc import DBAPIError
+            with self.assertRaises(DBAPIError) as ctx:          # the audit insert, not an earlier error
                 await envmod.add_maintenance(self.engine, 'k2', 'creality-cfs:0', 'CFS-1', 'replaced', None, 'alice',
                                              1_000_000.0, audit=audit)
+            self.assertIn('pp_audit', str(ctx.exception))
             async with self.engine.begin() as c:
                 return (await c.execute(text('SELECT COUNT(*) FROM pp_event'))).scalar_one()
         self.assertEqual(self.run_(go()), 0)

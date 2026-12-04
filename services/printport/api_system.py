@@ -56,13 +56,17 @@ async def readyz(request: Request):
             checks['inventory_mode'] = mode
         except Exception:
             checks['database'] = False
-    ready = checks['database']
+    # a startup that failed part-way is not ready, even if the database answers (the engine can exist already)
+    failed = bool(getattr(request.app.state, 'startup_error', None))
+    ready = checks['database'] and not failed
     monitor = getattr(request.app.state, 'camera_relay', None)
     # Informational only: the camera is optional, so it never changes readiness.
     checks['camera_relay'] = monitor.status if monitor is not None else 'off'
     body = {'ready': ready, **checks, 'version': config.build_info()['version']}
-    if not ready and getattr(request.app.state, 'startup_error', None):
-        body['reason'] = 'database unavailable or not configured'
+    if failed:
+        body['reason'] = 'startup failed; see the server log'
+    elif not ready:
+        body['reason'] = 'database unavailable'
     return JSONResponse(body, status_code=200 if ready else 503)
 
 

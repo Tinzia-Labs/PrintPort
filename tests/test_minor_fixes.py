@@ -41,8 +41,22 @@ class ApiTests(ProductEnv):
         ]
         for method, url, body in cases:
             r = self.c.request(method, url, json=body, headers=W)
-            self.assertIn(r.status_code, (400, 404, 405, 422), (url, body, r.text))
-            self.assertNotEqual(r.status_code, 500, (url, body))
+            self.assertEqual(r.status_code, 400, (url, body, r.text))
+
+    def test_provider_id_must_be_a_string(self):
+        image = self.upload()
+        for url in ('/api/ai/identify/photo', '/api/ai/identify/color'):
+            r = self.c.post(url, json={'images': [image], 'provider_id': {}, 'refresh': True}, headers=W)
+            self.assertEqual(r.status_code, 400, (url, r.text))
+            self.assertIn('provider_id', r.text, url)
+
+    def test_a_failed_startup_is_not_ready(self):
+        from services.printport.app import app
+        self.assertEqual(self.c.get('/readyz').status_code, 200)
+        with patch.object(app.state, 'startup_error', 'boom', create=True):
+            r = self.c.get('/readyz')
+        self.assertEqual((r.status_code, r.json()['ready']), (503, False))
+        self.assertNotIn('boom', r.text, 'the reason is generic, never the exception text')
 
     def test_extra_null_changes_nothing(self):
         res = self.register()

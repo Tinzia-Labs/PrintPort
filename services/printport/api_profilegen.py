@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import time
 
@@ -93,6 +94,14 @@ async def _product(request: Request, filament_id: int | None) -> tuple[dict | No
 async def _profiles(request: Request, kind: str) -> list[dict]:
     async with _engine(request).connect() as c:
         return [_profile(r) for r in (await c.execute(select(pp_profile).where(pp_profile.c.kind == kind))).all()]
+
+
+def _printer_label(label) -> str:
+    """A printer Printport has no family for, by its own name: without a nozzle suffix or a note in brackets
+    ('Voron 2.4 350 0.4 nozzle (mine)' and 'Voron 2.4 350' are the same printer)."""
+    t = re.sub(r'\([^)]*\)', ' ', str(label).lower())
+    t = re.sub(r'\b\d+(?:\.\d+)?\s*(?:mm)?\s*nozzle\b', ' ', t)
+    return ' '.join(t.split())
 
 
 async def _filament_of_spool(request: Request, spool_id: int) -> int:
@@ -243,7 +252,8 @@ async def generate(request: Request):
             raise HTTPException(400, f'The {label} "{prof["name"]}" is for a {nzf:g} mm nozzle, not {nozzle} mm')
     # The printer, the base profile and the machine profile must describe the same printer family; never mix
     # one printer's official presets into another printer's imported profile.
-    families = {profilegen.printer_model({'name': prof['printer_model']})
+    # a printer Printport has no family for is identified by its own label (two unknown printers are not one family)
+    families = {profilegen.printer_model({'name': prof['printer_model']}) or _printer_label(prof['printer_model'])
                 for prof in (printport, machine_profile) if prof is not None and prof.get('printer_model') and kind != 'filament'}
     if printer is None and len(families) > 1:
         raise HTTPException(400, 'The base profile and the machine profile are for different printers. '
@@ -262,8 +272,11 @@ async def generate(request: Request):
                                  'from your slicer first; they become the baseline and the source of its limits.')
     spool_id = body.get('spool_id') if isinstance(body.get('spool_id'), int) and not isinstance(body.get('spool_id'), bool) else None
     filament_id = body.get('filament_id') if isinstance(body.get('filament_id'), int) and not isinstance(body.get('filament_id'), bool) else None
-    if spool_id is not None and filament_id is None:
-        filament_id = await _filament_of_spool(request, spool_id)
+    if spool_id is not None:            # a spool is always resolved: its product wins, a different one is refused
+        of_spool = await _filament_of_spool(request, spool_id)
+        if filament_id is not None and filament_id != of_spool:
+            raise HTTPException(400, 'That spool belongs to a different product')
+        filament_id = of_spool
     if kind == 'filament' and filament_id is None:
         raise HTTPException(400, 'Choose a filament product or spool')
     if kind == 'filament' and printport is not None and printport.get('filament_id') not in (None, filament_id):
@@ -437,6 +450,9 @@ async def save(proposal_id: str, request: Request):
         current = await _get(engine, str(target)[:32])
         if (current.get('kind') or 'filament') != kind:
             raise HTTPException(400, 'That profile is a different type')
+        if kind == 'filament' and req.get('filament_id') is not None and current.get('filament_id') != req.get('filament_id'):
+            # a proposal tuned for one product never replaces another product's profile (save it as new instead)
+            raise HTTPException(400, 'That profile is for a different filament product')
         expected = body.get('expected_version')
         if not isinstance(expected, int) or isinstance(expected, bool):
             raise HTTPException(400, 'expected_version (the version you reviewed) is required to replace a profile')
@@ -605,6 +621,9 @@ async def apply_diagnosis(profile_id: str, diagnosis_id: str, request: Request):
     if not isinstance(body, dict) or not isinstance(body.get('accept'), list) or not body['accept']:
         raise HTTPException(400, 'Choose the adjustments to apply')
     p = await _get(engine, profile_id)
+    expected = body.get('expected_version')
+    if expected is not None and (not isinstance(expected, int) or isinstance(expected, bool) or expected != p.get('version')):
+        raise HTTPException(409, 'The profile changed since you reviewed this diagnosis. Reload it and try again.')
     kind = p.get('kind') or 'filament'
     async with engine.connect() as c:
         row = (await c.execute(select(pp_calibration).where(
@@ -663,7 +682,8 @@ async def apply_diagnosis(profile_id: str, diagnosis_id: str, request: Request):
         out = await _get(engine, pid)
     else:
         meta = {'state': 'suggested'} if p['state'] in ('calibrated', 'draft') else {}
-        out = await _update(request, engine, profile_id, body.get('expected_version'), meta, chosen,
+        # bound to the version whose locks and values were checked above (a concurrent edit gets a 409)
+        out = await _update(request, engine, profile_id, p['version'], meta, chosen,
                             {'source': 'ai-diagnosis', 'ref': diagnosis_id}, 'profile.ai_adjust', per_key=per_key,
                             also=lambda c: adjustment(c, profile_id))
         target = profile_id

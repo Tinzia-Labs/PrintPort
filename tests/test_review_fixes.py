@@ -106,6 +106,11 @@ class ApiDocumentTests(unittest.TestCase):
         self.assertNotIn('printport_session', str(none['components']['securitySchemes']))
         authentik = self._spec('authentik')
         self.assertEqual(authentik['paths']['/api/inventory']['get']['security'], [{'proxySession': []}])
+        # step 2 of sign-in needs only the ticket from step 1, as the runtime allows
+        self.assertNotIn('security', local['paths']['/api/auth/login/mfa']['post'])
+        routing = local['paths']['/api/ai/routing']['put']['summary']
+        self.assertNotIn('opt-in', routing)
+        self.assertIn('never', routing)
 
     def test_upload_accepts_heic(self):
         content = self._spec('local')['paths']['/api/uploads']['post']['requestBody']['content']
@@ -232,6 +237,8 @@ class BundleNozzleTests(unittest.TestCase):
         self.assertFalse([m for m in api_profiles._compatibility('crealityprint', parts) if 'nozzle' in m['message']])
         parts['process'] = part('0.6')
         self.assertTrue([m for m in api_profiles._compatibility('crealityprint', parts) if 'nozzle' in m['message']])
+        close = {'filament': part('0.4001'), 'machine': part('0.4004')}      # distinct values, not rounded together
+        self.assertTrue([m for m in api_profiles._compatibility('crealityprint', close) if 'nozzle' in m['message']])
 
 
 
@@ -326,10 +333,7 @@ class PresetFormatTests(unittest.TestCase):
         from services.printport import profilegen as pg
         raw = _j.dumps({'type': 'filament', 'name': 'My PLA', 'inherits': 'Generic PLA', 'from': 'User',
                         'filament_start_gcode': ['; synthetic']})
-        try:
-            out = pg.parse_preset(raw, 'orcaslicer')
-        except Exception as exc:                                     # noqa: BLE001
-            self.skipTest(f'not parsed as a filament preset: {exc}')
+        out = pg.parse_preset(raw, 'orcaslicer')          # a parser regression fails this test, never skips it
         self.assertEqual(out['format'], 'orcaslicer')
 
 
@@ -486,7 +490,7 @@ class WebsocketFanoutTests(unittest.TestCase):
     def test_a_stalled_subscriber_does_not_delay_the_others(self):
         import asyncio
         import time as _t
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import AsyncMock, MagicMock, patch
         from starlette.websockets import WebSocketState
         from services.printport_inventory.core import ws
 
@@ -500,6 +504,7 @@ class WebsocketFanoutTests(unittest.TestCase):
                     await asyncio.sleep(3600)
                 w.got.append((payload, _t.monotonic()))
             w.send_text = send_text
+            w.close = AsyncMock()
             return w
         slow, fast = sock(True), sock(False)
         tree = ws.SubscriptionTree()
@@ -514,6 +519,8 @@ class WebsocketFanoutTests(unittest.TestCase):
         self.assertLess(fast.got[0][1] - start, 0.15, 'delivered without waiting for the stalled client')
         self.assertNotIn(slow, tree.subscribers)
         self.assertIn(fast, tree.subscribers)
+        slow.close.assert_awaited_once_with(code=1011)     # closed, so the client reconnects and reloads
+        fast.close.assert_not_awaited()
 
 
 

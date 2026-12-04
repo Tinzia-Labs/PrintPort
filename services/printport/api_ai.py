@@ -55,6 +55,14 @@ def _raise(exc: ai.AIError):
     raise HTTPException(exc.status, str(exc), headers=headers) from exc
 
 
+def _pid(body: dict) -> str | None:
+    """The provider a request names, if any: an ID string, never another JSON type (400)."""
+    pid = body.get('provider_id')
+    if pid is not None and not isinstance(pid, str):
+        raise HTTPException(400, 'provider_id must be a provider ID')
+    return pid or None
+
+
 def _provider_row(request: Request, provider_id: str) -> dict:
     row = _store(request).get('integrations', provider_id)
     if not row or row['kind'] != 'ai_provider':
@@ -334,7 +342,7 @@ async def identify_photo(request: Request):
             raise HTTPException(404, 'Image not found; upload it again')
         images.append(data)
     input_hash = hashlib.sha256('|'.join(sorted(map(str, body['images']))).encode()).hexdigest()
-    cached = None if body.get('refresh') else _cached(request, 'photo', input_hash, body.get('provider_id'), 'photo')
+    cached = None if body.get('refresh') else _cached(request, 'photo', input_hash, _pid(body), 'photo')
     was_cached = cached is not None
     if cached:
         proposal, meta = cached['result']['proposal'], cached['result']['meta']
@@ -344,7 +352,7 @@ async def identify_photo(request: Request):
         try:
             raw, meta = await ai_router.run(_store(request), 'photo', lambda p: client.complete_json(
                 p, identify.SYSTEM, identify.PHOTO_PROMPT, identify.SCHEMA, images=images), actor(request),
-                body.get('provider_id'))
+                _pid(body))
         except ai.AIError as exc:
             _raise(exc)
         proposal = identify.normalize(raw)
@@ -364,18 +372,18 @@ async def identify_url(request: Request):
         raise HTTPException(exc.status, str(exc)) from exc
     page = webimport.extract(html)
     input_hash = hashlib.sha256((final_url + '|' + hashlib.sha256(html.encode()).hexdigest()).encode()).hexdigest()
-    cached = None if body.get('refresh') else _cached(request, 'url', input_hash, body.get('provider_id'), 'url')
+    cached = None if body.get('refresh') else _cached(request, 'url', input_hash, _pid(body), 'url')
     was_cached = cached is not None
     if cached:
         proposal, meta = cached['result']['proposal'], cached['result']['meta']
         _cache_hit(request, 'url', meta)
     else:
-        if ai_router.plan(_store(request), 'url', body.get('provider_id'))['candidates']:
+        if ai_router.plan(_store(request), 'url', _pid(body))['candidates']:
             client = ai.AIClient(_store(request))
             try:
                 raw, meta = await ai_router.run(_store(request), 'url', lambda p: client.complete_json(
                     p, identify.SYSTEM, identify.page_prompt(final_url, page), identify.SCHEMA), actor(request),
-                    body.get('provider_id'))
+                    _pid(body))
                 proposal = identify.normalize(raw)
             except ai.AIError as exc:
                 _raise(exc)
@@ -422,7 +430,7 @@ async def estimate_color(request: Request):
         raise HTTPException(400, 'Send the uploaded image ids')
     images = _read_images(request, body.get('images'))
     input_hash = hashlib.sha256(('color|' + '|'.join(sorted(map(str, body['images'])))).encode()).hexdigest()
-    cached = None if body.get('refresh') else _cached(request, 'color', input_hash, body.get('provider_id'), 'photo')
+    cached = None if body.get('refresh') else _cached(request, 'color', input_hash, _pid(body), 'photo')
     was_cached = cached is not None
     if cached:
         estimate, meta = cached['result']['proposal'], cached['result']['meta']
@@ -431,7 +439,7 @@ async def estimate_color(request: Request):
         client = ai.AIClient(_store(request))
         try:
             raw, meta = await ai_router.run(_store(request), 'photo', lambda p: client.complete_json(
-                p, COLOR_SYSTEM, COLOR_PROMPT, COLOR_SCHEMA, images=images), actor(request), body.get('provider_id'))
+                p, COLOR_SYSTEM, COLOR_PROMPT, COLOR_SCHEMA, images=images), actor(request), _pid(body))
         except ai.AIError as exc:
             _raise(exc)
         raw = raw if isinstance(raw, dict) else {}
@@ -847,7 +855,7 @@ async def research_specs(request: Request):
         raise HTTPException(400, 'Describe the product')
     product = _product(body)
     input_hash = hashlib.sha256(('specs|' + identify.spec_key(product)).encode()).hexdigest()
-    cached = None if body.get('refresh') else _cached(request, 'specs', input_hash, body.get('provider_id'), 'specs')
+    cached = None if body.get('refresh') else _cached(request, 'specs', input_hash, _pid(body), 'specs')
     was_cached = cached is not None
     if cached:
         proposal, meta = cached['result']['proposal'], cached['result']['meta']
@@ -857,7 +865,7 @@ async def research_specs(request: Request):
         try:
             raw, meta = await ai_router.run(_store(request), 'specs', lambda p: client.complete_json(
                 p, identify.SPEC_SYSTEM, identify.spec_prompt(product), identify.SPEC_SCHEMA), actor(request),
-                body.get('provider_id'))
+                _pid(body))
         except ai.AIError as exc:
             _raise(exc)
         proposal = identify.normalize_specs(raw)

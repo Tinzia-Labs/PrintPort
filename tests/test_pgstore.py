@@ -121,9 +121,20 @@ class PgStoreTests(unittest.TestCase):
         old = Store(Path(self.dir.name) / 'old2.sqlite3', self.key)
         old.insert('printers', {'name': 'No host', 'adapter': 'manual'}, 'a')
         old.insert('label_templates', {'name': 'T', 'settings': {'w': 1}}, 'a')
-        with _patch('services.printport.pgstore._bools', side_effect=RuntimeError('interrupted')), self.assertRaises(RuntimeError):
+        from services.printport import pgstore
+        real, calls = pgstore._bools, []
+
+        def after_the_printer(values):        # the printer row commits, then the import stops at the next table
+            calls.append(1)
+            if len(calls) > 1:
+                raise RuntimeError('interrupted')
+            return real(values)
+        with _patch('services.printport.pgstore._bools', side_effect=after_the_printer), self.assertRaises(RuntimeError):
             import_sqlite(old, self.store)
-        import_sqlite(old, self.store)
+        self.assertEqual([r['name'] for r in self.store.list('printers', order='name')], ['No host'],
+                         'the printer was committed before the interruption')
+        self.assertEqual(self.store.list('label_templates', order='name'), [])
+        import_sqlite(old, self.store)        # the retry skips the committed printer (known_ids) and finishes the rest
         self.assertEqual([r['name'] for r in self.store.list('printers', order='name')], ['No host'])
         self.assertEqual(len(self.store.list('label_templates', order='name')), 1)
         old.close()

@@ -137,7 +137,7 @@ OPS: dict[str, tuple[str, str, object]] = {
     'GET /api/ai/providers/{provider_id}/models': ('AI providers and routing', 'Models the provider offers', None),
     'POST /api/ai/providers/{provider_id}/resume': ('AI providers and routing', 'Lift a pause now', None),
     'GET /api/ai/routing': ('AI providers and routing', 'Per-task routing and fallbacks', None),
-    'PUT /api/ai/routing': ('AI providers and routing', 'Save per-task routing (billed fallback needs explicit opt-in)', {
+    'PUT /api/ai/routing': ('AI providers and routing', 'Save per-task routing. Fallbacks never include a separately billed API: one runs only when chosen for a request', {
         'default_provider': 'provider id', 'tasks': {'photo': 'provider id', 'specs': 'provider id'},
         'fallbacks': ['provider id']}),
     'GET /api/ai/history': ('AI providers and routing', 'Recent AI requests (metadata only)', None),
@@ -298,7 +298,8 @@ def build(app, version: str) -> dict:
         'authentik': {'proxySession': {'type': 'apiKey', 'in': 'cookie', 'name': 'authentik_proxy',
                                        'description': 'Session of the Authentik outpost; the cookie name follows the '
                                                       'outpost configuration'}}}[mode]
-    public = {'GET /api/auth/session', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout'}
+    public = {'GET /api/auth/session', 'POST /api/auth/login', 'POST /api/auth/login/mfa', 'POST /api/auth/setup',
+              'POST /api/auth/logout'}
     for path, item in spec['paths'].items():
         for method, op in item.items():
             key = f'{method.upper()} {path}'

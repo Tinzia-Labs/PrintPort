@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import secrets
 import time
+from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
@@ -321,8 +322,13 @@ async def patch_profile(profile_id: str, request: Request):
         if not isinstance(body['locks'], list) or any(not isinstance(k, str) or k not in schema for k in body['locks']):
             raise HTTPException(400, 'Invalid locked fields')
         meta['locks'] = sorted(set(body['locks']))
-    if meta.get('state') == 'calibrated' and not await _has_calibration_evidence(engine, profile_id):
-        raise HTTPException(400, 'Record a measured calibration or a passed validation print before marking the profile calibrated')
+    if meta.get('state') == 'calibrated':
+        if any(current['settings'].get(k) != v for k, v in settings.items()):
+            # evidence is for settings that were printed; new values are not calibrated by the same request
+            raise HTTPException(400, 'Save the changed settings first, then record a calibration or validation print for them')
+        if not await _has_calibration_evidence(engine, profile_id, current['settings']):
+            raise HTTPException(400, 'Record a measured calibration or a passed validation print for the current settings '
+                                     'before marking the profile calibrated')
     if not meta and not settings:
         raise HTTPException(400, 'Nothing to change')
     return await _update(request, engine, profile_id, body.get('expected_version'), meta, settings,
@@ -344,6 +350,8 @@ async def revert_profile(profile_id: str, version: int, request: Request):
     meta = {k: snap.get(k) for k in ('name', 'printer_model', 'nozzle', 'plate', 'firmware')}
     if snap.get('state'):
         meta['state'] = snap['state']        # the restored settings keep the calibration state they had
+        if snap['state'] == 'calibrated' and snap.get('printer_id') != current.get('printer_id'):
+            meta['state'] = 'suggested'      # calibrated on another printer: not calibrated for this one
     return await _update(request, engine, profile_id, body.get('expected_version') if isinstance(body, dict) else None,
                          meta, settings, {'source': 'revert', 'ref': f'v{version}'}, 'profile.revert')
 
@@ -430,12 +438,22 @@ async def record_calibration(profile_id: str, request: Request):
     return {'id': cid, 'kind': kind, 'result': clean_result, 'profile': profile}
 
 
-async def _has_calibration_evidence(engine, profile_id: str) -> bool:
-    """A measured calibration or a passed validation print; AI diagnoses, adjustments and failed tests are history only."""
+async def _has_calibration_evidence(engine, profile_id: str, settings: dict) -> bool:
+    """A measured calibration or a passed validation print recorded for ``settings`` (the current ones): evidence
+    older than the last change of the settings belongs to other values. AI diagnoses, adjustments and failed tests
+    are history only."""
     measured = [k for k in CALIBRATIONS if k != 'validation']
     async with engine.connect() as c:
+        # each version row is the state before an update, stamped when that update ran: the newest row whose
+        # settings differ from the current ones marks when the current settings came into effect
+        since = 0.0
+        for snap, at in (await c.execute(select(pp_profile_version.c.snapshot, pp_profile_version.c.created_at).where(
+                pp_profile_version.c.profile_id == profile_id).order_by(pp_profile_version.c.version.desc()))).all():
+            if (snap or {}).get('settings') != settings:
+                since = float(at or 0)
+                break
         rows = (await c.execute(select(pp_calibration.c.kind, pp_calibration.c.result).where(
-            (pp_calibration.c.profile_id == profile_id)
+            (pp_calibration.c.profile_id == profile_id) & (pp_calibration.c.created_at >= since)
             & pp_calibration.c.kind.in_(measured + ['validation'])))).all()
     return any(k in measured or (isinstance(r, dict) and r.get('passed') is True) for k, r in rows)
 
@@ -681,7 +699,9 @@ async def export_profile(profile_id: str, request: Request, format: str = 'orcas
     With corrections, ``version`` is the profile version the preflight was shown for: if the profile changed since,
     the corrections are not recalculated silently (409)."""
     p = await _get(_engine(request), profile_id)
-    if fix and version is not None and p.get('version') != version:
+    if fix and version is None:
+        raise HTTPException(400, 'Corrections need the profile version they were reviewed for')
+    if fix and p.get('version') != version:
         raise HTTPException(409, 'The profile changed after the check: open the export again to review the corrections')
     kind = p.get('kind') or 'filament'
     data, base = await _export_data(request, p, format, base)
@@ -724,10 +744,11 @@ def _compatibility(fmt: str, parts: dict[str, dict]) -> list[dict]:
     out: list[dict] = []
     nozzles = {k: str(v['profile'].get('nozzle')) for k, v in parts.items() if v['profile'].get('nozzle')}
 
-    def mm(n):                                     # '0.40' and '0.4' are the same nozzle
+    def mm(n):                                     # '0.40' and '0.4' are the same nozzle; 0.4001 is not
         try:
-            return round(float(n), 3)
-        except ValueError:
+            d = Decimal(str(n).strip())
+            return d.normalize() if d.is_finite() else n
+        except InvalidOperation:
             return n
     if len({mm(n) for n in nozzles.values()}) > 1:
         out.append({'level': 'error', 'message': 'The profiles are for different nozzles: ' +

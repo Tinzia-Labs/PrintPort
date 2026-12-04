@@ -240,16 +240,31 @@ jobs:
       - name: Package visibility check before upload
         # Candidate images must never be publicly readable. A new package is private by default; an existing one is
         # checked through the API and anonymously. Release tags are pushed only after maintainers chose visibility.
+        # Every probe must be conclusive: an error that is not a clear "absent" or "denied" stops the run before upload.
         run: |
           set -euo pipefail
           for image in printport printport-camera; do
             repo="${REGISTRY#ghcr.io/}/$image"
-            vis="$(gh api "orgs/${repo%%/*}/packages/container/$image" --jq '.visibility // "unknown"' 2>/dev/null | tail -n 1 || true)"
-            vis="${vis:-none}"
-            anon=denied
-            tok="$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" 2>/dev/null | jq -r '.token // empty' || true)"
-            if [[ -n "$tok" ]] && [[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok" \
-                 "https://ghcr.io/v2/$repo/tags/list")" == 200 ]]; then anon=readable; fi
+            # 1. API: the visibility, 404 = no package yet, 403 = not visible to this token (the anonymous probe decides)
+            err="$RUNNER_TEMP/visibility-$image.err"
+            if vis="$(gh api "orgs/${repo%%/*}/packages/container/$image" --jq '.visibility' 2>"$err")"; then
+              :
+            elif grep -q 'HTTP 404' "$err"; then
+              vis=none
+            elif grep -q 'HTTP 403' "$err"; then
+              vis=unknown
+            else
+              echo "::error::$image: the package visibility could not be determined"; exit 1
+            fi
+            # 2. Anonymous: a pull token, then the tag list. 200 = public; 401/403/404 = not readable anonymously.
+            tok="$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -er '.token')" || {
+              echo "::error::$image: the anonymous registry probe failed; not uploading"; exit 1; }
+            code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok" "https://ghcr.io/v2/$repo/tags/list")"
+            case "$code" in
+              200) anon=readable ;;
+              401|403|404) anon=denied ;;
+              *) echo "::error::$image: anonymous probe answered $code; not uploading"; exit 1 ;;
+            esac
             echo "$image: api visibility=$vis, anonymous=$anon"
             if [[ "$CHANNEL" == candidate && ( "$vis" == public || "$anon" == readable ) ]]; then
               echo "::error::$image is publicly readable; candidate images are not pushed to public packages"; exit 1

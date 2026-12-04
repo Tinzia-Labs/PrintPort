@@ -59,24 +59,41 @@ async def open_connection(host: str, port: int, **kw):
 
 
 class GuardedTransport(httpx.AsyncBaseTransport):
-    """httpx transport for printer requests: connects only to checked addresses."""
+    """httpx transport for printer requests: connects only to checked addresses.
 
-    def __init__(self, inner: httpx.AsyncBaseTransport | None = None):
-        self.inner = inner or httpx.AsyncHTTPTransport()
+    Requests are sent to the checked IP, so the connection pool would see only ``scheme://ip:port``. For HTTPS that
+    would let a request for hostname B reuse a TLS connection whose certificate was checked for hostname A when both
+    resolve to the same address. HTTPS therefore gets one pool per logical origin (host name and port); plain HTTP
+    sends the host name in every request and shares one pool."""
+
+    def __init__(self, inner: httpx.AsyncBaseTransport | None = None, factory=None):
+        self._factory = factory or (lambda: inner or httpx.AsyncHTTPTransport())
+        self.inner = inner or self._factory()
+        self._tls: dict[tuple[str, int], httpx.AsyncBaseTransport] = {}
+
+    def _transport(self, scheme: str, host: str, port: int) -> httpx.AsyncBaseTransport:
+        if scheme != 'https':
+            return self.inner
+        key = (host.lower(), port)
+        if key not in self._tls:         # one per configured printer host name: bounded by the printer list
+            self._tls[key] = self._factory()
+        return self._tls[key]
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         host = request.url.host
         port = request.url.port or (443 if request.url.scheme == 'https' else 80)
+        transport = self._transport(request.url.scheme, host, port)
         ip = await resolve(host, port)
         if ip != host:
             request.url = request.url.copy_with(host=ip)
             request.headers.setdefault('Host', _netloc(host, request.url.port))
             if request.url.scheme == 'https':
                 request.extensions = {**request.extensions, 'sni_hostname': host}
-        return await self.inner.handle_async_request(request)
+        return await transport.handle_async_request(request)
 
     async def aclose(self) -> None:
-        await self.inner.aclose()
+        for t in {id(t): t for t in [self.inner, *self._tls.values()]}.values():
+            await t.aclose()
 
 
 def _netloc(host: str, port: int | None) -> str:

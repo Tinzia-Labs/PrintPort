@@ -158,13 +158,15 @@ async def lifespan(app: FastAPI):
                 lifespan='off', log_level='warning', access_log=False))
             legacy_server.install_signal_handlers = lambda: None
             import socket
+            legacy_sock = None
             try:
                 # Bind here so a port already in use is reported instead of uvicorn calling sys.exit() in a task.
                 legacy_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                 legacy_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 legacy_sock.bind((legacy_server.config.host, legacy_server.config.port))
             except OSError as exc:
-                legacy_sock.close()
+                if legacy_sock is not None:              # socket() itself can fail
+                    legacy_sock.close()
                 legacy_server = None
                 log.error('Spoolman-compatible port %s is not available (%s); Printport continues without it',
                           config.env('PRINTPORT_SPOOLMAN_COMPAT_PORT', 'PRINT_LEGACY_SPOOLMAN_PORT'), exc.strerror or exc)
@@ -568,8 +570,8 @@ async def _native_dashboard(printer_id: str | None = None) -> dict | None:
             return None
         printer = printers[0]
     obs = svc.latest.get(printer['id'])
-    if obs is None and app.state.cfs_url and os.environ.get('PRINT_CFS_FALLBACK') == 'enabled':
-        return None
+    if obs is None and printer_id is None and app.state.cfs_url and os.environ.get('PRINT_CFS_FALLBACK') == 'enabled':
+        return None                     # the bridge only stands in for the default view, never for a chosen printer
     from services.printport.live import native_dashboard
     from services.printport_printers import slots as slot_api
     try:
@@ -604,6 +606,8 @@ async def printer(printer_id: str | None = None):
     except Exception:
         log.exception('native dashboard failed; falling back to the external CFS service')
         data, failed = None, True
+        if printer_id is not None:      # never another printer's telemetry for an explicit choice
+            raise HTTPException(503, 'Printer dashboard unavailable') from None
     if data is None:
         if not app.state.cfs_url:
             if failed:

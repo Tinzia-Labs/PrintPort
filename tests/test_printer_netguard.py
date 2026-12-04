@@ -61,6 +61,29 @@ class NetGuardTests(unittest.TestCase):
         self.assertEqual((tls.url.host, tls.headers['host'], tls.extensions.get('sni_hostname')),
                          ('192.168.10.51', 'printer.example', 'printer.example'))
 
+    def test_https_hosts_sharing_an_address_never_share_a_tls_pool(self):
+        made = []
+
+        def factory():
+            made.append(Capture())
+            return made[-1]
+
+        async def run():
+            loop = asyncio.get_running_loop()
+            guard = netguard.GuardedTransport(factory=factory)
+            async with httpx.AsyncClient(transport=guard) as c:
+                with patch.object(loop, 'getaddrinfo', answers('192.168.10.50')):
+                    await c.get('https://printer-a.example/api')
+                    await c.get('https://printer-b.example/api')     # same address, other certificate name
+                    await c.get('https://printer-a.example/again')
+                    await c.get('http://printer-b.example:7125/x')   # plain HTTP: the shared pool
+        asyncio.run(run())
+        shared, *tls = made
+        self.assertEqual(len(tls), 2, 'one TLS pool per host name')
+        self.assertEqual([[r.extensions.get('sni_hostname') for r in t.seen] for t in tls],
+                         [['printer-a.example', 'printer-a.example'], ['printer-b.example']])
+        self.assertEqual([r.headers['host'] for r in shared.seen], ['printer-b.example:7125'])
+
     def test_literal_addresses_are_checked_without_dns(self):
         inner = Capture()
 

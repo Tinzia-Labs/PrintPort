@@ -116,7 +116,8 @@ async def status(args) -> int:
     finally:
         await engine.dispose()
     u = make_url(url) if isinstance(url, str) else url
-    print(json.dumps({'version': config.build_info(), 'database': u.get_backend_name(),   # no host names in output 'schema': compat,
+    # the backend name only: no host names in the output
+    print(json.dumps({'version': config.build_info(), 'database': u.get_backend_name(), 'schema': compat,
                       'inventory_authority': (authority or {}).get('mode'), 'counts': counts,
                       'administrators': users, 'auth': config.auth_mode()}, indent=1, default=str))
     return 0

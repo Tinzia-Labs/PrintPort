@@ -92,6 +92,12 @@ class SubscriptionTree:
         except Exception:  # noqa: BLE001 -- any write failure or stall means this subscriber is gone
             logger.debug("Dropping a subscriber that could not be written to", exc_info=True)
             self._drop(websocket, path)
+            # Cancelling a send does not close the connection: close it (bounded) so the client sees the
+            # disconnect and reconnects instead of staying connected without updates.
+            try:
+                await asyncio.wait_for(websocket.close(code=1011), timeout=SEND_TIMEOUT_SECONDS)
+            except Exception:  # noqa: BLE001 -- already closed or unreachable: nothing more to do
+                logger.debug("Closing a dropped subscriber failed", exc_info=True)
 
     def _drop(self, websocket: WebSocket, path: tuple[str, ...]) -> None:
         """Drop a subscriber of THIS node that can no longer be written to.

@@ -78,6 +78,19 @@ class PrinterManagementTests(ProductEnv):
         self.assertEqual(e.status_code, 503, e.text)
         self.assertIn('192.0.2.40', self.c.get(f'{P}/printers/{pid}').json()['address'])
 
+    def test_failed_secret_write_keeps_the_address(self):
+        from services.printport.app import app
+        r = self.c.post(f'{P}/printers', headers=W, json={'name': 'MK4', 'adapter': 'prusalink', 'address': '192.0.2.40',
+                                                          'username': 'maker'})
+        pid = r.json()['id']
+
+        def broken(*a, **k):
+            raise OSError('disk full')
+        with patch.object(type(app.state.store), 'set_secret', broken), self.assertRaises(OSError):
+            self.c.patch(f'{P}/printers/{pid}', headers=W, json={'address': '192.0.2.41', 'secret': 'synthetic-new'})
+        self.assertIn('192.0.2.40', self.c.get(f'{P}/printers/{pid}').json()['address'], 'the address change rolled back')
+        self.assertFalse(self.c.get(f'{P}/printers/{pid}').json()['has_secret'])
+
     def test_credentials_and_camera_rules(self):
         # a secret is stored encrypted, reported only as present, never returned
         r = self.c.post(f'{P}/printers', headers=W, json={'name': 'MK4', 'adapter': 'prusalink', 'address': '192.0.2.40',

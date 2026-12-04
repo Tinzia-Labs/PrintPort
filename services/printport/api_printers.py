@@ -311,12 +311,24 @@ async def patch_printer(printer_id: str, body: PrinterPatch, request: Request) -
     store = _store(request)
     if body.secret and not (store and store.secrets_available):
         raise HTTPException(503, 'Secret storage is not configured')     # before anything is written
-    if sets:
+    # The printer row and its credential change together: the secret is written inside the row's transaction, so a
+    # failed secret write leaves the address and configuration unchanged (and the poller consistent with them); if
+    # the commit fails after the secret was written, the previous secret is put back.
+    previous = store.reveal_secret(_secret_name(printer_id)) if body.secret else None
+    try:
         async with _native(request).engine.begin() as c:
-            await c.execute(text('UPDATE pp_printer SET ' + ', '.join(f'{k} = :{k}' for k in sets) + ', updated_at = :t '
-                                 'WHERE id = :i'), {**sets, 't': time.time(), 'i': printer_id})
-    if body.secret:
-        store.set_secret(_secret_name(printer_id), body.secret, who)
+            if sets:
+                await c.execute(text('UPDATE pp_printer SET ' + ', '.join(f'{k} = :{k}' for k in sets) + ', updated_at = :t '
+                                     'WHERE id = :i'), {**sets, 't': time.time(), 'i': printer_id})
+            if body.secret:
+                store.set_secret(_secret_name(printer_id), body.secret, who)
+    except Exception:
+        if body.secret and store.reveal_secret(_secret_name(printer_id)) != previous:
+            if previous is None:
+                store.delete_secret(_secret_name(printer_id), who)
+            else:
+                store.set_secret(_secret_name(printer_id), previous, who)
+        raise
     if sets.get('enabled') is False:
         await svc.stop_printer(printer_id)
     elif set(sets) - {'name', 'manufacturer', 'model'} or body.secret:
@@ -446,7 +458,7 @@ async def test_printer(printer_id: str, request: Request) -> dict:
     if cam.get('mode') not in (None, 'none'):
         t = time.monotonic()
         try:
-            _, w, h = await _snapshot(p, svc.client)
+            _, w, h = await _snapshot(p, svc.client, request.app.state.client)
             step('Camera', True, f'{w}×{h} frame', t)
         except HTTPException as exc:
             step('Camera', False, exc.detail, t)
@@ -456,7 +468,11 @@ async def test_printer(printer_id: str, request: Request) -> dict:
 
 
 # -- camera --------------------------------------------------------------------------------------
-async def _snapshot(p: dict, client: httpx.AsyncClient) -> tuple[bytes, int, int]:
+async def _snapshot(p: dict, client: httpx.AsyncClient, relay_client: httpx.AsyncClient | None = None
+                    ) -> tuple[bytes, int, int]:
+    """One camera frame. ``client`` is the guarded printer client (camera URLs are on the printer); the relay is
+    this installation's own configured service (often loopback or a container address the printer guard refuses),
+    so relay frames go through ``relay_client``, the application client."""
     cam = (p.get('config') or {}).get('camera') or {}
     mode = cam.get('mode')
     if mode == 'relay':
@@ -464,6 +480,7 @@ async def _snapshot(p: dict, client: httpx.AsyncClient) -> tuple[bytes, int, int
         if relay is None:
             raise HTTPException(503, 'No camera relay configured')
         url, params = relay + '/api/frame.jpeg', {'src': app_config.camera_stream()}
+        client = relay_client or client
     elif mode in ('snapshot', 'mjpeg'):
         url, params = cam.get('url'), None
         if not url or urlsplit(url).hostname != adapters.host_of(p.get('address') or ''):
@@ -498,7 +515,7 @@ async def _snapshot(p: dict, client: httpx.AsyncClient) -> tuple[bytes, int, int
 @api.get('/printers/{printer_id}/camera/snapshot', summary='One camera frame (JPEG, metadata removed)')
 async def camera_snapshot(printer_id: str, request: Request):
     p = await _printer(request, printer_id)
-    data, _, _ = await _snapshot(p, _svc(request).client)
+    data, _, _ = await _snapshot(p, _svc(request).client, request.app.state.client)
     return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
