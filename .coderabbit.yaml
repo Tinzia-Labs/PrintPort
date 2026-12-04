@@ -28,8 +28,13 @@ reviews:
           CSRF/origin checks on mutations, input validation, SSRF guards on outbound requests (no arbitrary URL
           fetching, keep the provider address guard), safe file handling, no shell or SQL injection.
         - Privacy: no personal data, real IP addresses, hostnames, domains, printer serials, photographs,
-          credentials or tokens in code, fixtures, logs, errors or docs. Fixtures must be synthetic.
-        - Secrets: never logged, never returned to the browser, stored encrypted; *_FILE variants for configuration.
+          credentials or tokens in committed code, fixtures, example logs, error texts or docs. Fixtures must be
+          synthetic. Runtime security records of an installation (client addresses in its own sign-in history
+          and refusal log, the operator's own database host in printport-admin output) belong to that operator
+          and are intended; flag only data sent off the installation or shown to people without that right.
+        - Secrets: never logged, stored secrets never returned to the browser, stored encrypted; *_FILE variants
+          for configuration. Exception: a credential that is being created (a new API token, the key and QR code
+          of a new authenticator app) is shown once to the person creating it, with Cache-Control: no-store.
         - AI: a ChatGPT plan is used only for requests from the person who connected it; never fall back
           automatically to a separately billed API; no background AI calls.
         - Printers: read-only by default; flag any new printer command or setting change.

@@ -6,6 +6,7 @@ data: the prompt says so and the model has no tools, so it cannot act on it.
 """
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -96,6 +97,9 @@ def normalize(raw: Any) -> dict:
         'bed_temp_min': _num(raw.get('bed_temp_min'), 0, 200), 'bed_temp_max': _num(raw.get('bed_temp_max'), 0, 200),
         'barcode': barcode,
     }
+    for lo, hi in (('nozzle_temp_min', 'nozzle_temp_max'), ('bed_temp_min', 'bed_temp_max')):
+        if out[lo] is not None and out[hi] is not None and out[lo] > out[hi]:
+            out[lo] = out[hi] = None              # a reversed range is not shown as a proposal
     if out['diameter_mm'] and abs(out['diameter_mm'] - 1.75) > 0.2 and abs(out['diameter_mm'] - 2.85) > 0.2:
         out['diameter_mm'] = None
     conf = raw.get('confidence') if isinstance(raw.get('confidence'), dict) else {}
@@ -174,5 +178,6 @@ def normalize_specs(raw: Any) -> dict:
 
 
 def spec_key(p: dict) -> str:
-    return '|'.join(re.sub(r'\s+', ' ', str(p.get(k) or '')).strip().lower()
-                    for k in ('manufacturer', 'name', 'material', 'color_name', 'diameter_mm'))
+    # JSON keeps the fields apart even when a name contains the separator ("A|B" + "C" vs "A" + "B|C")
+    return json.dumps([re.sub(r'\s+', ' ', str(p.get(k) or '')).strip().lower()
+                       for k in ('manufacturer', 'name', 'material', 'color_name', 'diameter_mm')], ensure_ascii=False)

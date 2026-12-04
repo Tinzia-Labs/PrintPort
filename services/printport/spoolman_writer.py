@@ -43,6 +43,9 @@ class SpoolmanWriteError(RuntimeError):
         self.detail = detail
 
 
+MARKER = 'printport_request'     # spool extra field: "<request id>:<item index>"
+
+
 class Uncertain(SpoolmanWriteError):
     """The request may have been applied; the outcome is unknown."""
 
@@ -152,7 +155,7 @@ def validate_registration(body: Any) -> dict:
         filament.setdefault('density', 1.24)
         hexes = filament_in.get('multi_color_hexes')
         if hexes:
-            if not isinstance(hexes, list) or not 2 <= len(hexes) <= 8:
+            if not isinstance(hexes, list) or not 2 <= len(hexes) <= 8 or not all(isinstance(x, str) for x in hexes):
                 raise SpoolmanWriteError(400, 'Invalid multi-colour list')
             filament['multi_color_hexes'] = ','.join(_hex(h, 'colour') for h in hexes)
             filament['multi_color_direction'] = 'coaxial'
@@ -178,6 +181,11 @@ def _same(a, b):
     return a == b if not (a in (None, '') and b in (None, '')) else True
 
 
+def _hexes(value) -> tuple:
+    """Multi-colour variants compared as normalised colour lists."""
+    return tuple(h.strip().upper().lstrip('#') for h in str(value or '').split(',') if h.strip())
+
+
 def _parse_time(value) -> float | None:
     if not isinstance(value, str):
         return None
@@ -192,6 +200,7 @@ def _parse_time(value) -> float | None:
 
 class SpoolmanWriter:
     def __init__(self, base_url: str, client: httpx.AsyncClient, store: Store):
+        self._marker_ok = False
         self.base = base_url.rstrip('/') + '/api/v1'
         self.client = client
         self.store = store
@@ -226,7 +235,15 @@ class SpoolmanWriter:
             except ValueError:
                 pass
             raise SpoolmanWriteError(422 if r.status_code == 422 else 400, 'Spoolman rejected the change', str(detail)[:300] if detail else None)
-        return r.json()
+        if r.status_code >= 300:
+            raise SpoolmanWriteError(502, 'The inventory redirected the change; nothing is assumed to be saved')
+        try:
+            data = r.json()
+        except ValueError as exc:
+            raise Uncertain(502, 'The inventory answered without a readable confirmation') from exc
+        if method == 'POST' and not (isinstance(data, dict) and isinstance(data.get('id'), int)) and '/field/' not in path:
+            raise Uncertain(502, 'The inventory answered without the new record')
+        return data
 
     # -- registration ---------------------------------------------------------------
     async def resolve_vendor(self, name: str) -> int:
@@ -247,6 +264,8 @@ class SpoolmanWriter:
             if (row.get('vendor') or {}).get('id') == vendor_id and _norm(row.get('name')) == _norm(want['name']) \
                     and _norm(row.get('material')) == _norm(want['material']) \
                     and (row.get('color_hex') or '').upper() == (want.get('color_hex') or '').upper() \
+                    and _hexes(row.get('multi_color_hexes')) == _hexes(want.get('multi_color_hexes')) \
+                    and (row.get('multi_color_direction') or None) == (want.get('multi_color_direction') or None) \
                     and _same(row.get('diameter'), want['diameter']):
                 return row['id'], False
         created = await self._send('POST', '/filament', {**{k: v for k, v in want.items() if v is not None}, 'vendor_id': vendor_id})
@@ -291,15 +310,31 @@ class SpoolmanWriter:
             filament_id, _created = await self.resolve_filament(reg['filament'], actor)
             self._journal(request_id, spoolman_filament_id=filament_id, status='filament_resolved', error=None)
         created: list[int] = list(journal.get('spoolman_spool_ids') or [])
+        marker = await self._marker_ready()
         if journal['status'] in ('uncertain', 'creating') and len(created) < reg['quantity']:
-            created += await self._adopt(filament_id, journal, created, reg['quantity'] - len(created))
+            if not marker:
+                # No durable marker: spools an earlier attempt may have created cannot be told apart from
+                # anyone else's, so nothing is guessed and nothing more is created.
+                raise Uncertain(409, 'An earlier attempt may already have created these spools. Check the inventory, '
+                                     'then register the remaining spools again.')
+            created = await self._adopt(filament_id, request_id, created, reg['quantity'])
             self._journal(request_id, spoolman_spool_ids=created)
         spool_body = {k: v for k, v in reg['spool'].items() if v is not None}
         while len(created) < reg['quantity']:
             self._journal(request_id, status='creating')
-            row = await self._send('POST', '/spool', {**spool_body, 'filament_id': filament_id})
+            item = {**spool_body, 'filament_id': filament_id}
+            if marker:
+                item['extra'] = {**(item.get('extra') or {}), MARKER: json.dumps(f'{request_id}:{len(created)}')}
+            row = await self._send('POST', '/spool', item)
             created.append(row['id'])
             self._journal(request_id, spoolman_spool_ids=created)
+        if marker:
+            # a POST that timed out may still commit later: more marked spools than requested is reported
+            marked = [s for s, _ in await self._marked(filament_id, request_id)]
+            extra = sorted(set(marked) - set(created))
+            if extra:
+                raise Uncertain(409, f'Spools {", ".join(map(str, extra))} were also created by this registration '
+                                     '(an attempt whose answer was lost). Remove the duplicates in the inventory.')
         # Verify every spool exists and points to the resolved filament.
         for spool_id in created:
             row = await self._get(f'/spool/{spool_id}')
@@ -310,19 +345,48 @@ class SpoolmanWriter:
         self.store.audit(actor, 'spoolman.register', request_id, {'filament_id': filament_id, 'spool_ids': created})
         return self._result(self.store.one('SELECT * FROM registrations WHERE request_id=?', (request_id,)))
 
-    async def _adopt(self, filament_id, journal, claimed, needed) -> list[int]:
-        """Find spools a lost response may have created, so a retry does not duplicate them."""
-        taken = set(claimed)
-        for other in self.store.query('SELECT spoolman_spool_ids FROM registrations WHERE request_id != ?', (journal['request_id'],)):
-            taken.update(other['spoolman_spool_ids'] or [])
-        since = journal['created_at'] - 5
-        rows = await self._get(f'/spool?filament.id={filament_id}')
-        candidates = sorted((r for r in rows if r['id'] not in taken and (_parse_time(r.get('registered')) or 0) >= since),
-                            key=lambda r: r['id'])
-        adopted = [r['id'] for r in candidates[:needed]]
+    async def _marker_ready(self) -> bool:
+        """The spool extra field that records which registration item created a spool (added once)."""
+        if self._marker_ok:
+            return True
+        try:
+            fields = await self._get('/field/spool')
+            if not any(f.get('key') == MARKER for f in fields if isinstance(f, dict)):
+                await self._send('POST', f'/field/spool/{MARKER}', {'name': 'Printport registration', 'field_type': 'text'})
+        except SpoolmanWriteError:
+            return False
+        self._marker_ok = True
+        return True
+
+    async def _marked(self, filament_id, request_id) -> list[tuple[int, int]]:
+        """(spool id, item index) of every spool carrying this registration's marker."""
+        out = []
+        for r in await self._get(f'/spool?filament.id={filament_id}'):
+            try:
+                value = json.loads((r.get('extra') or {}).get(MARKER) or 'null')
+            except ValueError:
+                continue
+            if isinstance(value, str) and value.rsplit(':', 1)[0] == request_id:
+                try:
+                    out.append((r['id'], int(value.rsplit(':', 1)[1])))
+                except ValueError:
+                    continue
+        return out
+
+    async def _adopt(self, filament_id, request_id, claimed, quantity) -> list[int]:
+        """Spools an earlier attempt of this registration created (their marker proves it), in item order."""
+        by_item = {}
+        for spool_id, item in sorted(await self._marked(filament_id, request_id)):
+            by_item.setdefault(item, spool_id)
+        out = list(claimed)
+        for item in range(len(out), quantity):
+            if item not in by_item:
+                break
+            out.append(by_item[item])
+        adopted = out[len(claimed):]
         if adopted:
-            self.store.audit(journal['actor'], 'spoolman.register.adopt', journal['request_id'], {'spool_ids': adopted})
-        return adopted
+            self.store.audit(None, 'spoolman.register.adopt', request_id, {'spool_ids': adopted})
+        return out
 
     def _local_product(self, reg, filament_id, actor):
         if getattr(self.store, 'filament_barcodes', False):

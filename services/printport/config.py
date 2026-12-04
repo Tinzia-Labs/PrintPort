@@ -37,10 +37,20 @@ def public_origin() -> str:
     """Scheme://host[:port] the browser uses. Exact match is required on every mutation."""
     raw = env('PRINTPORT_PUBLIC_URL', 'PRINT_PUBLIC_ORIGIN', default='') or ''
     parts = urlsplit(raw.strip())
-    if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password \
+    scheme = parts.scheme.lower()
+    if scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password \
             or parts.path not in ('', '/') or parts.query or parts.fragment:
         return ''
-    return f'{parts.scheme}://{parts.netloc}'
+    try:
+        port = parts.port
+    except ValueError:
+        return ''
+    # Browsers send Origin and Host in this normal form: lower-case host, no default port.
+    host = parts.hostname.lower()
+    host = f'[{host}]' if ':' in host else host
+    if port is not None and port != {'http': 80, 'https': 443}[scheme]:
+        host += f':{port}'
+    return f'{scheme}://{host}'
 
 
 def origin_ok(headers) -> bool:
@@ -181,8 +191,9 @@ def camera_relay_url() -> str | None:
     if raw is None or raw.lower() in ('off', 'none', 'disabled'):
         return None
     parts = urlsplit(raw)
-    if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.query:
-        raise ValueError('PRINTPORT_CAMERA_RELAY_URL must be a plain http(s) URL')
+    if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.query or parts.fragment \
+            or '#' in raw:
+        raise ValueError('PRINTPORT_CAMERA_RELAY_URL must be a plain http(s) URL (no credentials, query or fragment)')
     return raw.rstrip('/')
 
 

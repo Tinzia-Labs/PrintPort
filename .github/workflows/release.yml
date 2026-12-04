@@ -3,13 +3,19 @@
 #   ghcr.io/tinzia-labs/printport         the application
 #   ghcr.io/tinzia-labs/printport-camera  the optional camera relay (deploy/camera), same version and channel tags
 #
-#   tag vX.Y.Z-beta.N  -> X.Y.Z-beta.N, beta
-#   tag vX.Y.Z         -> X.Y.Z, X.Y, X, stable, beta (beta users also get a newer stable release)
-#   manual run          -> candidate-<sha> only (for acceptance testing before a release is tagged)
+#   tag vX.Y.Z-beta.N  -> X.Y.Z-beta.N, and beta when it is the newest version of all
+#   tag vX.Y.Z         -> X.Y.Z; X.Y, X, stable and beta each only when this is the newest version they cover
+#                         (an older patch released later never moves a pointer backwards)
+#   manual run          -> candidate-<sha> only (also when started on a tag), and only while the packages are
+#                         not publicly readable
 #
-# Each architecture is built natively, scanned (critical/high fail before anything is tagged) and pushed by digest;
-# the merge job creates the multi-arch index, attests provenance and SBOMs, and drafts the GitHub release with the
-# evidence attached. Maintainers publish the draft after review.
+# One build, one artifact: every image is built exactly once per architecture (natively) into an OCI archive.
+# That archive is what is scanned (critical/high fail), described by the SBOM, started in the runtime test, and
+# pushed by digest with its digests preserved. Nothing is rebuilt for publishing; the publish job verifies the
+# archive checksum and the manifest digest recorded at scan time before pushing, and the registry must return
+# the same digest. The multi-arch index only references those digests. Provenance and SBOM attestations are
+# signed for the per-architecture images and the index. Tag runs draft a GitHub release with the evidence;
+# maintainers publish it after review.
 name: Release
 
 on:
@@ -21,13 +27,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release                # one release at a time: the moving tags are decided against the published ones
   cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io/tinzia-labs
   TRIVY_VERSION: "0.77.0"
   SYFT_VERSION: "1.57.2"
+  SKOPEO_IMAGE: quay.io/skopeo/stable@sha256:47853bb9fb24202af9110531ebd6e43c5f97701254ca290596640290d17942f4  # v1.20.0
 
 jobs:
   meta:
@@ -38,16 +45,42 @@ jobs:
       tags: ${{ steps.v.outputs.tags }}
     steps:
       - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           short="${GITHUB_SHA:0:12}"
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_TYPE" == "tag" ]]; then
             version="${GITHUB_REF_NAME#v}"
-            if [[ "$version" == *-beta.* ]]; then
-              channel=beta; tags="$version beta"
-            else
-              channel=stable; tags="$version ${version%.*} ${version%%.*} stable beta"
-            fi
+            channel=stable; [[ "$version" == *-beta.* ]] && channel=beta
+            # Moving tags go only to the newest version they cover, compared with every release tag in the repository.
+            gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' > "$RUNNER_TEMP/tags.txt"
+            tags="$(python3 - "$version" "$RUNNER_TEMP/tags.txt" <<'PY'
+          import re, sys
+          pat = re.compile(r'^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$')
+          def key(v):
+              m = pat.match('v' + v)
+              a, b, c, beta = m.groups()
+              return (int(a), int(b), int(c), 1 if beta is None else 0, int(beta or 0))
+          version = sys.argv[1]
+          known = {version} | {r.rsplit('/', 1)[-1][1:] for r in open(sys.argv[2]).read().split() if pat.match(r.rsplit('/', 1)[-1])}
+          me, out = key(version), [version]
+          def newest(pool):
+              return max(pool, key=key) == version
+          if me[3] == 1:                       # a stable release
+              a, b = me[0], me[1]
+              stable = [v for v in known if key(v)[3] == 1]
+              if newest([v for v in stable if key(v)[:2] == (a, b)]):
+                  out.append(f'{a}.{b}')
+              if newest([v for v in stable if key(v)[0] == a]):
+                  out.append(f'{a}')
+              if newest(stable):
+                  out.append('stable')
+          if newest(list(known)):
+              out.append('beta')
+          print(' '.join(out))
+          PY
+          )"
           else
             version="0.0.0-candidate.${short}"; channel=candidate; tags="candidate-${short}"
           fi
@@ -82,27 +115,42 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      packages: write
-      id-token: write
-      attestations: write
+    env:
+      NAME: ${{ matrix.image }}-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
-      - name: Build locally first (not pushed until scanned)
+      - name: Build once into an OCI archive (native ${{ matrix.arch }})
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: ${{ matrix.context }}
           platforms: linux/${{ matrix.arch }}
-          load: true
-          tags: local/${{ matrix.image }}:release
+          push: false
+          provenance: false
+          sbom: false
+          outputs: type=oci,dest=${{ runner.temp }}/out/${{ matrix.image }}-${{ matrix.arch }}.tar,name=local/${{ matrix.image }}:release
           build-args: |
             PRINTPORT_VERSION=${{ needs.meta.outputs.version }}
             PRINTPORT_COMMIT=${{ github.sha }}
             PRINTPORT_CHANNEL=${{ needs.meta.outputs.channel }}
             PRINTPORT_LICENSE=AGPL-3.0-or-later
             PRINTPORT_SOURCE=https://github.com/${{ github.repository }}
+      - name: Record the artifact identity (manifest digest, platform, archive checksum)
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out"; layout="$RUNNER_TEMP/layout"; mkdir -p "$layout"
+          tar -xf "$out/$NAME.tar" -C "$layout"
+          test "$(jq '.manifests | length' "$layout/index.json")" = 1
+          test "$(jq -r '.manifests[0].mediaType' "$layout/index.json")" = application/vnd.oci.image.manifest.v1+json
+          digest="$(jq -r '.manifests[0].digest' "$layout/index.json")"
+          config="$(jq -r .config.digest "$layout/blobs/sha256/${digest#sha256:}")"
+          test "$(jq -r .architecture "$layout/blobs/sha256/${config#sha256:}")" = "${{ matrix.arch }}"
+          echo "$digest" > "$out/$NAME.digest"
+          (cd "$out" && sha256sum "$NAME.tar" > "$NAME.tar.sha256")
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
+          echo "$NAME manifest $digest"
       - name: Install verified Trivy and Syft
         run: |
           set -euo pipefail
@@ -116,115 +164,218 @@ jobs:
           tar -xzf "$d/trivy.tgz" -C "$d/bin" trivy
           tar -xzf "$d/syft.tgz" -C "$d/bin" syft
           echo "$d/bin" >> "$GITHUB_PATH"
-      - name: Vulnerability gate and SBOM
+      - name: Vulnerability gate and SBOM (of the archive that will be pushed)
         run: |
           set -euo pipefail
-          report="trivy-${{ matrix.image }}-${{ matrix.arch }}"
-          trivy image --scanners vuln --ignorefile .trivyignore.yaml --format json -o "$report.json" "local/${{ matrix.image }}:release"
-          trivy convert --scanners vuln --format table -o "$report.txt" "$report.json"
-          trivy convert --scanners vuln --format table --severity CRITICAL,HIGH --exit-code 1 "$report.json"
-          syft scan "docker:local/${{ matrix.image }}:release" -o "spdx-json=sbom-${{ matrix.image }}-${{ matrix.arch }}.spdx.json" \
-            -o "cyclonedx-json=sbom-${{ matrix.image }}-${{ matrix.arch }}.cdx.json"
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push by digest (same build, from cache)
-        id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
-        with:
-          context: ${{ matrix.context }}
-          platforms: linux/${{ matrix.arch }}
-          outputs: type=image,name=${{ env.REGISTRY }}/${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
-          provenance: mode=max
-          build-args: |
-            PRINTPORT_VERSION=${{ needs.meta.outputs.version }}
-            PRINTPORT_COMMIT=${{ github.sha }}
-            PRINTPORT_CHANNEL=${{ needs.meta.outputs.channel }}
-            PRINTPORT_LICENSE=AGPL-3.0-or-later
-            PRINTPORT_SOURCE=https://github.com/${{ github.repository }}
-      - uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e  # v4.1.0
-        with:
-          subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          sbom-path: sbom-${{ matrix.image }}-${{ matrix.arch }}.spdx.json
-          push-to-registry: true
-      - name: Record digest
+          ev="$RUNNER_TEMP/evidence"; mkdir -p "$ev"
+          trivy image --scanners vuln --ignorefile .trivyignore.yaml --input "$RUNNER_TEMP/layout" --format json -o "$ev/trivy-$NAME.json"
+          trivy convert --scanners vuln --format table -o "$ev/trivy-$NAME.txt" "$ev/trivy-$NAME.json"
+          cat "$ev/trivy-$NAME.txt"
+          trivy convert --scanners vuln --format table --severity CRITICAL,HIGH --exit-code 1 "$ev/trivy-$NAME.json"
+          syft scan "oci-dir:$RUNNER_TEMP/layout" -o "spdx-json=$ev/sbom-$NAME.spdx.json" -o "cyclonedx-json=$ev/sbom-$NAME.cdx.json"
+          cp "$RUNNER_TEMP/out/$NAME.digest" "$RUNNER_TEMP/out/$NAME.tar.sha256" "$ev/"
+      - name: Runtime test of the same archive
         run: |
-          mkdir -p "digests/${{ matrix.image }}"
-          echo "${{ steps.push.outputs.digest }}" > "digests/${{ matrix.image }}/${{ matrix.arch }}"
+          set -euo pipefail
+          docker load -i "$RUNNER_TEMP/out/$NAME.tar"
+          image="local/${{ matrix.image }}:release"
+          if [[ "${{ matrix.component }}" == camera ]]; then
+            PRINTPORT_TEST_CAMERA_IMAGE="$image" python3 tests/camera_relay_docker.py
+            exit 0
+          fi
+          w="$RUNNER_TEMP/smoke"; mkdir -p "$w"
+          cp deploy/compose.yaml deploy/env.example deploy/go2rtc.example.yaml deploy/install.sh "$w/"
+          cd "$w"; sh ./install.sh >/dev/null
+          sed -i -e "s|^PRINTPORT_IMAGE=.*|PRINTPORT_IMAGE=$image|" \
+            -e 's|^PRINTPORT_PUBLIC_URL=.*|PRINTPORT_PUBLIC_URL=http://127.0.0.1:8080|' .env
+          docker compose up -d
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8080/readyz && break; sleep 2; done
+          curl -fs http://127.0.0.1:8080/readyz | grep -q '"ready":true'
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:8080/)" = "http://127.0.0.1:8080/setup"
+          ! docker compose logs printport | grep -E 'Traceback|CRITICAL'
+          docker compose down -v
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: release-${{ matrix.image }}-${{ matrix.arch }}
-          path: |
-            digests/
-            trivy-${{ matrix.image }}-${{ matrix.arch }}.*
-            sbom-${{ matrix.image }}-${{ matrix.arch }}.*
+          name: image-${{ matrix.image }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out/
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: evidence-${{ matrix.image }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/evidence/
           retention-days: 90
 
   publish:
     needs: [meta, build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
+      packages: write
+    outputs:
+      digests: ${{ steps.push.outputs.digests }}
+    env:
+      CHANNEL: ${{ needs.meta.outputs.channel }}
+      TAGS: ${{ needs.meta.outputs.tags }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+          path: img
+      - name: Verify the archives are the scanned ones
+        run: |
+          set -euo pipefail
+          cd img
+          for image in printport printport-camera; do for arch in amd64 arm64; do
+            n="$image-$arch"
+            sha256sum -c "$n.tar.sha256"
+            got="$(tar -xOf "$n.tar" index.json | jq -r '.manifests[0].digest')"
+            test "$got" = "$(cat "$n.digest")"
+          done; done
+      - name: Package visibility check before upload
+        # Candidate images must never be publicly readable. A new package is private by default; an existing one is
+        # checked through the API and anonymously. Release tags are pushed only after maintainers chose visibility.
+        run: |
+          set -euo pipefail
+          for image in printport printport-camera; do
+            repo="${REGISTRY#ghcr.io/}/$image"
+            vis="$(gh api "orgs/${repo%%/*}/packages/container/$image" --jq '.visibility // "unknown"' 2>/dev/null | tail -n 1 || true)"
+            vis="${vis:-none}"
+            anon=denied
+            tok="$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" 2>/dev/null | jq -r '.token // empty' || true)"
+            if [[ -n "$tok" ]] && [[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok" \
+                 "https://ghcr.io/v2/$repo/tags/list")" == 200 ]]; then anon=readable; fi
+            echo "$image: api visibility=$vis, anonymous=$anon"
+            if [[ "$CHANNEL" == candidate && ( "$vis" == public || "$anon" == readable ) ]]; then
+              echo "::error::$image is publicly readable; candidate images are not pushed to public packages"; exit 1
+            fi
+          done
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - name: Push the scanned archives by digest and create the indexes
+        id: push
+        run: |
+          set -euo pipefail
+          first="${TAGS%% *}"
+          json='{}'
+          : > IMAGE.txt
+          for image in printport printport-camera; do
+            ref="$REGISTRY/$image"
+            for arch in amd64 arm64; do
+              d="$(cat "img/$image-$arch.digest")"
+              docker run --rm -v "$PWD/img:/img:ro" -v "$HOME/.docker/config.json:/auth.json:ro" "$SKOPEO_IMAGE" \
+                copy --retry-times 3 --preserve-digests --dest-authfile /auth.json \
+                "oci-archive:/img/$image-$arch.tar" "docker://$ref@$d"
+              test "$(docker buildx imagetools inspect "$ref@$d" --format '{{json .Manifest}}' | jq -r .digest)" = "$d"
+              json="$(jq -c --arg i "$image" --arg a "$arch" --arg d "$d" '.[$i][$a]=$d' <<<"$json")"
+            done
+            args=(); for t in $TAGS; do args+=(-t "$ref:$t"); done
+            docker buildx imagetools create "${args[@]}" "$ref@$(cat "img/$image-amd64.digest")" "$ref@$(cat "img/$image-arm64.digest")"
+            index="$(docker buildx imagetools inspect "$ref:$first" --format '{{json .Manifest}}' | jq -r .digest)"
+            json="$(jq -c --arg i "$image" --arg d "$index" '.[$i].index=$d' <<<"$json")"
+            { echo "image: $ref"; echo "tags: $TAGS"; echo "index: $index"
+              for arch in amd64 arm64; do echo "$arch: $(cat "img/$image-$arch.digest") (archive $(cut -d' ' -f1 "img/$image-$arch.tar.sha256"))"; done
+              echo; } >> IMAGE.txt
+          done
+          echo "source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" >> IMAGE.txt
+          echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> IMAGE.txt
+          cat IMAGE.txt
+          echo "digests=$json" >> "$GITHUB_OUTPUT"
+      - name: Visibility after upload
+        run: |
+          set -euo pipefail
+          for image in printport printport-camera; do
+            repo="${REGISTRY#ghcr.io/}/$image"
+            tok="$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" 2>/dev/null | jq -r '.token // empty' || true)"
+            code=000; [[ -n "$tok" ]] && code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok" "https://ghcr.io/v2/$repo/tags/list")"
+            echo "$image anonymous tags/list: $code"
+            if [[ "$CHANNEL" == candidate && "$code" == 200 ]]; then echo "::error::$image is publicly readable"; exit 1; fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: publish-record
+          path: IMAGE.txt
+          retention-days: 90
+
+  attest:
+    needs: publish
+    name: Attest ${{ matrix.image }} (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [printport, printport-camera]
+        target: [index, amd64, arm64]
+    permissions:
+      contents: read
       packages: write
       id-token: write
       attestations: write
+    steps:
+      - id: d
+        env:
+          DIGESTS: ${{ needs.publish.outputs.digests }}
+        run: echo "digest=$(jq -r --arg i '${{ matrix.image }}' --arg t '${{ matrix.target }}' '.[$i][$t]' <<<"$DIGESTS")" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
+          subject-digest: ${{ steps.d.outputs.digest }}
+          push-to-registry: true
+      - if: matrix.target != 'index'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: evidence-${{ matrix.image }}-${{ matrix.target }}
+          path: evidence
+      - if: matrix.target != 'index'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e  # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
+          subject-digest: ${{ steps.d.outputs.digest }}
+          sbom-path: evidence/sbom-${{ matrix.image }}-${{ matrix.target }}.spdx.json
+          push-to-registry: true
+
+  release:
+    needs: [meta, publish, attest]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: release-*
+          pattern: evidence-*
           merge-multiple: true
           path: evidence
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create the multi-arch indexes and channel tags
-        id: index
-        run: |
-          set -euo pipefail
-          first="$(echo '${{ needs.meta.outputs.tags }}' | cut -d' ' -f1)"
-          : > evidence/IMAGE.txt
-          for image in printport printport-camera; do
-            ref="$REGISTRY/$image"
-            args=()
-            for t in ${{ needs.meta.outputs.tags }}; do args+=(-t "$ref:$t"); done
-            docker buildx imagetools create "${args[@]}" \
-              "$ref@$(cat "evidence/digests/$image/amd64")" "$ref@$(cat "evidence/digests/$image/arm64")"
-            digest="$(docker buildx imagetools inspect "$ref:$first" --format '{{json .Manifest}}' | jq -r .digest)"
-            echo "${image//-/_}=$digest" >> "$GITHUB_OUTPUT"
-            { echo "image: $ref"; echo "tags: ${{ needs.meta.outputs.tags }}"; echo "index: $digest";
-              echo "amd64: $(cat "evidence/digests/$image/amd64")"; echo "arm64: $(cat "evidence/digests/$image/arm64")"; echo; } >> evidence/IMAGE.txt
-          done
-          echo "source: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}" >> evidence/IMAGE.txt
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
-        with:
-          subject-name: ${{ env.REGISTRY }}/printport
-          subject-digest: ${{ steps.index.outputs.printport }}
-          push-to-registry: true
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
-        with:
-          subject-name: ${{ env.REGISTRY }}/printport-camera
-          subject-digest: ${{ steps.index.outputs.printport_camera }}
-          push-to-registry: true
-      - name: Source manifest (SHA-256 of every file in the released commit)
-        run: git ls-files -z | xargs -0 sha256sum > evidence/SOURCE-MANIFEST.sha256
+          name: publish-record
+          path: evidence
       - name: Draft the GitHub release with the evidence
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGESTS: ${{ needs.publish.outputs.digests }}
         run: |
           set -euo pipefail
+          git ls-files -z | xargs -0 sha256sum > evidence/SOURCE-MANIFEST.sha256
           prerelease=(); [[ "${{ needs.meta.outputs.channel }}" == beta ]] && prerelease=(--prerelease)
-          app="${{ steps.index.outputs.printport }}"; cam="${{ steps.index.outputs.printport_camera }}"
+          app="$(jq -r .printport.index <<<"$DIGESTS")"; cam="$(jq -r '."printport-camera".index' <<<"$DIGESTS")"
           {
             echo "Image: \`$REGISTRY/printport@$app\`"
             echo "Camera relay: \`$REGISTRY/printport-camera@$cam\`"
@@ -236,8 +387,3 @@ jobs:
             --title "Printport ${{ needs.meta.outputs.version }}" \
             --notes-file evidence/NOTES.md \
             evidence/IMAGE.txt evidence/SOURCE-MANIFEST.sha256 evidence/trivy-* evidence/sbom-*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: release-evidence
-          path: evidence/
-          retention-days: 90

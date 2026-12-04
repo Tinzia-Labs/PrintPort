@@ -169,6 +169,11 @@ class PgStore(Store):
                 raise StoreError('Barcode already associated with a different product')
             db.execute('INSERT OR IGNORE INTO barcodes (code, filament_id, symbology, source, created_at) '
                        'VALUES (?,?,?,?,?)', (code, filament_id, symbology, source, now()))
+            # FOR UPDATE locks nothing when the code is new: a concurrent first insert wins the unique key, so the
+            # row is read again and a different product is refused instead of reported as associated.
+            stored = db.execute('SELECT filament_id FROM barcodes WHERE code=?', (code,)).fetchone()
+            if not stored or stored[0] != filament_id:
+                raise StoreError('Barcode already associated with a different product')
             self._audit(db, actor, 'barcode.associate', code, {'filament_id': filament_id, 'source': source})
         return self.barcode_lookup(code)
 
@@ -234,7 +239,10 @@ def import_sqlite(sqlite_store: Store, pg: PgStore, actor: str = 'system') -> di
         return {'skipped': True}
     done: dict[str, int] = {}
     known_hosts = {r['hostname'] for r in pg.query('SELECT hostname FROM printers') if r['hostname']}
+    known_ids = {r['id'] for r in pg.query('SELECT id FROM printers')}
     for row in sqlite_store.query('SELECT * FROM printers'):
+        if row['id'] in known_ids and row.get('hostname') not in known_hosts:
+            continue                       # imported by an earlier, interrupted run: a retry finishes the rest
         if row.get('hostname') in known_hosts:
             pg.update('printers', pg.one('SELECT id FROM printers WHERE hostname=?', (row['hostname'],))['id'],
                       {'name': row['name'], 'manufacturer': row['manufacturer'], 'model': row['model'],

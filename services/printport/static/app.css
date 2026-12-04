@@ -329,6 +329,7 @@ dialog.wizard::backdrop{background:rgba(2,8,14,.6)}
   @page{margin:4mm}
   body>*:not(#print-root){display:none!important}
   #print-root{display:flex!important;flex-wrap:wrap;gap:3mm;background:#fff}
+  #print-root.sheet{display:grid!important;grid-template-columns:99mm 99mm;column-gap:2.5mm;row-gap:0;width:200.7mm}
   #print-root .qr-label,#print-root .pl-label{border:0;break-inside:avoid;box-shadow:none;border-radius:0}
   #print-root.thermal{display:block!important}
   #print-root.thermal .pl-label{break-after:page;page-break-after:always}
@@ -1386,3 +1387,6 @@ span.pb-bay.pb-anchored{pointer-events:none;min-width:8px;border-width:1.5px}
 .pb-pin{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;border-radius:50%;border:2px solid #fff;background:rgba(22,199,70,.35);
   display:grid;place-items:center;color:#fff;font-weight:700;font-size:12px;text-shadow:0 1px 2px #000;pointer-events:none}
 .pb-dialog .grow{flex:1}
+
+/* inline text button (sign-in page) */
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text, inherit); text-decoration: underline; cursor: pointer; }

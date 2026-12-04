@@ -98,7 +98,8 @@ async def fetch_report(host: str, serial: str, access_code: str, timeout: float 
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ctx if tls else None), timeout)
+    from services.printport_printers import netguard
+    reader, writer = await asyncio.wait_for(netguard.open_connection(host, port, ssl=ctx if tls else None), timeout)
     try:
         writer.write(connect_packet(f'printport-{serial[-6:]}', 'bblp', access_code))
         await writer.drain()

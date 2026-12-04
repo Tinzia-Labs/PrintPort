@@ -421,6 +421,8 @@ async def notify_any(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         websocket_manager.disconnect(("filament",), websocket)
 
 
@@ -458,6 +460,8 @@ async def notify(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         websocket_manager.disconnect(("filament", str(filament_id)), websocket)
 
 
@@ -509,7 +513,8 @@ async def create(  # noqa: ANN201
     name="Update filament",
     description=(
         "Update any attribute of a filament. Only fields specified in the request will be affected. "
-        "If extra is set, all existing extra fields will be removed and replaced with the new ones."
+        "Extra fields are merged by key: only the keys given change, a null value clears that field, "
+        "and `extra: null` changes nothing."
     ),
     response_model_exclude_none=True,
     response_model=Filament,
@@ -532,11 +537,14 @@ async def update(  # noqa: ANN201
         except ValueError as e:
             return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
 
-    db_item = await filament.update(
-        db=db,
-        filament_id=filament_id,
-        data=patch_data,
-    )
+    try:
+        db_item = await filament.update(
+            db=db,
+            filament_id=filament_id,
+            data=patch_data,
+        )
+    except ValueError as e:
+        return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
 
     return Filament.from_db(db_item)
 

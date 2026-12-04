@@ -86,6 +86,9 @@ def build(fmt: str, packaging: str, entries: list[dict], manifest: dict) -> tupl
     """entries: [{'kind', 'name', 'file_name', 'data'}] -> (archive bytes, download file name)."""
     entries = sorted(entries, key=lambda e: ORDER.index(e['kind']))
     _unique(entries)
+    final = {e['kind']: e['file_name'] for e in entries}     # the manifest and README name the files as written
+    manifest = {**manifest, 'profiles': [{**p, 'file': final.get(p.get('kind'), p.get('file'))}
+                                         for p in manifest.get('profiles', [])]}
     buf = io.BytesIO()
     machine = next((e for e in entries if e['kind'] == 'machine'), None)
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:

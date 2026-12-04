@@ -120,7 +120,10 @@ def native_dashboard(printer: dict, observation: dict | None, error: str | None,
             'creality_connection': 'online' if creality_fresh else 'stale' if creality else
                                    'offline' if payload.get('creality_error') else 'unknown',
             'creality_error': payload.get('creality_error'), 'creality_stale_seconds': creality_age,
-            'state': info.get('state'), 'print_status': print_stats.get('state'), 'filename': print_stats.get('filename'),
+            'state': info.get('state') or ((observation or {}).get('printer') or {}).get('state'),
+            # Moonraker reports print_stats; other adapters (Bambu) only the normalised printer status
+            'print_status': print_stats.get('state') or ((observation or {}).get('printer') or {}).get('print_status'),
+            'filename': print_stats.get('filename'),
             'progress': round(float(progress) * 100, 1) if isinstance(progress, (int, float)) and 0 <= progress <= 1
             else float(progress) if isinstance(progress, (int, float)) and 0 <= progress <= 100 else None,
             'print_duration': print_stats.get('print_duration'), 'filament_used': print_stats.get('filament_used'),

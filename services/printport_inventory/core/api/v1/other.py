@@ -143,6 +143,6 @@ async def rename_location(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     body: RenameLocationBody,
 ) -> str:
-    logger.info("Renaming location %s to %s", location, body.name)
+    logger.info("Renaming a location")          # names can be personal: never logged
     await spool.rename_location(db=db, current_name=location, new_name=body.name)
     return body.name

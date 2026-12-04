@@ -187,6 +187,20 @@ class ChatGPTSignInTests(ProductEnv):
         # helper now reuses Printport's issued client ID for returning sign-in
         self.assertIn(f"CLIENT_ID = '{CLIENT}'", self.c.get(f'/api/ai/providers/{self.pid}/chatgpt/helper').text)
 
+    def test_concurrent_import_by_someone_else_is_not_overwritten(self):
+        from unittest.mock import patch as _patch
+        store = self.app_store()
+        orig = chatgpt_auth.TokenManager.refresh
+
+        async def refresh_while_another_person_connects(manager, provider_id, rec, **kw):
+            out = await orig(manager, provider_id, rec, **kw)
+            chatgpt_auth.save(store, provider_id, {**out, 'authorized_by': {'id': 'user:someone-else', 'name': 'other'}}, 'other')
+            return out
+        with _patch.object(chatgpt_auth.TokenManager, 'refresh', refresh_while_another_person_connects):
+            r = self.upload(self.credential())
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertEqual(chatgpt_auth.authorized_by(chatgpt_auth.load(store, self.pid))['id'], 'user:someone-else')
+
     def test_inference_via_responses_api_with_refresh_and_rotation(self):
         self.assertEqual(self.upload(self.credential()).status_code, 200)    # import rotates: refreshes == 1
         rec = chatgpt_auth.load(self.app_store(), self.pid)
@@ -248,6 +262,24 @@ class ChatGPTSignInTests(ProductEnv):
         self.assertEqual((form['token'], form['token_type_hint'], form['client_id']), ('rt-1', 'refresh_token', CLIENT))
         self.assertFalse(d.json()['provider']['sign_in']['connected'])
         self.assertIn(f"CLIENT_ID = '{CLIENT}'", self.c.get(f'/api/ai/providers/{self.pid}/chatgpt/helper').text)
+
+    def test_disconnect_during_a_refresh_is_not_undone(self):
+        from unittest.mock import patch as _patch
+        self.upload(self.credential())
+        store = self.app_store()
+        rec = chatgpt_auth.load(store, self.pid)
+        rec['expires_at'] = 0
+        chatgpt_auth.save(store, self.pid, rec, 'test')
+        orig = chatgpt_auth.discovery
+
+        async def disconnect_while_openai_answers(*a, **kw):
+            store.delete_secret(chatgpt_auth.secret_name(self.pid), 'owner')      # Disconnect wins the race
+            return await orig(*a, **kw)
+        img = super().upload()
+        with _patch.object(chatgpt_auth, 'discovery', disconnect_while_openai_answers):
+            r = self.c.post('/api/ai/test', headers=W, json={'provider_id': self.pid, 'images': [img]}).json()
+        self.assertFalse(r['ok'])
+        self.assertIsNone(chatgpt_auth.load(store, self.pid), 'the disconnected plan stays disconnected')
 
     def app_store(self):
         from services.printport.app import app

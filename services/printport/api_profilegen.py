@@ -188,13 +188,13 @@ async def generate(request: Request):
     if not isinstance(body, dict):
         raise HTTPException(400, 'Describe the profile to create')
     kind = body.get('kind')
-    if kind not in profilegen.TYPES:
+    if not isinstance(kind, str) or kind not in profilegen.TYPES:
         raise HTTPException(400, 'Choose machine, filament or process')
     fmt = body.get('slicer', 'crealityprint')
-    if fmt not in SLICERS:
+    if not isinstance(fmt, str) or fmt not in SLICERS:
         raise HTTPException(400, 'Choose Creality Print or OrcaSlicer')
     objective = body.get('objective', 'balanced')
-    if objective not in profilegen.OBJECTIVES:
+    if not isinstance(objective, str) or objective not in profilegen.OBJECTIVES:
         raise HTTPException(400, 'Unknown objective')
     requirements = _str(body, 'requirements', 1000)
     if objective == 'custom' and not requirements:
@@ -243,6 +243,11 @@ async def generate(request: Request):
             raise HTTPException(400, f'The {label} "{prof["name"]}" is for a {nzf:g} mm nozzle, not {nozzle} mm')
     # The printer, the base profile and the machine profile must describe the same printer family; never mix
     # one printer's official presets into another printer's imported profile.
+    families = {profilegen.printer_model({'name': prof['printer_model']})
+                for prof in (printport, machine_profile) if prof is not None and prof.get('printer_model') and kind != 'filament'}
+    if printer is None and len(families) > 1:
+        raise HTTPException(400, 'The base profile and the machine profile are for different printers. '
+                                 'Choose profiles for the same printer.')
     for label, prof in (('base profile', printport), ('machine profile', machine_profile)):
         if prof is None or not prof.get('printer_model') or kind == 'filament':
             continue
@@ -261,6 +266,8 @@ async def generate(request: Request):
         filament_id = await _filament_of_spool(request, spool_id)
     if kind == 'filament' and filament_id is None:
         raise HTTPException(400, 'Choose a filament product or spool')
+    if kind == 'filament' and printport is not None and printport.get('filament_id') not in (None, filament_id):
+        raise HTTPException(400, 'The base profile belongs to a different filament product')
     product, verified, spec_prov = await _product(request, filament_id)
     limits, machine_name, machine_url = await _machine_context(request, fmt, model, nozzle, printer_id, machine_profile)
     if kind in ('machine', 'process') and not limits and printport is None:
@@ -330,11 +337,16 @@ async def generate(request: Request):
     use_ai = body.get('use_ai', True) is not False
     provider_id = body.get('provider_id') if isinstance(body.get('provider_id'), str) else None
     prompt = profilegen.ai_prompt(kind, ctx, base, objective, requirements)
-    input_hash = hashlib.sha256(('profile-gen|' + prompt + '|' + (provider_id or '')).encode()).hexdigest()
+    # The stored proposal carries the request it answers (spool, printer, bases), so they are part of the key:
+    # another spool of the same product never receives this proposal.
+    scope = json.dumps([provider_id, spool_id, filament_id, printer_id, model, nozzle, nozzle_type, plate,
+                        (printport or {}).get('id'), (printport or {}).get('version'),
+                        (machine_profile or {}).get('id'), (machine_profile or {}).get('version')], default=str)
+    input_hash = hashlib.sha256(('profile-gen|' + prompt + '|' + scope).encode()).hexdigest()
     ai_info: dict = {'used': use_ai, 'ok': False}
     raw, meta = None, None
     if use_ai:
-        cached = None if body.get('refresh') else _cached(request, 'profile-gen', input_hash)
+        cached = None if body.get('refresh') else _cached(request, 'profile-gen', input_hash, provider_id, 'profile')
         if cached and (cached['result'].get('proposal') or {}).get('ai', {}).get('ok'):
             proposal = cached['result']['proposal']
             _cache_hit(request, 'profile', cached['result'].get('meta'))
@@ -412,10 +424,24 @@ async def save(proposal_id: str, request: Request):
            'model': proposal['ai'].get('model'), 'at': time.time()}
     gen = {k: v for k, v in gen.items() if v is not None}
     target = body.get('profile_id')
+    reviewed = proposal['base'].get('printport') or {}
+    if reviewed.get('id'):
+        # the proposal was reviewed against this version of its base (settings, custom G-code, locks)
+        try:
+            bp = await _get(engine, reviewed['id'])
+        except HTTPException:
+            bp = None
+        if bp is None or bp.get('version') != reviewed.get('version'):
+            raise HTTPException(409, 'The base profile changed or was removed after this proposal was made. Generate it again.')
     if target:
         current = await _get(engine, str(target)[:32])
         if (current.get('kind') or 'filament') != kind:
             raise HTTPException(400, 'That profile is a different type')
+        expected = body.get('expected_version')
+        if not isinstance(expected, int) or isinstance(expected, bool):
+            raise HTTPException(400, 'expected_version (the version you reviewed) is required to replace a profile')
+        if current['id'] == reviewed.get('id') and expected != reviewed.get('version'):
+            raise HTTPException(409, 'This proposal was reviewed against another version of the profile. Generate it again.')
         meta = {}
         if current['state'] == 'calibrated':
             if body.get('confirm_calibrated') is not True:
@@ -436,13 +462,9 @@ async def save(proposal_id: str, request: Request):
         now = time.time()
         stamp = {'ref': proposal_id, 'at': now, **({'by': actor(request)} if actor(request) else {})}
         base_prov, base_locks = {}, []
-        if (proposal['base'].get('printport') or {}).get('id'):
-            try:
-                bp = await _get(engine, proposal['base']['printport']['id'])
-                base_prov = {'_import': bp['provenance']['_import']} if (bp.get('provenance') or {}).get('_import') else {}
-                base_locks = list(bp.get('locks') or [])
-            except HTTPException:
-                pass
+        if reviewed.get('id'):                    # bp: the reviewed version, checked above
+            base_prov = {'_import': bp['provenance']['_import']} if (bp.get('provenance') or {}).get('_import') else {}
+            base_locks = list(bp.get('locks') or [])
         values = {'id': pid, 'name': name, 'kind': kind, 'filament_id': req.get('filament_id') if kind == 'filament' else None,
                   'printer_id': req.get('printer_id'), 'printer_model': req.get('printer_model'), 'nozzle': req.get('nozzle'),
                   'plate': (req.get('plate') or None), 'firmware': None, 'state': 'suggested', 'favorite': False, 'version': 1,
@@ -543,7 +565,7 @@ async def diagnose(profile_id: str, request: Request):
     task = 'diagnose' if images else 'profile'
     provider_id = body.get('provider_id') if isinstance(body.get('provider_id'), str) else None
     input_hash = hashlib.sha256(('diagnose|' + prompt + '|' + '|'.join(map(str, ids)) + '|' + (provider_id or '')).encode()).hexdigest()
-    cached = None if body.get('refresh') else _cached(request, 'profile-diagnose', input_hash)
+    cached = None if body.get('refresh') else _cached(request, 'profile-diagnose', input_hash, provider_id, task)
     if cached:
         raw, meta = cached['result']['proposal'], cached['result']['meta']
         _cache_hit(request, task, meta)
@@ -617,6 +639,15 @@ async def apply_diagnosis(profile_id: str, diagnosis_id: str, request: Request):
     if touches_calibrated and not as_new and body.get('confirm_calibrated') is not True:
         raise HTTPException(409, 'This changes a calibrated profile. Save as a new profile, or confirm a new version '
                                  '(it becomes uncalibrated until you validate it).')
+    cid = secrets.token_hex(8)
+
+    async def adjustment(c, target):           # committed with the profile change, never without it
+        await c.execute(insert(pp_calibration).values(
+            id=cid, profile_id=target, spool_id=None, kind='adjustment',
+            inputs={'diagnosis': diagnosis_id, 'from_profile': profile_id, 'keys': ','.join(chosen)[:120],
+                    'before': {k: p['settings'].get(k) for k in chosen}},
+            result=chosen, notes='Applied from an AI diagnosis; record a validation print to confirm the result.',
+            actor=actor(request), created_at=time.time()))
     if as_new:
         pid, now = secrets.token_hex(8), time.time()
         name = _str(body, 'name', 120) or f'{p["name"]} (adjusted)'
@@ -627,21 +658,15 @@ async def apply_diagnosis(profile_id: str, diagnosis_id: str, request: Request):
                 id=pid, kind=kind, filament_id=p['filament_id'], name=name[:120], printer_id=p['printer_id'],
                 printer_model=p['printer_model'], nozzle=p['nozzle'], plate=p['plate'], firmware=p['firmware'], state='suggested',
                 favorite=False, version=1, settings=merged, provenance=prov, locks=list(p.get('locks') or []), created_at=now, updated_at=now))
+            await adjustment(c, pid)
         target = pid
         out = await _get(engine, pid)
     else:
         meta = {'state': 'suggested'} if p['state'] in ('calibrated', 'draft') else {}
         out = await _update(request, engine, profile_id, body.get('expected_version'), meta, chosen,
-                            {'source': 'ai-diagnosis', 'ref': diagnosis_id}, 'profile.ai_adjust', per_key=per_key)
+                            {'source': 'ai-diagnosis', 'ref': diagnosis_id}, 'profile.ai_adjust', per_key=per_key,
+                            also=lambda c: adjustment(c, profile_id))
         target = profile_id
-    cid = secrets.token_hex(8)
-    async with engine.begin() as c:
-        await c.execute(insert(pp_calibration).values(
-            id=cid, profile_id=target, spool_id=None, kind='adjustment',
-            inputs={'diagnosis': diagnosis_id, 'from_profile': profile_id, 'keys': ','.join(chosen)[:120],
-                    'before': {k: p['settings'].get(k) for k in chosen}},
-            result=chosen, notes='Applied from an AI diagnosis; record a validation print to confirm the result.',
-            actor=actor(request), created_at=time.time()))
     _audit(request, 'profile.ai_adjust', target, {'diagnosis': diagnosis_id, 'keys': sorted(chosen), 'new_profile': as_new})
     return out
 

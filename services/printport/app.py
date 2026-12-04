@@ -115,7 +115,10 @@ async def lifespan(app: FastAPI):
                     # interim SQLite store is imported once and then only kept as an archive.
                     from services.printport.pgstore import PgStore, import_sqlite
                     pg = PgStore(inventory_url, secret_key)
-                    if os.environ.get('PRINT_DB_PATH') and Path(os.environ['PRINT_DB_PATH']).exists():
+                    # The SQLite store this process actually opened (PRINT_DB_PATH or the data directory) is imported
+                    # once (idempotent marker); a per-process temporary store holds nothing worth importing.
+                    persistent = bool(os.environ.get('PRINT_DB_PATH') or os.environ.get('PRINTPORT_DATA_DIR'))
+                    if persistent and Path(store_path).exists():
                         result = await asyncio.to_thread(import_sqlite, app.state.store, pg)
                         log.info('sqlite import: %s', result)
                     app.state.store.close()
@@ -130,7 +133,10 @@ async def lifespan(app: FastAPI):
                     app.state.inventory_backend = 'native'
                 if config.env('PRINTPORT_PRINTER_MONITORING', 'PRINT_NATIVE_POLLING', default='enabled') == 'enabled':
                     from services.printport_printers.service import PrinterService
-                    service = PrinterService(native.engine, app.state.client,
+                    from services.printport_printers.netguard import GuardedTransport
+                    app.state.printer_client = httpx.AsyncClient(timeout=httpx.Timeout(6, connect=3), trust_env=False,
+                                                                 transport=GuardedTransport())
+                    service = PrinterService(native.engine, app.state.printer_client,
                                              int(config.env('PRINTPORT_POLL_INTERVAL', 'PRINT_NATIVE_POLL_INTERVAL', default='30')),
                                              secrets=lambda name: app.state.store.reveal_secret(name))
                     for seed in _json.loads(os.environ.get('PRINT_NATIVE_SEED_PRINTERS', '[]')):
@@ -151,7 +157,20 @@ async def lifespan(app: FastAPI):
                 legacy.build(app), host='0.0.0.0', port=int(config.env('PRINTPORT_SPOOLMAN_COMPAT_PORT', 'PRINT_LEGACY_SPOOLMAN_PORT')),
                 lifespan='off', log_level='warning', access_log=False))
             legacy_server.install_signal_handlers = lambda: None
-            legacy_task = asyncio.create_task(legacy_server.serve())
+            import socket
+            try:
+                # Bind here so a port already in use is reported instead of uvicorn calling sys.exit() in a task.
+                legacy_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                legacy_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                legacy_sock.bind((legacy_server.config.host, legacy_server.config.port))
+            except OSError as exc:
+                legacy_sock.close()
+                legacy_server = None
+                log.error('Spoolman-compatible port %s is not available (%s); Printport continues without it',
+                          config.env('PRINTPORT_SPOOLMAN_COMPAT_PORT', 'PRINT_LEGACY_SPOOLMAN_PORT'), exc.strerror or exc)
+                app.state.legacy_port_error = 'Spoolman-compatible port unavailable'
+            else:
+                legacy_task = asyncio.create_task(legacy_server.serve(sockets=[legacy_sock]))
         from services.printport.camera_health import CameraRelayMonitor
         app.state.camera_relay = CameraRelayMonitor(config.camera_relay_url, app.state.client)
         app.state.camera_relay.start()
@@ -168,6 +187,9 @@ async def lifespan(app: FastAPI):
                 await native_client.aclose()
             await native.stop()
             await app.state.client.aclose()
+            if getattr(app.state, 'printer_client', None) is not None:
+                await app.state.printer_client.aclose()
+                app.state.printer_client = None
             app.state.store.close()
             await asyncio.get_running_loop().run_in_executor(app.state.catalog_executor, close_catalog, app.state.ofd)
             app.state.catalog_executor.shutdown(wait=True)
@@ -203,7 +225,7 @@ async def _nologin_gate(request: Request):
     key = 'message' if _is_inventory_api(request.url.path) else 'detail'
     client = config.client_address(request.client.host if request.client else None, request.headers.get('x-forwarded-for'))
     if not config.client_allowed(client):
-        log.warning('no-login mode: refused client %s for %s', client[:64], request.url.path)
+        log.warning('no-login mode: refused a client outside the allowed networks')   # no addresses or paths
         return JSONResponse({key: 'Printport is open without sign-in only on approved networks'}, status_code=403)
     if not config.host_ok(request.headers):
         return JSONResponse({key: 'Unknown host name'}, status_code=421)
@@ -234,6 +256,57 @@ async def _install_ai_identity(request: Request) -> None:
         return None
     ai_identity.set_resolver(resolve)
     await ai_identity.current()          # resolved here, so the endpoint's copied context already holds it
+
+
+async def websocket_refusal(conn) -> str | None:
+    """The HTTP middleware never sees websocket handshakes, so every websocket (the inventory API's change
+    feeds under /api/v1) is authorized here with the same rules: a scoped API token, or a browser session
+    (no-login mode: an approved network) from the exact public origin and host. Returns a reason or None."""
+    headers = conn.headers
+    if not config.host_ok(headers):
+        return 'unknown host'
+    bearer = headers.get('authorization')
+    if bearer:
+        if not _is_inventory_api(conn.url.path):
+            return 'token not accepted here'
+        return None if await native.check_token(bearer, 'GET', conn.url.path) else 'invalid token or missing scope'
+    origin = config.public_origin()
+    if not origin or headers.get('origin') != origin:
+        return 'invalid origin'
+    if app.state.auth_mode == 'none':
+        client = config.client_address(conn.client.host if conn.client else None, headers.get('x-forwarded-for'))
+        return None if config.client_allowed(client) else 'network not approved'
+    try:
+        user = await app.state.authorizer.authorize(headers.get('cookie'), app.state.client)
+    except Unauthorized:
+        return 'sign-in required'
+    except (AuthorizationUnavailable, AttributeError):
+        return 'authorization unavailable'
+    return 'two-factor enrolment required' if (user or {}).get('mfa_enroll_required') else None
+
+
+class WebsocketGate:
+    """Pure ASGI wrapper: refuses unauthorized websocket handshakes before any route accepts them."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] == 'websocket':
+            from starlette.requests import HTTPConnection
+            try:
+                reason = await websocket_refusal(HTTPConnection(scope))
+            except Exception:   # noqa: BLE001 - fail closed
+                log.exception('websocket authorization failed')
+                reason = 'authorization unavailable'
+            if reason is not None:
+                log.info('websocket refused for %s: %s', scope.get('path', '')[:120], reason)
+                await send({'type': 'websocket.close', 'code': 1008})
+                return
+        await self.inner(scope, receive, send)
+
+
+app.add_middleware(WebsocketGate)
 
 
 @app.middleware('http')
@@ -370,9 +443,11 @@ async def create_token(request: Request):
     if ttl is not None and (isinstance(ttl, bool) or not isinstance(ttl, int) or not 1 <= ttl <= 3650):
         raise HTTPException(400, 'Invalid expiry')
     try:
-        return await native.create_token(str(body.get('name', '')).strip(), body.get('scopes') or [], actor, ttl)
+        created = await native.create_token(str(body.get('name', '')).strip(), body.get('scopes') or [], actor, ttl)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    # Shown once to the administrator who created it (only a digest is stored); never cached or shown again.
+    return JSONResponse(created, status_code=201, headers={'Cache-Control': 'no-store', 'Pragma': 'no-cache'})
 
 
 @app.delete('/api/tokens/{token_id}', status_code=204)
@@ -393,15 +468,18 @@ STATIC_TYPES = {'.css': 'text/css', '.js': 'application/javascript', '.svg': 'im
                 '.png': 'image/png', '.webmanifest': 'application/manifest+json'}
 
 
+# Flat allow-list built from the packaged directory at start-up: a request selects one of these files by name and
+# never contributes to a path.
+STATIC_FILES = {p.name: (p, STATIC_TYPES[p.suffix]) for p in STATIC_DIR.iterdir()
+                if p.is_file() and p.suffix in STATIC_TYPES and re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,63}', p.name)}
+
+
 @app.get('/static/{name}')
 async def static_asset(name: str):
-    # Flat allow-list: a single file name from the packaged directory, never a path.
-    if not re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,63}', name) or '..' in name:
+    found = STATIC_FILES.get(name)
+    if found is None:
         raise HTTPException(404)
-    path = STATIC_DIR / name
-    media_type = STATIC_TYPES.get(path.suffix)
-    if media_type is None or not path.is_file():
-        raise HTTPException(404)
+    path, media_type = found
     return FileResponse(path, media_type=media_type, headers={'Cache-Control': 'no-cache'})
 
 
@@ -471,11 +549,24 @@ async def _native_dashboard(printer_id: str | None = None) -> dict | None:
     svc = getattr(app.state, 'printers', None)
     if svc is None or os.environ.get('PRINT_LIVE_SOURCE', 'native') != 'native':
         return None
-    printers = [p for p in await svc.printers() if p.get('enabled') and p['adapter'] != 'manual']
-    printers.sort(key=lambda p: p['adapter'] != 'creality-k2')       # the K2 stays the default
-    if not printers:
-        return None
-    printer = next((p for p in printers if p['id'] == printer_id), printers[0])
+    every = await svc.printers()
+    if printer_id is not None:
+        # An explicit choice is answered for that printer only, never with another printer's data.
+        printer = next((p for p in every if p['id'] == printer_id), None)
+        if printer is None:
+            raise HTTPException(404, 'No such printer')
+        if printer['adapter'] == 'manual':
+            return {'configured': False, 'state': 'none', 'printer': None,
+                    'message': 'This printer has no live connection (added manually).'}
+        if not printer.get('enabled'):
+            return {'configured': False, 'state': 'paused', 'printer': None,
+                    'message': 'Monitoring is paused for this printer. Resume it on the Printers page.'}
+    else:
+        printers = [p for p in every if p.get('enabled') and p['adapter'] != 'manual']
+        printers.sort(key=lambda p: p['adapter'] != 'creality-k2')       # the K2 stays the default
+        if not printers:
+            return None
+        printer = printers[0]
     obs = svc.latest.get(printer['id'])
     if obs is None and app.state.cfs_url and os.environ.get('PRINT_CFS_FALLBACK') == 'enabled':
         return None
@@ -505,13 +596,18 @@ async def _native_dashboard(printer_id: str | None = None) -> dict | None:
 
 @app.get('/api/printer/dashboard')
 async def printer(printer_id: str | None = None):
+    failed = False
     try:
         data = await _native_dashboard(printer_id)
+    except HTTPException:
+        raise
     except Exception:
         log.exception('native dashboard failed; falling back to the external CFS service')
-        data = None
+        data, failed = None, True
     if data is None:
         if not app.state.cfs_url:
+            if failed:
+                raise HTTPException(503, 'Printer dashboard unavailable')
             svc = getattr(app.state, 'printers', None)
             known = [p for p in await svc.printers() if p['adapter'] != 'manual'] if svc else []
             # Not an error: a new installation has no printer, or monitoring is paused on purpose.

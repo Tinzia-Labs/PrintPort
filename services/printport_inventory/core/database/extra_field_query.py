@@ -431,8 +431,12 @@ def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
                 # Multi-choice is stored as a JSON array; match the JSON-encoded token as a
                 # substring. json.dumps gives the exact quoted, escaped form the array element
                 # is stored as, and LIKE wildcards in the token are escaped.
-                token = json.dumps(parsed_value, ensure_ascii=False)
-                field_condition = field_table.value.like(f"%{escape_like(token)}%", escape=LIKE_ESCAPE)
+                # Both JSON spellings of the element are matched: stored as written ("café") or with
+                # \u escapes ("caf\u00e9"), the two encodings a JSON serializer produces.
+                tokens = {json.dumps(parsed_value, ensure_ascii=False), json.dumps(parsed_value, ensure_ascii=True)}
+                field_condition = sqlalchemy.or_(
+                    *(field_table.value.like(f"%{escape_like(t)}%", escape=LIKE_ESCAPE) for t in sorted(tokens)),
+                )
             else:
                 # Compare against the DB-decoded scalar, independent of JSON encoding.
                 field_condition = _JsonScalarText(field_table.value) == parsed_value

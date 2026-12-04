@@ -77,8 +77,8 @@ export function initAIProviders({$, h}) {
 
   // -- routing: default provider, per-task provider and model, fallback order -----------------------
   function routingCard() {
-    const r = JSON.parse(JSON.stringify(meta.routing || {tasks: {}, fallbacks: [], billed_fallback: {}}));
-    r.tasks ||= {}; r.fallbacks ||= []; r.billed_fallback ||= {};
+    const r = JSON.parse(JSON.stringify(meta.routing || {tasks: {}, fallbacks: []}));
+    r.tasks ||= {}; r.fallbacks ||= [];
     const provs = meta.providers, byId = Object.fromEntries(provs.map(p => [p.id, p]));
     const billed = p => p && ['api', 'unknown'].includes(p.billing);
     const status = h('p', {class: 'small muted', role: 'status'});
@@ -103,15 +103,11 @@ export function initAIProviders({$, h}) {
     const drawFallbacks = () => {
       fbList.replaceChildren(...r.fallbacks.map((pid, i) => {
         const p = byId[pid]; if (!p) return '';
-        const allow = billed(p) ? h('label', {class: 'small'}, Object.assign(h('input', {type: 'checkbox', onchange: e => {
-          if (e.target.checked && !confirm(`Allow Printport to switch to ${p.name} automatically? Each such request is billed separately (per request), on top of any subscription.`)) { e.target.checked = false; return; }
-          r.billed_fallback[pid] = e.target.checked ? {by: 'pending'} : undefined; if (!e.target.checked) delete r.billed_fallback[pid]; }}), {checked: !!r.billed_fallback[pid]}),
-          ' allow automatic use (billed per request)') : null;
         return h('li', {}, h('span', {class: 'faint'}, `${i + 1}.`), h('strong', {}, p.name), billingPill(p.kind),
           h('button', {class: 'btn sm ghost', type: 'button', disabled: i === 0, 'aria-label': 'Move up', onclick: () => { [r.fallbacks[i - 1], r.fallbacks[i]] = [r.fallbacks[i], r.fallbacks[i - 1]]; drawFallbacks(); }}, '↑'),
           h('button', {class: 'btn sm ghost', type: 'button', disabled: i === r.fallbacks.length - 1, 'aria-label': 'Move down', onclick: () => { [r.fallbacks[i + 1], r.fallbacks[i]] = [r.fallbacks[i], r.fallbacks[i + 1]]; drawFallbacks(); }}, '↓'),
-          h('button', {class: 'btn sm ghost', type: 'button', onclick: () => { r.fallbacks.splice(i, 1); delete r.billed_fallback[pid]; drawFallbacks(); }}, 'Remove'),
-          billed(p) && !r.billed_fallback[pid] ? h('div', {class: 'small faint'}, 'Separately billed: skipped as a fallback unless you allow it.') : null, allow);
+          h('button', {class: 'btn sm ghost', type: 'button', onclick: () => { r.fallbacks.splice(i, 1); drawFallbacks(); }}, 'Remove'),
+          billed(p) ? h('div', {class: 'small faint'}, 'Separately billed: never used automatically. Choose it as the default, for a task, or for one request instead.') : null);
       }));
       add.replaceChildren(h('option', {value: ''}, 'Add a fallback…'), ...provs.filter(p => !r.fallbacks.includes(p.id)).map(p => h('option', {value: p.id}, `${p.name} · ${({local: 'local, free', subscription: 'subscription', api: 'billed per request', unknown: 'billing unknown'})[p.billing] || ''}`)));
     };
@@ -119,8 +115,7 @@ export function initAIProviders({$, h}) {
     drawFallbacks();
     const save = h('button', {class: 'btn primary sm', type: 'button', onclick: async () => {
       status.textContent = 'Saving…';
-      const billedFallback = Object.fromEntries(r.fallbacks.filter(pid => billed(byId[pid])).map(pid => [pid, !!r.billed_fallback[pid]]));
-      try { const d = await call('PUT', '/api/ai/routing', {default_provider: r.default_provider || null, tasks: r.tasks, fallbacks: r.fallbacks, billed_fallback: billedFallback});
+      try { const d = await call('PUT', '/api/ai/routing', {default_provider: r.default_provider || null, tasks: r.tasks, fallbacks: r.fallbacks});
         meta.routing = d.routing; status.textContent = 'Saved.'; }
       catch (e) { status.textContent = e.message; }
     }}, 'Save routing');
@@ -168,6 +163,7 @@ export function initAIProviders({$, h}) {
     if (!s.connected) return 'Not connected';
     if (s.owner_missing) return 'Needs reconnecting by the person whose plan it is';
     const who = s.authorized_by?.name || 'another person';
+    if (!s.yours && s.can_reconnect) return 'Your ChatGPT plan · your password changed: reconnect it to keep using it';
     if (!s.yours) return `${who}'s ChatGPT plan · only ${who} can use it, signed in as themselves`;
     if (s.needs_sign_in) return `Your ChatGPT plan · sign-in expired (${s.email || 'account'})`;
     return `Your ChatGPT plan (${s.email || 'ChatGPT account'})`;
@@ -175,7 +171,7 @@ export function initAIProviders({$, h}) {
 
   function canConnect(p) {
     const s = p.sign_in || {};
-    return !s.connected || s.yours || s.owner_missing;
+    return !s.connected || s.yours || s.owner_missing || s.can_reconnect;
   }
 
   function personalControl() {

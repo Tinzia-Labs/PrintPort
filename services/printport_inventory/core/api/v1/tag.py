@@ -334,6 +334,8 @@ async def notify_any(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         scan_websocket_manager.disconnect((), websocket)
 
 
@@ -353,4 +355,6 @@ async def notify(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         scan_websocket_manager.disconnect((reader_id,), websocket)

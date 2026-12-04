@@ -1,18 +1,9 @@
 # Migrations
 
-Migrations are used to create and update the database schema. They are run automatically every time Spoolman starts.
+These are the upstream Spoolman schema migrations (see `../UPSTREAM.md`). Printport runs them automatically at
+startup through `services/printport_inventory/engine.py`, against SQLite or PostgreSQL.
 
-To create a new migration, edit the tables as desired in `spoolman/database/models.py`, then start the Spoolman server to update your local sqlite database.
-
-```bash
-pdm run python -m spoolman.main
-```
-
-Stop the server once it's up.
-
-Then, let Alembic automatically create a new migration file:
-```bash
-pdm run alembic revision -m "some title" --autogenerate
-```
-
-Go into the created migration and make sure it looks good, that the column changes etc are as desired. Format it with Black and Ruff. Commit.
+Do not add Printport tables or columns here: Printport's own tables (`pp_*`) are created by
+`services/printport_inventory/schema.py`. The files under `versions/` stay identical to the upstream tag so
+upstream schema changes can be merged; when updating upstream, copy the new migration files and bump
+`engine.UPSTREAM_HEAD`, as `../UPSTREAM.md` describes.

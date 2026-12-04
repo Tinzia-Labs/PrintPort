@@ -26,26 +26,29 @@ def jpeg(color=(200, 30, 30)):
 
 class ProductEnv(unittest.TestCase):
     def setUp(self):
+        # each cleanup is registered as soon as its resource exists (they run in reverse order, also when a
+        # later step of setUp fails, which skips tearDown)
         self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
         d = Path(self.dir.name)
         self.env = patch.dict(os.environ, {'PRINTPORT_PUBLIC_URL': ORIGIN, 'PRINTPORT_DATABASE_URL': f'sqlite+aiosqlite:///{d / "pp.db"}',
                                            'PRINTPORT_DATA_DIR': str(d), 'PRINTPORT_PRINTER_MONITORING': 'disabled',
                                            'PRINTPORT_CAMERA_RELAY_URL': 'off', 'PRINTPORT_AUTH': 'local',
                                            **getattr(self, 'EXTRA_ENV', {})})
         self.env.start()
+        self.addCleanup(self.env.stop)
         self.removed = {k: os.environ.pop(k) for k in ('PRINT_AUTHENTIK_SESSION_URL', 'PRINT_PUBLIC_ORIGIN', 'PRINT_SPOOLMAN_URL',
                                                        'PRINT_CFS_URL', 'PRINT_INVENTORY_DB_URL', 'PRINT_LEGACY_SPOOLMAN_PORT')
                         if k in os.environ}
+        self.addCleanup(os.environ.update, self.removed)
         self.client = TestClient(app, base_url=ORIGIN)
         self.c = self.client.__enter__()
+        self.addCleanup(self.client.__exit__, None, None, None)
         asyncio.run(auth.LocalAuthenticator(app.state.native.engine).create_user('owner', 'correct horse battery'))
         self.c.post('/api/auth/login', json={'username': 'owner', 'password': 'correct horse battery'}, headers=W)
 
     def tearDown(self):
-        self.client.__exit__(None, None, None)
-        os.environ.update(self.removed)
-        self.env.stop()
-        self.dir.cleanup()
+        pass                    # everything is released by the cleanups registered in setUp
 
     def upload(self, color=(200, 30, 30)):
         r = self.c.post('/api/uploads', content=jpeg(color), headers={**W, 'Content-Type': 'image/jpeg'})
@@ -96,6 +99,37 @@ class ProductTests(ProductEnv):
             'spec': {'values': {'product_url': 'javascript:alert(1)'}, 'source': {'source': 'label-photo'}}})
         self.assertEqual(r.status_code, 400)
         self.assertEqual(len(self.c.get('/api/inventory').json()['spools']), before)
+
+    def test_invalid_overwrite_list_is_refused_before_any_write(self):
+        res = self.register(spec={'values': {'nozzle_temp_min': 190}, 'source': {'source': 'label-photo'}})
+        fid = res['filament_id']
+        before = self.c.get(f'/api/inventory/product/{fid}').json()
+        for bad in (1, 'density', [1], ['x' * 65]):
+            r = self.c.post(f'/api/inventory/product/{fid}/research/apply', headers=W, json={
+                'items': [{'key': 'density', 'value': 1.31, 'source': {'source': 'manufacturer', 'url': 'https://example.com/p'}}],
+                'expected': {'density': before.get('density')}, 'overwrite_manual': bad})
+            self.assertEqual(r.status_code, 400, (bad, r.text))
+            r = self.c.put(f'/api/inventory/product/{fid}/spec', headers=W,
+                           json={'values': {'bed_temp_max': 61}, 'overwrite_manual': bad})
+            self.assertEqual(r.status_code, 400, (bad, r.text))
+        self.assertEqual(self.c.get(f'/api/inventory/product/{fid}').json(), before)
+
+    def test_partial_range_edit_is_checked_against_the_stored_value(self):
+        res = self.register(spec={'values': {'nozzle_temp_min': 200, 'nozzle_temp_max': 230}, 'source': {'source': 'label-photo'}})
+        url = f"/api/inventory/product/{res['filament_id']}/spec"
+        self.assertEqual(self.c.put(url, json={'values': {'nozzle_temp_min': 240}}, headers=W).status_code, 400)
+        self.assertEqual(self.c.put(url, json={'values': {'nozzle_temp_min': 210}}, headers=W).status_code, 200)
+
+    def test_same_photo_for_product_and_spool_keeps_both_links(self):
+        import asyncio as _a
+        from services.printport import products
+        from services.printport.app import app
+        res = self.register()
+        digest = self.upload()
+        eng = app.state.native.engine
+        _a.run(products.attach_image(eng, digest, kind='product', filament_id=res['filament_id'], actor='t'))
+        img = _a.run(products.attach_image(eng, digest, kind='spool_photo', spool_id=res['spool_ids'][0], actor='t'))
+        self.assertEqual((img['kind'], img['filament_id'], img['spool_id']), ('product', res['filament_id'], res['spool_ids'][0]))
 
     def test_fill_manual_lock_and_replace(self):
         res = self.register(spec={'values': {'nozzle_temp_min': 190}, 'source': {'source': 'label-photo'}})

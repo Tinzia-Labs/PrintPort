@@ -30,8 +30,8 @@
   </form>
   <form id="mfa-form" novalidate hidden>
     <div class="field"><label for="mfa-code">Code from your authenticator app</label>
-      <input class="input mono" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" maxlength="24"></div>
-    <p class="small faint">Lost your phone? Enter one of your recovery codes (XXXX-XXXX-XXXX-XXXX) instead.</p>
+      <input class="input mono" id="mfa-code" inputmode="text" autocapitalize="off" autocomplete="one-time-code" spellcheck="false" maxlength="24"></div>
+    <p class="small faint">Lost your phone? <button class="link-btn" type="button" id="mfa-recovery">Use a recovery code</button> (XXXX-XXXX-XXXX-XXXX) instead.</p>
     <p class="status-line" id="mfa-status" role="alert"></p>
     <button class="btn primary" type="submit" id="mfa-submit">Verify</button>
   </form>

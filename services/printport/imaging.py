@@ -115,15 +115,16 @@ def _sanitize(raw: bytes, fmt: str, name: str, max_edge: int) -> tuple[bytes, in
                 img.draft('RGB', (max_edge, max_edge))                 # libjpeg scales while decoding (1/2, 1/4, 1/8)
             img.thumbnail((max_edge, max_edge), Image.LANCZOS)
             img = ImageOps.exif_transpose(img)                         # orientation on the small image, before metadata goes
-        if img.mode not in ('RGB', 'L'):
+        if img.mode not in ('RGB', 'L') or 'transparency' in img.info:     # incl. RGB/L PNGs with a transparent colour
             background = Image.new('RGB', img.size, (255, 255, 255))
             rgba = img.convert('RGBA')
             background.paste(rgba, mask=rgba.split()[-1])
             img = background
         elif img.mode == 'L':
             img = img.convert('RGB')
+        img.info = {}                    # JPEG save reuses info (comment, ICC profile ...): nothing is carried over
         out = io.BytesIO()
-        img.save(out, 'JPEG', quality=90, optimize=True)  # no exif/icc/xmp/comment passed through
+        img.save(out, 'JPEG', quality=90, optimize=True)
         return out.getvalue(), img.width, img.height
     except ImageRejected:
         raise

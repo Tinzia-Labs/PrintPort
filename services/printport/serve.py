@@ -28,13 +28,29 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(out)
 
 
+class AccessLogFilter(logging.Filter):
+    """Optional access log (PRINTPORT_ACCESS_LOG=enabled): method, path and status only. The client address and
+    the query string (which can hold search text or a camera token) are never written."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:
+            _client, method, path, version, status = args
+            record.args = ('-', method, str(path).split('?', 1)[0][:300], version, status)
+        return True
+
+
 def log_config(level: str, fmt: str) -> dict:
     formatter = {'()': JsonFormatter} if fmt == 'json' else {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'}
     return {'version': 1, 'disable_existing_loggers': False,
             'formatters': {'default': formatter},
-            'handlers': {'stdout': {'class': 'logging.StreamHandler', 'stream': 'ext://sys.stdout', 'formatter': 'default'}},
+            'filters': {'access': {'()': AccessLogFilter}},
+            'handlers': {'stdout': {'class': 'logging.StreamHandler', 'stream': 'ext://sys.stdout', 'formatter': 'default'},
+                         'access': {'class': 'logging.StreamHandler', 'stream': 'ext://sys.stdout', 'formatter': 'default',
+                                    'filters': ['access']}},
             'root': {'level': level.upper(), 'handlers': ['stdout']},
-            'loggers': {'uvicorn': {'level': level.upper()}, 'uvicorn.access': {'level': level.upper()}}}
+            'loggers': {'uvicorn': {'level': level.upper()},
+                        'uvicorn.access': {'level': level.upper(), 'handlers': ['access'], 'propagate': False}}}
 
 
 def main() -> int:

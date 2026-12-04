@@ -157,7 +157,11 @@ export function initSettings({$, h, icon, dateText}) {
     q = q.trim().toLowerCase();
     const host = $('settings-results');
     const grid = document.querySelector('#settings-section .settings-grid');
-    if (!q) { host.hidden = true; grid.hidden = false; return; }
+    if (!q) {
+      host.hidden = true; grid.hidden = false;
+      for (const a of document.querySelectorAll('#settings-nav-list a')) a.hidden = false;   // every link back
+      return;
+    }
     const terms = q.split(/\s+/);
     const match = text => terms.every(t => text.toLowerCase().includes(t));
     const hits = [];
@@ -518,7 +522,8 @@ export function initSettings({$, h, icon, dateText}) {
       catch (err) { say(err.message, true); }
     }}, h('input', {type: 'text', autocomplete: 'username', value: s.user?.name || '', hidden: true, readonly: true}), cur, n1, n2, cpc, h('button', {class: 'btn sm', type: 'submit'}, 'Change password'));
     // two-factor (own account), policy and sign-in history
-    const codeIn = (id, label) => h('input', {class: 'input mono', id, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 24, placeholder: label, 'aria-label': label});
+    // text keyboard: the field also takes recovery codes, which contain letters
+    const codeIn = (id, label) => h('input', {class: 'input mono', id, inputmode: 'text', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'one-time-code', maxlength: 24, placeholder: label, 'aria-label': label});
     const mfaHost = h('div', {});
     const stepUp = (title, button, fn) => {
       const p_ = pw('su-pass', 'Password', 'current-password'), c_ = codeIn('su-code', 'Code or recovery code');
@@ -528,10 +533,11 @@ export function initSettings({$, h, icon, dateText}) {
       p_.focus();
     };
     const enrolNow = () => {
-      const p_ = pw('mf-pass', 'Password', 'current-password');
+      // Replacing an active authenticator needs its current code (or a recovery code) as well as the password.
+      const p_ = pw('mf-pass', 'Password', 'current-password'), c_ = mfaSt.enabled ? codeIn('mf-code', 'Current code or recovery code') : null;
       mfaHost.replaceChildren(h('form', {class: 'inline-form', onsubmit: e => { e.preventDefault();
-        window.PrintportMFA.enrol(mfaHost, {password: p_.value, onDone: () => { say('Two-factor authentication is on. Your other sessions were signed out.'); users(); }, onCancel: err => { if (err) say(err.message, true); else users(); }}); }},
-        h('span', {class: 'small'}, 'Confirm your password to start'), p_, h('button', {class: 'btn sm primary', type: 'submit'}, 'Continue'), h('button', {class: 'btn sm', type: 'button', onclick: () => users()}, 'Cancel')));
+        window.PrintportMFA.enrol(mfaHost, {password: p_.value, code: c_?.value, onDone: () => { say('Two-factor authentication is on. Your other sessions were signed out.'); users(); }, onCancel: err => { if (err) say(err.message, true); else users(); }}); }},
+        h('span', {class: 'small'}, mfaSt.enabled ? 'Confirm with your password and current code' : 'Confirm your password to start'), p_, c_, h('button', {class: 'btn sm primary', type: 'submit'}, 'Continue'), h('button', {class: 'btn sm', type: 'button', onclick: () => users()}, 'Cancel')));
       p_.focus();
     };
     const mfaBody = mfaSt.enabled

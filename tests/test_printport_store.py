@@ -116,6 +116,42 @@ class StoreTests(unittest.TestCase):
         self.store = Store(self.path, self.key)  # restart
         self.assertEqual(self.store.get_settings()['k'], 1)
 
+    def test_restore_uses_the_literal_file_name(self):
+        self.store.put_settings({'k': 'weekly'}, 'a')
+        weekly = self.store.backup(Path(self.dir.name) / 'backups' / 'inventory#weekly.sqlite3')
+        self.store.put_settings({'k': 'other'}, 'a')
+        decoy = self.store.backup(Path(self.dir.name) / 'backups' / 'inventory')   # what '#' would truncate to
+        self.assertNotEqual(weekly['path'], decoy['path'])
+        self.store.put_settings({'k': 'live'}, 'a')
+        self.store.restore(weekly['path'])
+        self.assertEqual(self.store.get_settings()['k'], 'weekly')
+
+    def test_failed_commit_never_leaves_the_transaction_open(self):
+        self.store._conn.execute('CREATE TABLE fk_parent (id INTEGER PRIMARY KEY)')
+        self.store._conn.execute('CREATE TABLE fk_child (p INTEGER REFERENCES fk_parent(id) DEFERRABLE INITIALLY DEFERRED)')
+        self.store._conn.execute('PRAGMA foreign_keys = ON')
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.store.tx() as c:
+                c.execute('INSERT INTO fk_child (p) VALUES (42)')        # fails only at COMMIT
+        self.assertFalse(self.store._conn.in_transaction)
+        self.assertEqual(self.store.query('SELECT COUNT(*) AS n FROM fk_child')[0]['n'], 0)
+        with self.store.tx() as c:                                        # the next write works
+            c.execute('INSERT INTO fk_parent (id) VALUES (1)')
+
+    def test_failed_upgrade_of_an_old_backup_leaves_the_live_data(self):
+        from services.printport.store import SCHEMA_VERSION_TABLE
+        self.store.put_settings({'k': 'old'}, 'a')
+        old = self.store.backup(Path(self.dir.name) / 'backups' / 'old.sqlite3')['path']
+        c = sqlite3.connect(old)                  # an older backup whose upgrade fails (latest step re-runs and breaks)
+        c.execute(f'DELETE FROM {SCHEMA_VERSION_TABLE} WHERE version = ?', (LATEST,))
+        c.commit(); c.close()
+        self.store.put_settings({'k': 'live'}, 'a')
+        with self.assertRaises(StoreError):
+            self.store.restore(old)
+        self.assertEqual(self.store.get_settings()['k'], 'live')
+        self.assertEqual(self.store.schema_version(), LATEST)
+        self.assertFalse([p for p in Path(self.dir.name).iterdir() if p.name.startswith('.restore-')])
+
     def test_restore_rejects_corrupt_backup(self):
         bad = Path(self.dir.name) / 'corrupt.sqlite3'
         bad.write_bytes(b'not a database' * 100)

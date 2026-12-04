@@ -58,6 +58,16 @@ def spec_fields() -> list[dict]:
              'options': list(v[1]) if v[0] == 'enum' else None} for k, v in products.SPEC_FIELDS.items()]
 
 
+def _overwrite_list(body) -> list[str]:
+    """Validated before anything is written: a list of at most 40 field names (omitted or empty: none)."""
+    value = body.get('overwrite_manual') if isinstance(body, dict) else None
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > 40 or not all(isinstance(k, str) and 0 < len(k) <= 64 for k in value):
+        raise HTTPException(400, 'overwrite_manual must be a list of field names')
+    return value
+
+
 @router.get('/api/inventory/product/{filament_id}')
 async def product(filament_id: int, request: Request):
     engine = _engine(request)
@@ -99,7 +109,7 @@ async def put_spec(filament_id: int, request: Request):
         return await products.merge_spec(engine, filament_id, body.get('values') or {}, source, mode=mode,
                                          actor=actor(request), locks=body.get('locks') if mode == 'manual' else None,
                                          audit=_audit(request),
-                                         overwrite_manual=[k for k in body.get('overwrite_manual') or [] if isinstance(k, str)][:40])
+                                         overwrite_manual=_overwrite_list(body))
     except products.ProductError as exc:
         _raise(exc)
 
@@ -230,9 +240,12 @@ async def apply_registration_extras(request: Request, extras: dict, result: dict
             except HTTPException:
                 summary['warnings'].append('a photo was no longer available')
                 continue
-            await products.attach_image(engine, image['id'], kind=kind,
-                                        filament_id=filament_id if kind != 'spool_photo' else None,
-                                        spool_id=spool_ids[0] if kind == 'spool_photo' and len(spool_ids) == 1 else None,
+            # a spool photo belongs to the spool; with several new spools it is not known which one it shows,
+            # so it is kept with the product instead (never saved without an owner)
+            one_spool = kind == 'spool_photo' and len(spool_ids) == 1
+            await products.attach_image(engine, image['id'], kind=kind if one_spool or kind != 'spool_photo' else 'product',
+                                        filament_id=None if one_spool else filament_id,
+                                        spool_id=spool_ids[0] if one_spool else None,
                                         actor=who)
             summary['images'] += 1
     except Exception as exc:  # noqa: BLE001 — registration succeeded; report what was not attached
@@ -296,6 +309,7 @@ async def apply_research(filament_id: int, request: Request):
     items = body.get('items') if isinstance(body, dict) else None
     if not isinstance(items, list) or not 1 <= len(items) <= len(research.FIELDS):
         raise HTTPException(400, 'Choose the values to save')
+    overwrite = _overwrite_list(body)           # validated before anything is written
     await _filament(request, filament_id)
     spec_groups: dict[tuple, dict] = {}
     columns, column_sources, expected = {}, {}, body.get('expected') if isinstance(body.get('expected'), dict) else {}
@@ -332,7 +346,6 @@ async def apply_research(filament_id: int, request: Request):
             raise HTTPException(exc.status, str(exc)) from exc
         await products.note_column_provenance(engine, filament_id, column_sources)
         applied += list(columns)
-    overwrite = [k for k in body.get('overwrite_manual') or [] if isinstance(k, str)][:40]
     try:
         for src, values in spec_groups.items():
             r = await products.merge_spec(engine, filament_id, values, dict(src), mode='replace', actor=actor(request),

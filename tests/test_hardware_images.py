@@ -83,6 +83,9 @@ class ApiTests(ProductEnv):
         self.assertEqual(ids['community/prusa-mk4']['credit']['license'], 'CC-BY-SA-4.0')
         self.assertEqual(self.c.get(ids['community/prusa-mk4']['url']).status_code, 200)
         self.assertEqual(d['selections'], {})
+        for bad in ('community/..%2Fcatalog.json', '..%2F..%2Fapp.py/x.webp', 'community/missing.webp',
+                    'community/prusa-mk4.WEBP', '%2e%2e/catalog.json'):
+            self.assertEqual(self.c.get(f'/static/hardware/{bad}').status_code, 404, bad)
 
     def test_choose_bundled_illustration_and_auto(self):
         self.assertEqual(self.put(self.T, {'source': 'bundled', 'image_id': 'community/prusa-mk4'}).status_code, 200)

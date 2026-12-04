@@ -301,6 +301,8 @@ def check(kind: str, key: str, value, ctx: dict, settings: dict) -> tuple[str, l
             reject('Hardware fact: set by the printer and the nozzle you chose, not tunable')
         elif official_v is not None and isinstance(value, (int, float)):
             if key == 'min_layer_height':
+                if isinstance(settings.get('max_layer_height'), (int, float)) and value > settings['max_layer_height']:
+                    reject('Above the maximum layer height')
                 if value < official_v:
                     reject(f'Below the official minimum layer height {official_v:g} mm for this printer and nozzle')
             elif value > official_v:
@@ -405,7 +407,8 @@ def spec_to_filament(spec_flat: dict, spec_prov: dict, product: dict | None) -> 
         mid = round((lo + hi) / 2 / 5) * 5
         out['nozzle_temp'] = (mid, 'calculated', f'Middle of the manufacturer range {lo:g}–{hi:g} °C, rounded to 5 °C', None, None)
     blo, bhi = spec_flat.get('bed_temp_min'), spec_flat.get('bed_temp_max')
-    if isinstance(blo, (int, float)) and isinstance(bhi, (int, float)) and src('bed_temp_min') is not None and blo <= bhi:
+    if isinstance(blo, (int, float)) and isinstance(bhi, (int, float)) and src('bed_temp_min') is not None \
+            and src('bed_temp_max') is not None and blo <= bhi:
         out['bed_temp'] = (round((blo + bhi) / 2 / 5) * 5, 'calculated',
                            f'Middle of the manufacturer range {blo:g}–{bhi:g} °C, rounded to 5 °C', None, None)
     return out
@@ -437,6 +440,7 @@ def build_base(kind: str, *, official_vals: dict, official_url: str | None, offi
                                     else f'Imported from the {FORMAT_LABEL.get(imp.get("format"), "slicer")} preset "{imp.get("name") or p.get("ref") or ""}"'
                                     if imported else f'From your profile "{printport.get("name")}" ({printport.get("state")})'),
                          'url': None, 'ref': printport.get('id'), 'locked': calibrated or k in locks,
+                         **({'measurement': {x: p[x] for x in ('ref', 'kind') if p.get(x)}} if calibrated else {}),
                          'lock': 'owner' if k in locks else 'calibrated' if calibrated else None}
     return fields
 
@@ -525,6 +529,7 @@ def propose(kind: str, base: dict, ai_raw: Any, ctx: dict, model: str | None) ->
         row = {'key': k, 'label': s['label'], 'unit': s['unit'], 'kind': s['kind'], 'choices': list(s['choices']),
                'min': s['min'], 'max': s['max'],
                'base': b['value'] if b else None, 'base_source': b['source'] if b else None,
+               **({'measurement': b['measurement']} if b and b.get('measurement') else {}),
                'value': b['value'] if b else None, 'source': b['source'] if b else None,
                'reason': b.get('reason') if b else None, 'url': b.get('url') if b else None,
                'confidence': None, 'locked': bool(b and b.get('locked')), 'lock': (b or {}).get('lock'), 'status': 'unchanged', 'issues': [],
@@ -590,31 +595,49 @@ def finalize(kind: str, proposal: dict, decisions: dict) -> tuple[dict, dict, li
                 continue
             src = {'source': 'manual', 'note': 'Edited during AI review'}
             if f['value'] == v and f['source'] not in ('ai',):
-                src = {'source': f['source'], **({'url': f['url']} if f.get('url') else {})}
+                src = _kept(f, f['source'])
             chosen[k] = (v, src)
+        # same precedence as the review screen: manual edit, then "use calculated", then accepting the AI value
+        elif d.get('use_calculated') and f.get('calculated'):
+            if f.get('lock') == 'owner':
+                errors.append(f'{f["label"]}: locked; unlock it in the profile editor first')
+                continue
+            chosen[k] = (f['calculated']['value'], {'source': 'calculated', 'reason': f['calculated']['reason']})
         elif accept and f['status'] in ('changed', 'warning'):
             chosen[k] = (f['value'], {'source': 'ai', 'confidence': f.get('confidence'), 'reason': f.get('reason'),
                                       'model': f.get('model')})
         elif accept and f['status'] == 'conflict' and d.get('override_calibrated') is True:
             chosen[k] = (f['suggested'], {'source': 'ai', 'confidence': f.get('confidence'), 'reason': f.get('ai_reason'),
                                           'note': 'Replaced a calibrated value at your request'})
-        elif d.get('use_calculated') and f.get('calculated'):
-            chosen[k] = (f['calculated']['value'], {'source': 'calculated', 'reason': f['calculated']['reason']})
         elif f['base'] is not None:
-            chosen[k] = (f['base'], {'source': f['base_source'], **({'url': f['url']} if f.get('url') and f['source'] == f['base_source'] else {})})
+            chosen[k] = (f['base'], _kept(f, f['base_source'], url=f['source'] == f['base_source']))
     current = {k: v for k, (v, _) in chosen.items()}
     vctx = {**ctx, 'base': {k: f['base'] for k, f in fields.items()}}
     for k, (v, src) in chosen.items():
-        if src['source'] in ('ai', 'manual'):
+        if src['source'] in ('ai', 'manual', 'calculated'):      # every new value meets the final settings' limits
             status, msgs, _ = check(kind, k, v, vctx, current)
             if status == 'rejected':
                 errors.append(f'{fields[k]["label"]}: {"; ".join(msgs)}')
                 continue
         settings[k] = v
         prov[k] = {kk: vv for kk, vv in src.items() if vv not in (None, '')}
+    lo, hi = settings.get('min_layer_height'), settings.get('max_layer_height')
+    if isinstance(lo, (int, float)) and isinstance(hi, (int, float)) and lo > hi:
+        errors.append('Minimum layer height: above the maximum layer height')
     if errors:
         raise ValueError(errors)
     return settings, prov, [k for k, (_, s) in chosen.items() if s['source'] in ('ai', 'manual')]
+
+
+def _kept(field: dict, source: str, url: bool = True) -> dict:
+    """Provenance for a value kept as it was. Review shows a measurement as 'calibrated'; the stored source is
+    'calibration' (with its reference), which later reviews and diagnoses protect."""
+    out = {'source': 'calibration' if source == 'calibrated' else source}
+    if url and field.get('url'):
+        out['url'] = field['url']
+    if out['source'] == 'calibration':
+        out.update(field.get('measurement') or {})
+    return out
 
 
 # -- calibration assistant ---------------------------------------------------------------------------
@@ -703,7 +726,8 @@ def diagnosis(profile: dict, raw: Any, ctx: dict, model: str | None) -> dict:
         k, s = a['key'], schema[a['key']]
         v = coerce(s, a.get('value'))
         conf = a.get('confidence') if a.get('confidence') in ('high', 'medium', 'low') else 'low'
-        entry = {'key': k, 'label': s['label'], 'unit': s['unit'], 'current': settings.get(k), 'value': v,
+        entry = {'key': k, 'label': s['label'], 'unit': s['unit'], 'kind': s['kind'], 'choices': list(s['choices']),
+                 'current': settings.get(k), 'value': v,
                  'reason': clean(a.get('reason'), 300), 'confidence': 'medium' if conf == 'high' else conf, 'issues': []}
         if not s['tune']:
             entry.update(status='rejected', issues=['Fixed by the printer and nozzle'])
@@ -857,7 +881,9 @@ def _detect_format(kind: str, data: dict) -> tuple[str, bool]:
     """(format, certain). Orca writes per-extruder arrays for filament and machine values; Creality Print mostly
     scalars. Process presets are scalar in both, so the parent preset name decides, else it is a guess."""
     if kind == 'filament':
-        return slicer.detect_format(data), True
+        keys = [k for keys, *_ in slicer.SETTINGS.values() for k in keys if k in data]
+        if keys:                               # value shapes decide; without managed values it is only a guess
+            return slicer.detect_format(data), True
     if kind == 'machine':
         for k in ('machine_max_speed_x', 'retraction_length', 'z_hop', 'max_layer_height'):
             if k in data:
@@ -997,9 +1023,14 @@ def apply_import(out: dict, profile: dict, fmt: str, kind: str) -> dict:
     managed = {sk for sks in keys.values() for sk in sks}
     regen = PRESET_META | {note_key}
     merged = dict(passthrough)
+    linked = {'enable_pressure_advance': 'pressure_advance'}     # a flag that belongs to a managed setting
     for k, v in out.items():
         if k in managed or k in regen or k not in passthrough:
             merged[k] = v
+    settings0, values0 = profile.get('settings') or {}, imp.get('values') or {}
+    for flag, canon in linked.items():
+        if flag in out and canon in settings0 and settings0.get(canon) != values0.get(canon):
+            merged[flag] = out[flag]                        # the owner set the value: the flag follows it
     settings, values, raw = profile.get('settings') or {}, imp.get('values') or {}, imp.get('raw') or {}
     for canon, sks in keys.items():
         unchanged = canon in settings and canon in values and settings[canon] == values[canon]

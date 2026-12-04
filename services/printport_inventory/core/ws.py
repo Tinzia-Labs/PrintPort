@@ -1,5 +1,6 @@
 """Websocket functionality."""
 
+import asyncio
 import logging
 
 from fastapi import WebSocket
@@ -8,6 +9,9 @@ from starlette.websockets import WebSocketState
 from services.printport_inventory.core.api.v1.models import Event
 
 logger = logging.getLogger(__name__)
+
+# A subscriber that has not taken an event after this long is dropped (it reconnects and reloads).
+SEND_TIMEOUT_SECONDS = 5.0
 
 
 class SubscriptionTree:
@@ -56,6 +60,12 @@ class SubscriptionTree:
         # other subscriber in the pool -- on the shared tree that means a browser tab being
         # closed could stop Moonraker hearing about a spool. Iterating a snapshot matters for
         # the same reason: dropping a dead subscriber mutates the set being walked.
+        # exclude_none mirrors the REST endpoints' response_model_exclude_none=True so that websocket
+        # payloads and REST responses have an identical shape. Without this, unset fields arrive as
+        # explicit `null` over the websocket but are omitted over REST, which trips up clients that
+        # distinguish the two (e.g. the spool list's price fallback).
+        payload = evt.json(exclude_none=True)
+        ready = []
         for websocket in list(self.subscribers):
             if (
                 websocket.client_state == WebSocketState.DISCONNECTED  # noqa: PLR1714
@@ -67,20 +77,21 @@ class SubscriptionTree:
                 websocket.client_state == WebSocketState.CONNECTED
                 and websocket.application_state == WebSocketState.CONNECTED
             ):
-                try:
-                    # exclude_none mirrors the REST endpoints' response_model_exclude_none=True so
-                    # that websocket payloads and REST responses have an identical shape. Without
-                    # this, unset fields arrive as explicit `null` over the websocket but are
-                    # omitted over REST, which trips up clients that distinguish the two (e.g. the
-                    # spool list's price fallback).
-                    await websocket.send_text(evt.json(exclude_none=True))
-                except Exception:  # noqa: BLE001 -- any write failure means this subscriber is gone
-                    logger.debug("Dropping a subscriber that could not be written to", exc_info=True)
-                    self._drop(websocket, path)
+                ready.append(websocket)
+        # Every subscriber is written to at once, each with its own time limit: a client that stops
+        # reading is dropped after SEND_TIMEOUT_SECONDS and never holds up delivery to the others.
+        await asyncio.gather(*(self._send_one(websocket, payload, path) for websocket in ready))
 
         # Send the message further down the tree
         if len(path) > 0 and path[0] in self.children:
             await self.children[path[0]].send(path[1:], evt)
+
+    async def _send_one(self, websocket: WebSocket, payload: str, path: tuple[str, ...]) -> None:
+        try:
+            await asyncio.wait_for(websocket.send_text(payload), timeout=SEND_TIMEOUT_SECONDS)
+        except Exception:  # noqa: BLE001 -- any write failure or stall means this subscriber is gone
+            logger.debug("Dropping a subscriber that could not be written to", exc_info=True)
+            self._drop(websocket, path)
 
     def _drop(self, websocket: WebSocket, path: tuple[str, ...]) -> None:
         """Drop a subscriber of THIS node that can no longer be written to.
@@ -93,8 +104,7 @@ class SubscriptionTree:
         """
         self.subscribers.discard(websocket)
         logger.info(
-            "Forcing disconnection of client %s on pool %s",
-            websocket.client.host if websocket.client else "?",
+            "Forcing disconnection of a client on pool %s",
             ",".join(path),
         )
 
@@ -110,8 +120,7 @@ class WebsocketManager:
         """Connect a websocket."""
         self.tree.add(pool, websocket)
         logger.info(
-            "Client %s is now listening on pool %s",
-            websocket.client.host if websocket.client else "?",
+            "A client is now listening on pool %s",
             ",".join(pool),
         )
 
@@ -119,8 +128,7 @@ class WebsocketManager:
         """Disconnect a websocket."""
         self.tree.remove(pool, websocket)
         logger.info(
-            "Client %s has stopped listening on pool %s",
-            websocket.client.host if websocket.client else "?",
+            "A client has stopped listening on pool %s",
             ",".join(pool),
         )
 

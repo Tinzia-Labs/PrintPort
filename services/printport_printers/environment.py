@@ -448,24 +448,35 @@ async def history(engine, printer_id: str | None, unit: str | None, hours: float
 
 
 async def add_maintenance(engine, printer_id: str, unit: str, name: str | None, action: str, note: str | None,
-                          actor: str, at: float) -> int:
+                          actor: str, at: float, audit: dict | None = None) -> int:
+    """Add a desiccant entry; `audit` (actor, action, target, detail) is written in the same transaction."""
     async with engine.begin() as c:
         res = await c.execute(text('INSERT INTO pp_event (printer_id, kind, data, actor, at) VALUES (:p, :k, :d, :a, :t)'),
                               {'p': printer_id, 'k': DESICCANT_EVENT, 'a': actor[:120], 't': at,
                                'd': json.dumps({'unit': unit, 'name': name, 'action': action, 'note': note})})
         row = (await c.execute(text('SELECT MAX(id) FROM pp_event WHERE kind = :k AND printer_id = :p AND at = :t'),
                                {'k': DESICCANT_EVENT, 'p': printer_id, 't': at})).first()
-    return int(row[0]) if row and row[0] is not None else int(res.lastrowid or 0)
+        eid = int(row[0]) if row and row[0] is not None else int(res.lastrowid or 0)
+        await _audit(c, audit, id=eid)
+    return eid
 
 
-async def delete_maintenance(engine, event_id: int) -> dict | None:
+async def delete_maintenance(engine, event_id: int, audit: dict | None = None) -> dict | None:
     async with engine.begin() as c:
         row = (await c.execute(text('SELECT id, printer_id, data, at FROM pp_event WHERE id = :i AND kind = :k'),
                                {'i': event_id, 'k': DESICCANT_EVENT})).mappings().first()
         if not row:
             return None
         await c.execute(text('DELETE FROM pp_event WHERE id = :i AND kind = :k'), {'i': event_id, 'k': DESICCANT_EVENT})
+        await _audit(c, audit, printer_id=row['printer_id'], at=row['at'])
     return dict(row)
+
+async def _audit(c, audit: dict | None, **detail) -> None:
+    if audit:
+        await c.execute(text('INSERT INTO pp_audit (at, actor, action, target, detail) VALUES (:t, :a, :x, :g, :d)'),
+                        {'t': time.time(), 'a': audit['actor'], 'x': audit['action'], 'g': audit['target'],
+                         'd': json.dumps({**audit.get('detail', {}), **detail})})
+
 
 
 async def _avg_humidity(c, printer_id, unit, start, end) -> dict:

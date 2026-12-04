@@ -21,8 +21,10 @@ serving), `spoolman/main.py` (process entry point) and `spoolman/bump.py`.
 * Package imports rewritten from `spoolman.` to `services.printport_inventory.core.`.
 * `migrations/env.py`: accepts an explicit URL or caller connection (marked
   "Printport modification") so migrations can target an isolated database.
-Everything else in `core/` and `migrations/versions/` is unmodified upstream code, so
-upstream fixes can be diffed and merged. Printport's own tables are `pp_*`, created by
+* `core/`: Printport changes for correctness and safety (backup rotation and deadlines, extra-field
+  encoding and locking, search, websocket fan-out, tag scans, external catalogue caching, input validation,
+  log redaction). Diff against the upstream tag to see them; `migrations/versions/` is unmodified, so upstream
+  schema fixes still merge cleanly. Printport's own tables are `pp_*`, created by
 `schema.py`, never by changing upstream migrations.
 
 ## Updating upstream

@@ -103,7 +103,7 @@ def reconcile_data(source, target) -> list[str]:
                 continue
             for col in s_cols:
                 if canonical(s[col]) != canonical(t[col]):
-                    problems.append(f'{name}{list(key)}.{col}: {canonical(s[col])!r} != {canonical(t[col])!r}')
+                    problems.append(f'{name}{list(key)}.{col}: differs')   # never the values (may be private text)
     return problems
 
 
@@ -144,10 +144,13 @@ def _copy_into(conn: Connection, data, resync: bool) -> None:
         if rows:
             conn.execute(table.insert(), rows)
     if conn.dialect.name == 'postgresql':
+        # ALTER SEQUENCE ... RESTART is transactional (setval is not): if reconciliation then fails and the
+        # transaction rolls back, the sequence returns to its previous position with the restored rows.
         for name in ('vendor', 'filament', 'spool', 'tag'):
-            conn.execute(text(f"SELECT setval(pg_get_serial_sequence('{name}', 'id'), "
-                              f"GREATEST((SELECT COALESCE(MAX(id), 0) FROM {name}), 1), "
-                              f"(SELECT COUNT(*) > 0 FROM {name}))"))
+            seq = conn.execute(text(f"SELECT pg_get_serial_sequence('{name}', 'id')")).scalar_one()
+            nxt = conn.execute(text(f'SELECT COALESCE(MAX(id), 0) + 1 FROM {name}')).scalar_one()
+            if seq:
+                conn.execute(text(f'ALTER SEQUENCE {seq} RESTART WITH {int(nxt)}'))
 
 
 async def copy(source_url, target_url, resync=False, note='') -> dict:

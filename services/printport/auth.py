@@ -167,6 +167,21 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _session_id(token: str, purpose: str | None = None) -> str:
+    """Stored id of a session. Sessions issued for a purpose (no-login administrator unlock, personal sign-in)
+    are bound to it: a token is found only through the cookie it was issued for."""
+    return _digest(token) if purpose is None else _digest(f'printport-session-purpose:{purpose}:{token}')
+
+
+# Audit entries name the client by a reference that is stable for this process but is not its address:
+# throttling and sign-in records can be told apart without keeping IP addresses.
+_CLIENT_REF_KEY = secrets.token_bytes(32)
+
+
+def _client_ref(client_key: str | None) -> str:
+    return 'client-' + hmac.new(_CLIENT_REF_KEY, (client_key or '').encode(), 'sha256').hexdigest()[:12]
+
+
 class LocalAuthenticator:
     mode = 'local'
 
@@ -175,6 +190,16 @@ class LocalAuthenticator:
         self._failures: dict[str, list[float]] = {}
         self._tickets: dict[str, dict] = {}     # sign-in step 2 (in memory; one application process)
         self._pending: dict[str, dict] = {}     # unconfirmed two-factor enrolment secrets (in memory only)
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    def _lock(self, name: str) -> asyncio.Lock:
+        return self._locks.setdefault(name, asyncio.Lock())
+
+    async def _serialize(self, c, name: str) -> None:
+        """Within a transaction: one writer at a time for `name`, across processes (PostgreSQL advisory lock);
+        SQLite serialises writers itself and the in-process lock covers this process."""
+        if self.engine.dialect.name == 'postgresql':
+            await c.execute(text('SELECT pg_advisory_xact_lock(hashtext(:n))'), {'n': 'printport.' + name})
 
     # setup ---------------------------------------------------------------------------
     @staticmethod
@@ -207,25 +232,32 @@ class LocalAuthenticator:
             return None
 
     async def setup(self, code: str, username: str, password: str) -> dict:
-        if await self.has_users():
-            raise PermissionError('Printport is already set up')
-        expected = self._setup_code()
-        if not expected or not isinstance(code, str) or not hmac.compare_digest(code.strip(), expected):
-            raise PermissionError('The setup code is not correct')
-        user = await self.create_user(username, password, 'admin', actor='setup')
-        try:
-            self.setup_code_path().unlink()
-        except OSError:
-            pass
-        return user
+        async with self._lock('setup'):
+            if await self.has_users():
+                raise PermissionError('Printport is already set up')
+            expected = self._setup_code()
+            if not expected or not isinstance(code, str) or not hmac.compare_digest(code.strip(), expected):
+                raise PermissionError('The setup code is not correct')
+            # first=True re-checks inside the inserting transaction, so exactly one first account can exist
+            user = await self.create_user(username, password, 'admin', actor='setup', first=True)
+            try:
+                self.setup_code_path().unlink()
+            except OSError:
+                pass
+            return user
 
     # accounts ------------------------------------------------------------------------
-    async def create_user(self, username: str, password: str, role: str = 'admin', actor: str = 'system') -> dict:
+    async def create_user(self, username: str, password: str, role: str = 'admin', actor: str = 'system',
+                          first: bool = False) -> dict:
         username = valid_username(username)
         check_password_policy(username, password)
         hashed = await _kdf(hash_password, password)
         uid, now = uuid.uuid4().hex, time.time()
         async with self.engine.begin() as c:
+            if first:
+                await self._serialize(c, 'setup')
+                if (await c.execute(text('SELECT 1 FROM pp_user LIMIT 1'))).first():
+                    raise PermissionError('Printport is already set up')
             if (await c.execute(text('SELECT 1 FROM pp_user WHERE lower(username) = lower(:u)'), {'u': username})).first():
                 raise ValueError('That user name is taken')
             await c.execute(text('INSERT INTO pp_user (id, username, password_hash, role, disabled, created_at, updated_at) '
@@ -246,6 +278,7 @@ class LocalAuthenticator:
             await c.execute(text('UPDATE pp_user SET password_hash = :h, updated_at = :t WHERE id = :i'),
                             {'h': hashed, 't': time.time(), 'i': row[0]})
             await c.execute(text('DELETE FROM pp_session WHERE user_id = :i'), {'i': row[0]})
+        self._tickets = {k: v for k, v in self._tickets.items() if v['uid'] != row[0]}
         await self._audit('user.password', 'user:' + row[0], {}, actor=actor or 'system')
 
     # login ---------------------------------------------------------------------------
@@ -269,7 +302,7 @@ class LocalAuthenticator:
         name = (username or '').lower()[:64]
         keys = (f'c:{client_key}', f'uc:{name}|{client_key}', f'u:{name}')
         if any(self._throttled(k) for k in keys):
-            await self._audit('auth.login.throttled', None, {'client': client_key[:64]})
+            await self._audit('auth.login.throttled', None, {'client': _client_ref(client_key)})
             raise PermissionError('Too many attempts. Wait 15 minutes and try again.')
         async with self.engine.connect() as c:
             row = (await c.execute(text('SELECT id, username, password_hash, disabled FROM pp_user WHERE lower(username) = lower(:u)'),
@@ -279,7 +312,7 @@ class LocalAuthenticator:
             self._fail(keys)
             # The attempted name is not recorded (people type passwords into it); a known account is.
             await self._audit('auth.login.failed', 'user:' + row['id'] if row else None,
-                              {'client': client_key[:64], 'disabled': bool(row and row['disabled'])})
+                              {'client': _client_ref(client_key), 'disabled': bool(row and row['disabled'])})
             raise PermissionError('User name or password is not correct')
         for k in keys[1:]:
             self._failures.pop(k, None)
@@ -289,16 +322,25 @@ class LocalAuthenticator:
         for k in keys:
             self._failures.setdefault(k, []).append(time.time())
 
-    async def _issue(self, uid: str, username: str, client_key: str, user_agent: str, how: str, ttl: int = None) -> str:
+    async def _issue(self, uid: str, username: str, client_key: str, user_agent: str, how: str, ttl: int = None,
+                     gen: str | None = None, purpose: str | None = None) -> str:
+        """A new session. `gen` is the credential generation the password was checked against: if the password
+        was changed or reset (or the account disabled) in the meantime, no session is created."""
         token, now = secrets.token_urlsafe(32), time.time()
         ttl = ttl or SESSION_TTL
         async with self.engine.begin() as c:
+            if gen is not None:
+                lock = ' FOR UPDATE' if self.engine.dialect.name == 'postgresql' else ''
+                cur = (await c.execute(text('SELECT password_hash, disabled FROM pp_user WHERE id = :u' + lock),
+                                       {'u': uid})).mappings().first()
+                if not cur or cur['disabled'] or credential_generation(cur['password_hash']) != gen:
+                    raise PermissionError('The sign-in expired. Enter your password again.')
             await c.execute(text('DELETE FROM pp_session WHERE expires_at < :t'), {'t': now})
             await c.execute(text('INSERT INTO pp_session (id, user_id, created_at, last_seen_at, expires_at, user_agent) '
                                  'VALUES (:i, :u, :t, :t, :e, :a)'),
-                            {'i': _digest(token), 'u': uid, 't': now, 'e': now + ttl, 'a': (user_agent or '')[:200]})
+                            {'i': _session_id(token, purpose), 'u': uid, 't': now, 'e': now + ttl, 'a': (user_agent or '')[:200]})
             await c.execute(text('UPDATE pp_user SET last_login_at = :t WHERE id = :i'), {'t': now, 'i': uid})
-        await self._audit('auth.login', 'user:' + uid, {'client': client_key[:64], 'factor': how}, actor='local:' + username)
+        await self._audit('auth.login', 'user:' + uid, {'client': _client_ref(client_key), 'factor': how}, actor='local:' + username)
         return token
 
     async def begin_login(self, username: str, password: str, client_key: str, user_agent: str = '') -> dict:
@@ -309,9 +351,10 @@ class LocalAuthenticator:
             now = time.time()
             self._tickets = {k: v for k, v in self._tickets.items() if v['exp'] > now}
             self._tickets[_digest(ticket)] = {'uid': row['id'], 'name': row['username'], 'exp': now + TICKET_TTL, 'tries': 0,
-                                              'client': client_key}
+                                              'client': client_key, 'gen': credential_generation(row['password_hash'])}
             return {'mfa_required': True, 'ticket': ticket}
-        token = await self._issue(row['id'], row['username'], client_key, user_agent, 'password')
+        token = await self._issue(row['id'], row['username'], client_key, user_agent, 'password',
+                                  gen=credential_generation(row['password_hash']))
         return {'token': token, 'mfa_enroll_required': (await self.policy())['require_mfa']}
 
     async def finish_login(self, ticket: str, code: str, client_key: str, user_agent: str = '') -> str:
@@ -322,7 +365,7 @@ class LocalAuthenticator:
         name = t['name'].lower()
         keys = (f'c:{client_key}', f'uc:{name}|{client_key}', f'u:{name}')
         if any(self._throttled(k) for k in keys):
-            await self._audit('auth.login.throttled', 'user:' + t['uid'], {'client': client_key[:64], 'step': 'mfa'})
+            await self._audit('auth.login.throttled', 'user:' + t['uid'], {'client': _client_ref(client_key), 'step': 'mfa'})
             raise PermissionError('Too many attempts. Wait 15 minutes and try again.')
         how = await self._second_factor(t['uid'], code, consume=True)
         if not how:
@@ -330,12 +373,12 @@ class LocalAuthenticator:
             self._fail(keys)
             if t['tries'] >= TICKET_TRIES:
                 self._tickets.pop(_digest(ticket), None)
-            await self._audit('auth.mfa.failed', 'user:' + t['uid'], {'client': client_key[:64]})
+            await self._audit('auth.mfa.failed', 'user:' + t['uid'], {'client': _client_ref(client_key)})
             raise PermissionError('The code is not correct' + ('' if t['tries'] < TICKET_TRIES else '. Enter your password again.'))
         self._tickets.pop(_digest(ticket), None)
         for k in keys[1:]:
             self._failures.pop(k, None)
-        return await self._issue(t['uid'], t['name'], client_key, user_agent, how)
+        return await self._issue(t['uid'], t['name'], client_key, user_agent, how, gen=t['gen'])
 
     async def login(self, username: str, password: str, client_key: str, user_agent: str = '') -> str:
         """One-step sign-in for accounts without two-factor (setup, tests, the CLI)."""
@@ -426,12 +469,16 @@ class LocalAuthenticator:
         return {'enabled': bool(row and row['enabled']), 'recovery_codes_left': left if row else 0,
                 'required': (await self.policy())['require_mfa'], 'pending': uid in self._pending}
 
-    async def mfa_begin(self, uid: str, username: str, password: str) -> dict:
-        """Start enrolment: a new secret, kept only in memory until a code from it is confirmed."""
+    async def mfa_begin(self, uid: str, username: str, password: str, code: str | None = None) -> dict:
+        """Start enrolment: a new secret, kept only in memory until a code from it is confirmed. Replacing an
+        active authenticator also needs a code from it (or a recovery code), not only the password."""
         self._fernet()                                   # refuse early when secrets cannot be encrypted
-        await self._step_up(uid, password)
+        replacing = await self._mfa_enabled(uid)
+        if replacing and not (code or '').strip():
+            raise PermissionError('Enter a code from your current authenticator app, or a recovery code')
+        await self._step_up(uid, password, code if replacing else None)
         secret = mfa.new_secret()
-        self._pending[uid] = {'secret': secret, 'exp': time.time() + ENROL_TTL}
+        self._pending[uid] = {'secret': secret, 'exp': time.time() + ENROL_TTL, 'replaces': replacing}
         issuer = 'Printport'
         host = urlsplit(config.public_origin() or '').hostname
         return {'secret': ' '.join(secret[i:i + 4] for i in range(0, len(secret), 4)),
@@ -447,6 +494,9 @@ class LocalAuthenticator:
             await self._audit('mfa.enrol.failed', 'user:' + uid, {}, actor=actor)
             raise PermissionError('The code does not match. Check the time on your phone and try again.')
         replacing = await self._mfa_enabled(uid)
+        if replacing and not p.get('replaces'):
+            self._pending.pop(uid, None)
+            raise PermissionError('Two-factor authentication was turned on meanwhile. Start again.')
         enc, now = self._fernet().encrypt(p['secret'].encode()).decode(), time.time()
         codes = mfa.new_recovery_codes()
         async with self.engine.begin() as c:
@@ -523,10 +573,10 @@ class LocalAuthenticator:
                                                                                                       'require_mfa', 'sessions_ended', 'step')}})
         return out
 
-    async def logout(self, token: str | None) -> None:
+    async def logout(self, token: str | None, purpose: str | None = None) -> None:
         if token and self.engine is not None:
             async with self.engine.begin() as c:
-                await c.execute(text('DELETE FROM pp_session WHERE id = :i'), {'i': _digest(token)})
+                await c.execute(text('DELETE FROM pp_session WHERE id = :i'), {'i': _session_id(token, purpose)})
 
     async def authorize(self, cookie: str | None, client=None, cookie_name: str = None) -> dict:
         if self.engine is None:
@@ -539,7 +589,7 @@ class LocalAuthenticator:
             row = (await c.execute(text(
                 'SELECT s.id, s.last_seen_at, s.expires_at, u.id AS uid, u.username, u.role, u.disabled, u.password_hash '
                 'FROM pp_session s JOIN pp_user u ON u.id = s.user_id WHERE s.id = :i'),
-                {'i': _digest(token)})).mappings().first()
+                {'i': _session_id(token, COOKIE_PURPOSE.get(cookie_name or COOKIE))})).mappings().first()
             if not row or row['disabled'] or row['expires_at'] < now or now - row['last_seen_at'] > IDLE_TTL:
                 raise Unauthorized('Session expired')
             if now - row['last_seen_at'] > 300:
@@ -570,7 +620,8 @@ class LocalAuthenticator:
         return row
 
     async def set_disabled(self, user_id: str, disabled: bool, actor: str) -> None:
-        async with self.engine.begin() as c:
+        async with self._lock('admins'), self.engine.begin() as c:
+            await self._serialize(c, 'admins')      # the last-administrator check and the update are one step
             row = await self._user(c, user_id)
             if disabled:
                 if actor == 'local:' + row['username']:
@@ -641,6 +692,7 @@ def session_cookie(token: str, max_age: int = SESSION_TTL, name: str = None) -> 
 ADMIN_COOKIE = 'printport_admin'
 UNLOCK_TTL = 900
 PERSONAL_COOKIE = 'printport_person'     # no-login mode: personal sign-in for the person's own AI authorizations
+COOKIE_PURPOSE = {ADMIN_COOKIE: 'unlock', PERSONAL_COOKIE: 'personal'}   # sessions are bound to the cookie they were issued for
 PERSONAL_TTL = 12 * 3600
 NOLOGIN_PRINCIPAL = {'sub': 'nologin', 'name': 'Printport', 'groups': ['admin'], 'auth': 'none'}
 
@@ -695,13 +747,15 @@ class NoLoginAuthorizer:
         if self.local is None:
             raise PermissionError('No local accounts')
         row = await self.local._check_password(username, password, client_key)
+        gen = credential_generation(row['password_hash'])
         if await self.local._mfa_enabled(row['id']):
             if not await self.local._second_factor(row['id'], code):
-                await self.local._audit('auth.mfa.failed', 'user:' + row['id'], {'client': client_key[:64], 'step': purpose})
+                await self.local._audit('auth.mfa.failed', 'user:' + row['id'], {'client': _client_ref(client_key), 'step': purpose})
                 raise PermissionError('The two-factor code is not correct')
         ttl = PERSONAL_TTL if purpose == 'personal' else UNLOCK_TTL
-        token = await self.local._issue(row['id'], row['username'], client_key, user_agent, purpose, ttl=ttl)
-        await self.local._audit('auth.' + purpose, 'user:' + row['id'], {'client': client_key[:64]},
+        token = await self.local._issue(row['id'], row['username'], client_key, user_agent, purpose, ttl=ttl, gen=gen,
+                                        purpose=COOKIE_PURPOSE[PERSONAL_COOKIE if purpose == 'personal' else ADMIN_COOKIE])
+        await self.local._audit('auth.' + purpose, 'user:' + row['id'], {'client': _client_ref(client_key)},
                                 actor='local:' + row['username'])
         return token
 
@@ -715,7 +769,7 @@ class NoLoginAuthorizer:
 
     async def end_personal(self, cookie: str | None) -> None:
         if self.local is not None:
-            await self.local.logout(_cookie_value(cookie, PERSONAL_COOKIE))
+            await self.local.logout(_cookie_value(cookie, PERSONAL_COOKIE), COOKIE_PURPOSE[PERSONAL_COOKIE])
 
 
 def make_authorizer(engine: AsyncEngine | None):

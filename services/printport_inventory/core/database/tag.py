@@ -405,7 +405,8 @@ async def create_spool_from_decoded_tag(
     _check_in_range("density", density, _MIN_DENSITY_G_CM3, _MAX_DENSITY_G_CM3)
     _check_in_range("weight", decoded.weight, _MIN_WEIGHT_G, _MAX_WEIGHT_G)
     _check_in_range("initial_weight", decoded.initial_weight, _MIN_WEIGHT_G, _MAX_WEIGHT_G)
-    _check_in_range("spool_weight", decoded.spool_weight, _MIN_WEIGHT_G, _MAX_WEIGHT_G)
+    # an empty-container weight of zero is a valid tare (the spool API accepts it too)
+    _check_in_range("spool_weight", decoded.spool_weight, 0, _MAX_WEIGHT_G)
 
     # Everything is validated before the first write.
     try:

@@ -11,7 +11,10 @@
 package main
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,6 +125,11 @@ func main() {
 	finish := func() { once.Do(func() { close(done) }) }
 	activity := make(chan struct{}, 1)
 
+	// A new Printport address is trusted only through the confirmation page this app rendered: its link
+	// carries a one-time value only this app knows, so a crafted link cannot skip the question.
+	var pendingMu sync.Mutex
+	pending := map[string]string{}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/auth/callback", func(w http.ResponseWriter, r *http.Request) {
 		select {
@@ -135,17 +143,38 @@ func main() {
 			return
 		}
 		target := returnURL(origin, r.URL.RawQuery)
-		if r.URL.Query().Get("confirm") == "" && !trust.has(origin) {
+		state := r.URL.Query().Get("state")
+		confirm := r.URL.Query().Get("confirm")
+		if confirm != "" {
+			pendingMu.Lock()
+			want, ok := pending[state]
+			delete(pending, state)
+			pendingMu.Unlock()
+			if !ok || subtle.ConstantTimeCompare([]byte(confirm), []byte(want)) != 1 {
+				render(w, http.StatusBadRequest, template.HTML("<h1>Sign-in not forwarded</h1><p>This confirmation link was not issued by this app.</p>"+
+					"<p class=muted>Start again from Printport → Settings → AI providers → Continue with ChatGPT.</p>"))
+				return
+			}
+		}
+		if confirm == "" && !trust.has(origin) {
 			// First time for this Printport: ask once, so no other site can use this app as a relay.
+			nonce := make([]byte, 16)
+			if _, err := rand.Read(nonce); err != nil {
+				render(w, http.StatusInternalServerError, template.HTML("<h1>Sign-in not forwarded</h1><p>No secure random source.</p>"))
+				return
+			}
+			pendingMu.Lock()
+			pending[state] = hex.EncodeToString(nonce)
+			pendingMu.Unlock()
 			q := r.URL.Query()
-			q.Set("confirm", "1")
+			q.Set("confirm", hex.EncodeToString(nonce))
 			render(w, http.StatusOK, template.HTML(fmt.Sprintf(`<h1>Return to Printport?</h1>
 <p>ChatGPT approved the sign-in. Send it to your Printport at <span class=host>%s</span>?</p>
 <p class=muted>Only continue if this is your Printport address. You will not be asked again for it.</p>
 <a class=btn href="/auth/callback?%s">Yes, continue to Printport</a>`, template.HTMLEscapeString(origin), template.HTMLEscapeString(q.Encode()))))
 			return
 		}
-		if r.URL.Query().Get("confirm") != "" {
+		if confirm != "" {
 			trust.add(origin)
 			q := r.URL.Query()
 			q.Del("confirm")

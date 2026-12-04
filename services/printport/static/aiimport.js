@@ -201,7 +201,8 @@ export function initAIImport({$, h, icon, isNum, spoolSVG}) {
   }
   function compareCard(r) {
     const ok = r.results.filter(x => x.ok);
-    const label = st.mode === 'specs' ? SPEC : FIELD, unit = st.mode === 'specs' ? SUNIT : UNIT;
+    const specs = (r.mode || st.mode) === 'specs';
+    const label = specs ? SPEC : FIELD, unit = specs ? SUNIT : UNIT;
     const sec = ms => ms == null ? '—' : `${(ms / 1000).toFixed(1)} s`;
     const fastest = Math.min(...ok.map(x => x.elapsed_ms ?? Infinity));
     return h('article', {class: 'card'}, h('div', {class: 'card-head'}, h('h2', {}, 'Comparison'), h('span', {class: 'pill plain'}, `${ok.length} of ${r.results.length} answered`)),
@@ -234,7 +235,8 @@ export function initAIImport({$, h, icon, isNum, spoolSVG}) {
     const product = Object.fromEntries(Object.entries(st.product).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
     const input = st.mode === 'photo' ? {images: st.images.map(i => i.id)} : st.mode === 'url' ? {url: st.url.trim()} : {product};
     try {
-      if (st.compare) st.result = {compare: true, ...(await json('POST', '/api/ai/compare', {providers: st.selected.map(id => ({provider_id: id})), ...input}))};
+      const mode = st.mode;   // the result is shown with the field map of the input it was made from
+      if (st.compare) st.result = {compare: true, mode, ...(await json('POST', '/api/ai/compare', {providers: st.selected.map(id => ({provider_id: id})), ...input}))};
       else if (st.mode === 'specs') st.result = {specsResult: true, ...(await json('POST', '/api/ai/research/specs', {...product, provider_id: st.provider}))};
       else st.result = await json('POST', '/api/ai/test', {provider_id: st.provider, ...input});
     }

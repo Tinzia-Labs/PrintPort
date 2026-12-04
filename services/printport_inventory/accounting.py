@@ -71,8 +71,8 @@ def _weight(conn: Connection, spool_id: int, weight_g, length_mm) -> float:
 def record(conn: Connection, *, event_uid: str, spool_id: int, kind: str, source: str, weight_g=None,
            length_mm=None, job_id=None, actor=None, data=None) -> dict:
     """Record a usage event as proposed (idempotent on event_uid)."""
-    if not isinstance(event_uid, str) or not UID_RE.match(event_uid):
-        raise AccountingError(400, 'Invalid event id')
+    if not isinstance(event_uid, str) or not UID_RE.match(event_uid) or event_uid.startswith('reverse:'):
+        raise AccountingError(400, 'Invalid event id')      # reverse:<uid> is reserved for reversals
     if kind not in KINDS:
         raise AccountingError(400, 'Invalid usage kind')
     if (weight_g is None) == (length_mm is None):
@@ -154,6 +154,8 @@ def reverse(conn: Connection, event_uid: str, *, actor: str | None) -> dict:
     rev_uid = f'reverse:{event_uid}'[:128]
     existing = _event(conn, rev_uid)
     if existing:
+        if existing.get('reverses_id') != event['id']:
+            raise AccountingError(409, 'The reversal id is already used by another event')
         return existing
     conn.execute(text("UPDATE pp_usage_event SET state = 'reversed' WHERE event_uid = :u AND state = 'applied'"), {'u': event_uid})
     conn.execute(text(

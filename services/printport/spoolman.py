@@ -47,8 +47,8 @@ def normalize_spool(item: dict) -> dict:
     vendor = filament.get('vendor') if isinstance(filament.get('vendor'), dict) else {}
     return {
         'id': item.get('id'),
-        'remaining_weight': item.get('remaining_weight'),
-        'initial_weight': item.get('initial_weight'),
+        'remaining_weight': _safe_number(item.get('remaining_weight')),
+        'initial_weight': _safe_number(item.get('initial_weight')),
         'used_weight': _safe_number(item.get('used_weight')),
         'spool_weight': _safe_number(item.get('spool_weight')),
         'price': _safe_number(item.get('price')),

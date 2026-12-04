@@ -90,6 +90,8 @@ async def create_provider(request: Request):
         _raise(exc)
     if ai.KINDS[cfg['kind']]['needs_key'] and not key:
         raise HTTPException(400, 'This provider needs an API key')
+    if key and not cfg['base_url'].startswith('https://'):
+        raise HTTPException(400, 'A provider with an API key must use https')
     store = _store(request)
     if key and not store.secrets_available:
         raise HTTPException(503, 'Secret storage is not configured; API keys cannot be saved')
@@ -103,6 +105,12 @@ async def create_provider(request: Request):
     return ai.public(store, store.get('integrations', row['id']))
 
 
+def _origin(cfg: dict) -> tuple:
+    from urllib.parse import urlsplit
+    parts = urlsplit(cfg.get('base_url') or '')
+    return cfg.get('kind'), parts.scheme, (parts.hostname or '').lower(), parts.port
+
+
 @router.patch('/api/ai/providers/{provider_id}')
 async def update_provider(provider_id: str, request: Request):
     body = await write_body(request)
@@ -114,6 +122,15 @@ async def update_provider(provider_id: str, request: Request):
     except ai.AIError as exc:
         _raise(exc)
     store = _store(request)
+    if not key and not clear and _origin(row['config']) != _origin(merged) \
+            and store.has_secret(ai.secret_name(provider_id)):
+        # a stored key is never carried to another provider or address
+        raise HTTPException(400, 'Enter the API key again for the new address, or remove the stored key')
+    if (key or (not clear and store.has_secret(ai.secret_name(provider_id)))) \
+            and not merged['base_url'].startswith('https://'):
+        raise HTTPException(400, 'A provider with an API key must use https')
+    if key and not store.secrets_available:          # checked before anything is saved
+        raise HTTPException(503, 'Secret storage is not configured')
     values = {'config': merged}
     if 'name' in cfg:
         values['name'] = cfg['name']
@@ -121,8 +138,6 @@ async def update_provider(provider_id: str, request: Request):
         values['enabled'] = cfg['enabled']
     store.update('integrations', provider_id, values, actor(request), 'ai.provider.update')
     if key:
-        if not store.secrets_available:
-            raise HTTPException(503, 'Secret storage is not configured')
         store.set_secret(ai.secret_name(provider_id), key, actor(request))
     elif clear:
         store.delete_secret(ai.secret_name(provider_id), actor(request))
@@ -227,7 +242,8 @@ async def get_upload(digest: str, request: Request):
         raise HTTPException(404) from exc
     if data is None:
         raise HTTPException(404)
-    return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400',
+    # no-store: after a sign-out or a change of person on a shared browser, the access check runs again
+    return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'no-store',
                                                            'X-Content-Type-Options': 'nosniff'})
 
 
@@ -241,14 +257,21 @@ def cache_usable(row: dict, person: dict | None) -> bool:
     return bool(person and meta.get('plan_of') and meta['plan_of'] == person.get('id'))
 
 
-def _cached(request: Request, kind: str, input_hash: str):
+def _cached(request: Request, kind: str, input_hash: str, provider_id: str | None = None, task: str | None = None):
+    """A recent result for the same input. When the request names a provider, only that provider's result is
+    reused, and only while that provider may still serve this task for this person."""
     person = ai_identity.peek()
+    if provider_id:
+        if not isinstance(provider_id, str) or not ai_router.plan(_store(request), task or kind, provider_id)['candidates']:
+            return None
     rows = _store(request).query('SELECT * FROM ai_results WHERE kind=? AND input_hash=? ORDER BY created_at DESC LIMIT 20',
                                  (kind, input_hash))
     for row in rows:
         if time.time() - row['created_at'] >= CACHE_SECONDS:
             break
         if row['status'] in ('proposed', 'accepted') and cache_usable(row, person):
+            if provider_id and (((row.get('result') or {}).get('meta') or {}).get('provider_id') != provider_id):
+                continue
             return row
     return None
 
@@ -311,7 +334,7 @@ async def identify_photo(request: Request):
             raise HTTPException(404, 'Image not found; upload it again')
         images.append(data)
     input_hash = hashlib.sha256('|'.join(sorted(map(str, body['images']))).encode()).hexdigest()
-    cached = None if body.get('refresh') else _cached(request, 'photo', input_hash)
+    cached = None if body.get('refresh') else _cached(request, 'photo', input_hash, body.get('provider_id'), 'photo')
     was_cached = cached is not None
     if cached:
         proposal, meta = cached['result']['proposal'], cached['result']['meta']
@@ -341,7 +364,7 @@ async def identify_url(request: Request):
         raise HTTPException(exc.status, str(exc)) from exc
     page = webimport.extract(html)
     input_hash = hashlib.sha256((final_url + '|' + hashlib.sha256(html.encode()).hexdigest()).encode()).hexdigest()
-    cached = None if body.get('refresh') else _cached(request, 'url', input_hash)
+    cached = None if body.get('refresh') else _cached(request, 'url', input_hash, body.get('provider_id'), 'url')
     was_cached = cached is not None
     if cached:
         proposal, meta = cached['result']['proposal'], cached['result']['meta']
@@ -399,7 +422,7 @@ async def estimate_color(request: Request):
         raise HTTPException(400, 'Send the uploaded image ids')
     images = _read_images(request, body.get('images'))
     input_hash = hashlib.sha256(('color|' + '|'.join(sorted(map(str, body['images'])))).encode()).hexdigest()
-    cached = None if body.get('refresh') else _cached(request, 'color', input_hash)
+    cached = None if body.get('refresh') else _cached(request, 'color', input_hash, body.get('provider_id'), 'photo')
     was_cached = cached is not None
     if cached:
         estimate, meta = cached['result']['proposal'], cached['result']['meta']
@@ -701,8 +724,7 @@ async def put_routing(request: Request):
     except ai.AIError as exc:
         _raise(exc)
     store.audit(actor(request), 'ai.routing.update', None, {
-        'default': value['default_provider'], 'tasks': sorted(value['tasks']), 'fallbacks': value['fallbacks'],
-        'billed_fallback': sorted(value['billed_fallback'])})
+        'default': value['default_provider'], 'tasks': sorted(value['tasks']), 'fallbacks': value['fallbacks']})
     return {'routing': ai_router.save_routing(store, value, actor(request)), 'tasks': ai_router.TASKS}
 
 
@@ -825,7 +847,7 @@ async def research_specs(request: Request):
         raise HTTPException(400, 'Describe the product')
     product = _product(body)
     input_hash = hashlib.sha256(('specs|' + identify.spec_key(product)).encode()).hexdigest()
-    cached = None if body.get('refresh') else _cached(request, 'specs', input_hash)
+    cached = None if body.get('refresh') else _cached(request, 'specs', input_hash, body.get('provider_id'), 'specs')
     was_cached = cached is not None
     if cached:
         proposal, meta = cached['result']['proposal'], cached['result']['meta']
@@ -910,7 +932,7 @@ async def research_product(request: Request):
             if use_ai and rest and ai_router.plan(_store(request), 'url', provider_id)['candidates']:
                 input_hash = hashlib.sha256(('research-page|' + final_url + '|' + ','.join(rest) + '|'
                                              + hashlib.sha256(html.encode()).hexdigest()).encode()).hexdigest()
-                cached = None if refresh else _cached(request, 'research-page', input_hash)
+                cached = None if refresh else _cached(request, 'research-page', input_hash, provider_id, 'url')
                 if cached:
                     raw, meta = cached['result']['proposal'], cached['result']['meta']
                     _cache_hit(request, 'url', meta)
@@ -953,7 +975,7 @@ async def research_product(request: Request):
     else:
         key = identify.spec_key({**product, 'diameter_mm': product.get('diameter')})
         input_hash = hashlib.sha256(('research-recall|' + key + '|' + ','.join(gaps)).encode()).hexdigest()
-        cached = None if refresh else _cached(request, 'research-recall', input_hash)
+        cached = None if refresh else _cached(request, 'research-recall', input_hash, provider_id, 'specs')
         meta = None
         if cached:
             raw, meta = cached['result']['proposal'], cached['result']['meta']

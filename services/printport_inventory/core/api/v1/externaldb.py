@@ -23,6 +23,13 @@ router = APIRouter(
 logger = logging.getLogger(__name__)
 
 
+def _catalog(path) -> FileResponse | Response:
+    """The cached catalog file; an empty list until a catalog has been downloaded (never a server error)."""
+    if not path.is_file():
+        return Response(content="[]", media_type="application/json")
+    return FileResponse(path=path, media_type="application/json")
+
+
 @router.get(
     "/filament",
     name="Get all external filaments",
@@ -31,7 +38,7 @@ logger = logging.getLogger(__name__)
 )
 async def filaments() -> FileResponse:
     """Get all external filaments."""
-    return FileResponse(path=get_filaments_file(), media_type="application/json")
+    return _catalog(get_filaments_file())
 
 
 @router.get(
@@ -75,4 +82,4 @@ async def search_external_filaments(
 )
 async def materials() -> FileResponse:
     """Get all external materials."""
-    return FileResponse(path=get_materials_file(), media_type="application/json")
+    return _catalog(get_materials_file())

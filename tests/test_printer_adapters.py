@@ -116,11 +116,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([tuple(j) for j in jobs], [('0001', 'completed'), ('0002', 'cancelled')])
         self.assertEqual((nfeed, nslots, used), (1, 5, 0))
 
-
-if __name__ == '__main__':
-    unittest.main()
-
-
 class NativeDashboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_contract_matches_ui_expectations(self):
         from services.printport.live import native_dashboard
@@ -221,3 +216,7 @@ class SlotAssignmentTests(unittest.IsolatedAsyncioTestCase):
             kinds = [e['kind'] for e in reversed(await slots.events(engine, pid))]
             self.assertEqual(kinds, ['slot.assigned', 'slot.assigned', 'slot.changed', 'slot.confirmed', 'slot.unassigned'])
             await engine.dispose()
+
+
+if __name__ == '__main__':
+    unittest.main()

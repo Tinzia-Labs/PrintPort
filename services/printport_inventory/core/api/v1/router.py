@@ -4,6 +4,7 @@
 
 import asyncio
 import logging
+import sqlite3
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
@@ -80,7 +81,14 @@ async def health() -> models.HealthCheck:
 )
 async def backup():  # noqa: ANN201
     """Trigger a database backup."""
-    result = await backup_global_db()
+    try:
+        result = await backup_global_db()
+    except (OSError, sqlite3.Error):        # a lock that never cleared, the overall deadline, a full disk
+        logger.exception("Backup failed")
+        return JSONResponse(
+            status_code=500,
+            content={"message": "Backup failed. See server logs for more information."},
+        )
     if result.path is None:
         return JSONResponse(
             status_code=500,
@@ -104,6 +112,8 @@ async def notify(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         websocket_manager.disconnect((), websocket)
 
 

@@ -35,6 +35,8 @@ BACKUP_NAME = "spoolman.db"
 # sqlite3's backup() retries forever while the source is locked. Give up after this long, so a lock
 # that never clears fails the backup loudly instead of hanging it (#1191).
 BACKUP_LOCK_TIMEOUT_SECONDS = 60
+# The whole copy, however it progresses (a database that keeps changing restarts a paged copy).
+BACKUP_TOTAL_TIMEOUT_SECONDS = 10 * 60
 
 
 def _unicode_lower(value: str | None) -> str | None:
@@ -79,7 +81,7 @@ def get_connection_url() -> URL:
         database = str(env.get_data_dir().joinpath("spoolman.db"))
         logger.info('Using SQLite database located at "%s"', database)
     else:
-        logger.info('Connecting to database of type "%s" at "%s:%s"', db_type, host, port)
+        logger.info('Connecting to a database of type "%s"', db_type)   # host and port stay out of logs
 
     return URL.create(
         drivername=db_type.to_drivername(),
@@ -128,6 +130,7 @@ class Database:
             self.connection_url,
             connect_args=connect_args,
             pool_pre_ping=True,
+            hide_parameters=True,           # debug SQL logging never shows stored values
             **connection_options,
         )
         if self.connection_url.drivername == "sqlite+aiosqlite":
@@ -142,9 +145,17 @@ class Database:
         logger.info("Backing up SQLite database to %s", target_path)
 
         busy_since: float | None = None
+        started = time.monotonic()
 
         def progress(status: int, remaining: int, total: int) -> None:
             nonlocal busy_since
+            # A paged copy restarts whenever another connection writes, so a busy database can keep it running
+            # without ever being "locked": the whole backup also has an overall deadline.
+            if time.monotonic() - started > BACKUP_TOTAL_TIMEOUT_SECONDS:
+                raise sqlite3.OperationalError(
+                    f"The backup did not finish within {BACKUP_TOTAL_TIMEOUT_SECONDS} seconds "
+                    "(the database kept changing); it will be retried later.",
+                )
             if status not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
                 busy_since = None
                 logger.debug("Copied %d of %d pages.", total - remaining, total)
@@ -177,18 +188,38 @@ class Database:
 
         logger.info("Backup complete.")
 
-    def _rotate(self, backup_folder: Path, num_backups: int) -> None:
-        """Shift the backup history down by one, discarding the oldest."""
+    def _rotate(self, backup_folder: Path, num_backups: int) -> tuple[list[tuple[Path, Path]], Path | None]:
+        """Shift the backup history down by one. The oldest snapshot is set aside (not deleted) and the moves are
+        returned, so a failed publication can put every restore point back (see _unrotate)."""
+        moves: list[tuple[Path, Path]] = []
+        dropped = None
         oldest = backup_folder.joinpath(f"{BACKUP_NAME}.{num_backups}")
         if oldest.exists():
-            logger.info("Deleting oldest backup %s", oldest)
-            oldest.unlink()
+            dropped = backup_folder.joinpath(f"{BACKUP_NAME}.dropping")
+            dropped.unlink(missing_ok=True)
+            oldest.rename(dropped)
+            moves.append((oldest, dropped))
+        try:
+            for i in range(num_backups - 1, -1, -1):
+                backup_path = backup_folder.joinpath(BACKUP_NAME if i == 0 else f"{BACKUP_NAME}.{i}")
+                if backup_path.exists():
+                    target = backup_folder.joinpath(f"{BACKUP_NAME}.{i + 1}")
+                    logger.debug("Rotating backup %s to %s", backup_path, target)
+                    shutil.move(backup_path, target)
+                    moves.append((backup_path, target))
+        except OSError:
+            self._unrotate(moves)
+            raise
+        return moves, dropped
 
-        for i in range(num_backups - 1, -1, -1):
-            backup_path = backup_folder.joinpath(BACKUP_NAME if i == 0 else f"{BACKUP_NAME}.{i}")
-            if backup_path.exists():
-                logger.debug("Rotating backup %s to %s", backup_path, backup_folder.joinpath(f"{BACKUP_NAME}.{i + 1}"))
-                shutil.move(backup_path, backup_folder.joinpath(f"{BACKUP_NAME}.{i + 1}"))
+    @staticmethod
+    def _unrotate(moves: list[tuple[Path, Path]]) -> None:
+        """Undo a rotation, newest move first, so the previous restore set is back in place."""
+        for source, target in reversed(moves):
+            try:
+                shutil.move(target, source)
+            except OSError:
+                logger.exception("Could not move backup %s back to %s", target, source)
 
     def backup_and_rotate(
         self,
@@ -244,8 +275,14 @@ class Database:
                 logger.info("Database is unchanged since %s, keeping the existing backup history.", newest)
                 return BackupResult(newest, created=False)
 
-            self._rotate(backup_folder, num_backups)
-            shutil.move(pending, newest)
+            moves, dropped = self._rotate(backup_folder, num_backups)
+            try:
+                shutil.move(pending, newest)
+            except OSError:
+                self._unrotate(moves)         # publication failed: the existing restore points stay as they were
+                raise
+            if dropped is not None:
+                dropped.unlink(missing_ok=True)
         finally:
             pending.unlink(missing_ok=True)
 

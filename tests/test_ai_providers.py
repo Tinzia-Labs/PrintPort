@@ -301,18 +301,23 @@ class RouterTests(RouterEnv):
         self.assertEqual(self.specs('Silk PLA').json()['meta']['provider'], 'ChatGPT plan')
         self.assertIsNone(self.provider(self.gpt['id'])['paused'])
 
-    def test_billed_fallback_only_with_explicit_authorisation(self):
+    def test_never_falls_back_to_a_billed_provider(self):
         self.route(default_provider=self.gpt['id'], fallbacks=[self.claude['id']])
         self.script['ChatGPT plan'] = ai.AIError(503, 'unavailable', action='retry')
         r = self.specs('PETG')
         self.assertEqual(r.status_code, 503)
         self.assertNotIn('Claude', self.calls)
-        routing = self.route(billed_fallback={self.claude['id']: True})
-        self.assertEqual(routing['billed_fallback'][self.claude['id']]['by'], 'local:owner')
+        # there is no setting that allows it
+        self.assertEqual(self.c.put('/api/ai/routing', headers=W,
+                                    json={'billed_fallback': {self.claude['id']: True}}).status_code, 400)
+        # a billed provider first in the fallback list (no default) is still a fallback, never automatic
+        self.route(default_provider=None, fallbacks=[self.claude['id'], self.local['id']])
         self.c.post(f'/api/ai/providers/{self.gpt["id"]}/resume', headers=W)
-        self.assertEqual(self.specs('PETG HF').json()['meta']['provider'], 'Claude')
+        self.calls.clear()
+        self.specs('PETG CF')
+        self.assertNotIn('Claude', self.calls)
         # an explicitly chosen billed default is used as chosen (no automatic switch involved)
-        self.route(default_provider=self.claude['id'], fallbacks=[], billed_fallback={self.claude['id']: False})
+        self.route(default_provider=self.claude['id'], fallbacks=[])
         self.assertEqual(self.specs('ABS').json()['meta']['provider'], 'Claude')
 
     def test_task_specific_provider_and_model(self):
@@ -331,6 +336,14 @@ class RouterTests(RouterEnv):
         r = self.specs('TPU', provider_id=self.gpt['id'])
         self.assertEqual(r.status_code, 502)
         self.assertEqual(self.calls, ['ChatGPT plan'])
+
+    def test_named_provider_is_not_served_another_providers_cache(self):
+        self.route(default_provider=self.local['id'])
+        self.assertEqual(self.specs('PLA Matte').json()['meta']['provider'], 'Local Ollama')
+        named = self.specs('PLA Matte', provider_id=self.gpt['id']).json()
+        self.assertEqual((named['cached'], named['meta']['provider']), (False, 'ChatGPT plan'))
+        self.assertTrue(self.specs('PLA Matte', provider_id=self.gpt['id']).json()['cached'])   # its own result
+        self.assertTrue(self.specs('PLA Matte').json()['cached'])                               # unnamed: any usable
 
     def test_cache_history_and_statistics(self):
         self.route(default_provider=self.local['id'])

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import sqlite3
 import threading
 import time
@@ -168,11 +169,12 @@ class Store:
             self._conn.execute('BEGIN IMMEDIATE')
             try:
                 yield self._conn
-            except BaseException:
-                self._conn.execute('ROLLBACK')
-                raise
-            else:
                 self._conn.execute('COMMIT')
+            except BaseException:
+                # Also when COMMIT itself fails (e.g. a deferred constraint): never leave the transaction open.
+                if self._conn.in_transaction:
+                    self._conn.execute('ROLLBACK')
+                raise
 
     def query(self, sql: str, params: Iterable = ()) -> list[dict]:
         with self._lock:
@@ -237,7 +239,7 @@ COMMIT;''')
     def restore(self, source: str | os.PathLike) -> dict:
         """Replace the live database contents with a verified backup."""
         source = Path(source)
-        check = sqlite3.connect(f'file:{source}?mode=ro', uri=True)
+        check = sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True)   # '#', '?' and '%' stay literal
         try:
             if check.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                 raise StoreError('Backup failed integrity check')
@@ -245,10 +247,32 @@ COMMIT;''')
             known = max(v for v, _, _ in MIGRATIONS)
             if version > known:
                 raise StoreError('Backup schema is newer than this application')
-            with self._lock:
-                check.backup(self._conn)
+            # Copy and migrate a staged database first; the live database is replaced only once that succeeded,
+            # so a failing migration leaves the current data untouched.
+            staged = self.path.with_name(f'.restore-{os.getpid()}-{secrets.token_hex(4)}.sqlite3')
+            target = sqlite3.connect(staged)
+            try:
+                check.backup(target)
+            finally:
+                target.close()
         finally:
             check.close()
+        try:
+            try:
+                Store(staged).close()                       # runs the migrations on the staged copy
+            except Exception as exc:
+                raise StoreError(f'The backup could not be upgraded to this version: {type(exc).__name__}') from exc
+            ready = sqlite3.connect(staged)
+            try:
+                if ready.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+                    raise StoreError('The upgraded backup failed its integrity check')
+                with self._lock:
+                    ready.backup(self._conn)
+            finally:
+                ready.close()
+        finally:
+            for suffix in ('', '-wal', '-shm', '-journal'):
+                Path(str(staged) + suffix).unlink(missing_ok=True)
         self.migrate()
         return {'restored_from': str(source), 'schema': self.schema_version()}
 

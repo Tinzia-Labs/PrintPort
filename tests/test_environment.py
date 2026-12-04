@@ -25,14 +25,14 @@ BOX = json.loads((Path(__file__).parent / 'fixtures' / 'printers' / 'k2_cfs_box_
 
 
 class ParsingTests(unittest.TestCase):
-    def test_real_k2_cfs_readings(self):
+    def test_k2_cfs_readings(self):
         """temperature '24' (°C) and dry_and_humidity '45' (% RH) as strings; absent units report 'None'."""
         units = feeders.creality_units(BOX, 'k2')
         self.assertEqual([u['name'] for u in units], ['CFS-1'])                   # T2-T4 do not exist
-        self.assertEqual((units[0]['temperature_c'], units[0]['humidity_pct']), (24.0, 45.0))
-        self.assertEqual(units[0]['environment'], {'temperature_c': 24.0, 'humidity_pct': 45.0, 'humidity_index': None})
+        self.assertEqual((units[0]['temperature_c'], units[0]['humidity_pct']), (26.0, 39.0))
+        self.assertEqual(units[0]['environment'], {'temperature_c': 26.0, 'humidity_pct': 39.0, 'humidity_index': None})
         self.assertEqual(units[0]['firmware'], '1.5.3')
-        self.assertEqual(cfs_environment(BOX), {'temperature_c': 24.0, 'humidity_percent': 45.0, 'unit': 'T1'})
+        self.assertEqual(cfs_environment(BOX), {'temperature_c': 26.0, 'humidity_percent': 39.0, 'unit': 'T1'})
         self.assertEqual(cfs_unit_environment(BOX['T2']), {'temperature_c': None, 'humidity_percent': None})
 
     def test_second_unit_is_independent_and_bad_values_are_dropped(self):
@@ -66,7 +66,7 @@ class ParsingTests(unittest.TestCase):
                 return await MoonrakerClient('http://192.168.20.214:7125', client).observation()
         obs = asyncio.run(run())
         t1 = obs['box']['T1']
-        self.assertEqual((t1['temperature'], t1['dry_and_humidity'], t1['version']), ('24', '45', '1.5.3'))
+        self.assertEqual((t1['temperature'], t1['dry_and_humidity'], t1['version']), ('26', '39', '1.5.3'))
         self.assertNotIn('sn', t1)
         self.assertNotIn('uuid', t1)
         self.assertNotIn('vender', t1)
@@ -205,6 +205,17 @@ WRITE = {'Origin': ORIGIN, 'X-Printport-Request': '1'}
 
 
 class MaintenanceTests(TrackerTests):
+    def test_entry_and_audit_are_written_together(self):
+        audit = {'actor': 'alice', 'action': 'environment.maintenance.add', 'target': 'k2/creality-cfs:0'}
+
+        async def go():                       # this database has no pp_audit table: the audit insert fails
+            with self.assertRaises(Exception):
+                await envmod.add_maintenance(self.engine, 'k2', 'creality-cfs:0', 'CFS-1', 'replaced', None, 'alice',
+                                             1_000_000.0, audit=audit)
+            async with self.engine.begin() as c:
+                return (await c.execute(text('SELECT COUNT(*) FROM pp_event'))).scalar_one()
+        self.assertEqual(self.run_(go()), 0)
+
     def test_material_mode_alerts_and_desiccant_log(self):
         async def go():
             async with self.engine.begin() as c:

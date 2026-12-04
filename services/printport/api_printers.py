@@ -212,7 +212,11 @@ def _camera(cam: CameraIn | None, address: str | None) -> dict:
             raise HTTPException(400, 'No camera relay is configured on this server')
         return {'mode': 'relay'}
     url = (cam.url or '').strip()
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        _ = parts.port
+    except ValueError:
+        raise HTTPException(400, 'Enter a valid camera URL') from None
     if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password or parts.fragment:
         raise HTTPException(400, 'Enter the camera URL, e.g. http://192.168.10.50/webcam/?action=snapshot')
     if not address or parts.hostname != adapters.host_of(address):
@@ -304,19 +308,20 @@ async def patch_printer(printer_id: str, body: PrinterPatch, request: Request) -
         sets['config'] = json.dumps(cfg)
     if not sets and not body.secret:
         raise HTTPException(400, 'Nothing to change')
+    store = _store(request)
+    if body.secret and not (store and store.secrets_available):
+        raise HTTPException(503, 'Secret storage is not configured')     # before anything is written
     if sets:
         async with _native(request).engine.begin() as c:
             await c.execute(text('UPDATE pp_printer SET ' + ', '.join(f'{k} = :{k}' for k in sets) + ', updated_at = :t '
                                  'WHERE id = :i'), {**sets, 't': time.time(), 'i': printer_id})
-    store = _store(request)
     if body.secret:
-        if not (store and store.secrets_available):
-            raise HTTPException(503, 'Secret storage is not configured')
         store.set_secret(_secret_name(printer_id), body.secret, who)
     if sets.get('enabled') is False:
         await svc.stop_printer(printer_id)
     elif set(sets) - {'name', 'manufacturer', 'model'} or body.secret:
-        if set(sets) == {'config'} and set(k for k in cfg if cfg.get(k) != p['config'].get(k)) == {'light_control'}:
+        if not body.secret and set(sets) == {'config'} \
+                and set(k for k in cfg if cfg.get(k) != p['config'].get(k)) == {'light_control'}:
             pass                    # only the light permission changed: monitoring keeps running
         else:
             await svc.restart(printer_id)
@@ -324,17 +329,11 @@ async def patch_printer(printer_id: str, body: PrinterPatch, request: Request) -
     return _public(await _printer(request, printer_id), store)
 
 
-@api.delete('/printers/{printer_id}', status_code=204, summary='Remove a printer; print history is kept')
-async def delete_printer(printer_id: str, request: Request):
-    who = _person(request)
-    await _printer(request, printer_id)
-    await _svc(request).stop_printer(printer_id)
+async def _delete_printer_rows(request: Request, printer_id: str, confirmed: bool, count_open, refuse) -> None:
     async with _native(request).engine.begin() as c:
-        open_rows = (await c.execute(text(
-            'SELECT COUNT(*) FROM pp_slot_assignment a JOIN pp_slot s ON s.id = a.slot_id JOIN pp_feeder f ON f.id = s.feeder_id '
-            'WHERE f.printer_id = :p AND a.unassigned_at IS NULL'), {'p': printer_id})).scalar_one()
-        if open_rows and request.query_params.get('confirm') != 'unassign':
-            raise HTTPException(409, f'{open_rows} spool(s) are assigned to this printer. Confirm to unassign them and remove it.')
+        n = (await c.execute(count_open, {'p': printer_id})).scalar_one()
+        if n and not confirmed:                # assigned meanwhile
+            raise refuse(n)
         await c.execute(text('DELETE FROM pp_slot_state WHERE slot_id IN (SELECT s.id FROM pp_slot s JOIN pp_feeder f '
                              'ON f.id = s.feeder_id WHERE f.printer_id = :p)'), {'p': printer_id})
         await c.execute(text('DELETE FROM pp_slot_assignment WHERE slot_id IN (SELECT s.id FROM pp_slot s JOIN pp_feeder f '
@@ -345,6 +344,30 @@ async def delete_printer(printer_id: str, request: Request):
         await c.execute(text('UPDATE pp_event SET printer_id = NULL WHERE printer_id = :p'), {'p': printer_id})
         await c.execute(text('UPDATE pp_profile SET printer_id = NULL WHERE printer_id = :p'), {'p': printer_id})
         await c.execute(text('DELETE FROM pp_printer WHERE id = :p'), {'p': printer_id})
+
+
+@api.delete('/printers/{printer_id}', status_code=204, summary='Remove a printer; print history is kept')
+async def delete_printer(printer_id: str, request: Request):
+    who = _person(request)
+    await _printer(request, printer_id)
+    confirmed = request.query_params.get('confirm') == 'unassign'
+    count_open = text('SELECT COUNT(*) FROM pp_slot_assignment a JOIN pp_slot s ON s.id = a.slot_id JOIN pp_feeder f '
+                      'ON f.id = s.feeder_id WHERE f.printer_id = :p AND a.unassigned_at IS NULL')
+
+    def refuse(n):
+        return HTTPException(409, f'{n} spool(s) are assigned to this printer. Confirm to unassign them and remove it.')
+    if not confirmed:                          # asked first: a cancelled confirmation leaves monitoring running
+        async with _native(request).engine.connect() as c:
+            n = (await c.execute(count_open, {'p': printer_id})).scalar_one()
+        if n:
+            raise refuse(n)
+    svc = _svc(request)
+    await svc.stop_printer(printer_id)
+    try:
+        await _delete_printer_rows(request, printer_id, confirmed, count_open, refuse)
+    except BaseException:
+        await svc.restart(printer_id)           # not removed: monitor it again
+        raise
     store = _store(request)
     if store and store.has_secret(_secret_name(printer_id)):
         store.delete_secret(_secret_name(printer_id), who)
@@ -386,16 +409,17 @@ async def test_printer(printer_id: str, request: Request) -> dict:
     host = adapters.host_of(p.get('address') or '')
     port = urlsplit(p['address']).port or 80
     t = time.monotonic()
+    from services.printport_printers import netguard
     try:
-        ip = (await asyncio.get_running_loop().getaddrinfo(host, port))[0][4][0]
+        ip = await netguard.resolve(host, port)
         step('Resolve address', True, ip, t)
-    except OSError:
-        step('Resolve address', False, f'{host} does not resolve', t)
+    except netguard.BlockedAddress as exc:
+        step('Resolve address', False, str(exc), t)
         return {'ok': False, 'steps': steps}
     t = time.monotonic()
     tcp_port = 8883 if p['adapter'] == 'bambu-lan' else port
     try:
-        _, w = await asyncio.wait_for(asyncio.open_connection(host, tcp_port), 4)
+        _, w = await asyncio.wait_for(asyncio.open_connection(ip, tcp_port), 4)
         w.close()
         step('Reach printer', True, f'port {tcp_port} open', t)
     except (OSError, asyncio.TimeoutError):

@@ -13,7 +13,9 @@ This package lets a self-hosted application use its owner's ChatGPT plan through
 from services.printport_chatgpt import auth
 auth.configure(auth.AppIdentity(name='Thingport', file_format='thingport-chatgpt-credential',
                                 public_url_setting='THINGPORT_PUBLIC_URL', helper_template=None))
-token = await auth.TokenManager(store).access_token(provider_id)   # store implements auth.CredentialStore
+# person: the signed-in person making this request, from the host's own authentication: a plan serves only
+# the person who connected it, so a request without that person (or by anyone else) is refused
+token = await auth.TokenManager(store).access_token(provider_id, person=person)   # store implements auth.CredentialStore
 ```
 Then call `POST https://api.openai.com/v1/responses` with `store: false` and `stream: true`. Count only `response.completed` as success, and map failures with `errors.describe`.
 

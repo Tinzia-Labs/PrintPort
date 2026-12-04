@@ -158,19 +158,19 @@ export function initPrintersPage(ctx) {
         w.scanned && !list.length ? h('p', {class: 'small muted'}, `No ${w.brand.name} printer found on ${w.subnet}${others ? ` (${others} other printer${others > 1 ? 's' : ''} found)` : ''}. Try the IP address instead.`) : null,
         h('div', {class: 'center', style: 'margin-top:10px'}, h('button', {class: 'btn', type: 'button', disabled: w.busy, onclick: scan, html: icon('history') + (w.scanned ? 'Scan Again' : 'Scan network')})));
     } else {
-      const addr = h('input', {class: 'input mono', id: 'wz-address', value: w.address, placeholder: w.mode === 'host' ? 'printer.local' : adapter === 'bambu-lan' ? '192.168.10.60' : adapter === 'prusalink' ? '192.168.10.70' : '192.168.10.50:7125', oninput: e => { w.address = e.target.value; }});
+      const addr = h('input', {class: 'input mono', id: 'wz-address', value: w.address, placeholder: w.mode === 'host' ? 'printer.local' : adapter === 'bambu-lan' ? '192.168.10.60' : adapter === 'prusalink' ? '192.168.10.70' : '192.168.10.50:7125', oninput: e => { w.address = e.target.value; connectionChanged(e); }});
       body2 = h('div', {class: 'field'}, h('label', {for: 'wz-address'}, w.mode === 'host' ? 'Hostname' : 'IP address'), addr);
     }
     const creds = [];
     if (adapter === 'bambu-lan' && w.mode !== 'manual') creds.push(
       h('div', {class: 'grid-2', style: 'margin-top:10px'},
-        h('div', {class: 'field'}, h('label', {for: 'wz-serial'}, 'Serial number'), h('input', {class: 'input mono', id: 'wz-serial', value: w.serial, maxlength: 40, autocomplete: 'off', oninput: e => { w.serial = e.target.value.trim(); }})),
-        h('div', {class: 'field'}, h('label', {for: 'wz-secret'}, 'LAN access code'), h('input', {class: 'input mono', id: 'wz-secret', type: 'password', value: w.secret, maxlength: 40, autocomplete: 'off', oninput: e => { w.secret = e.target.value.trim(); }}))),
+        h('div', {class: 'field'}, h('label', {for: 'wz-serial'}, 'Serial number'), h('input', {class: 'input mono', id: 'wz-serial', value: w.serial, maxlength: 40, autocomplete: 'off', oninput: e => { w.serial = e.target.value.trim(); connectionChanged(e); }})),
+        h('div', {class: 'field'}, h('label', {for: 'wz-secret'}, 'LAN access code'), h('input', {class: 'input mono', id: 'wz-secret', type: 'password', value: w.secret, maxlength: 40, autocomplete: 'off', oninput: e => { w.secret = e.target.value.trim(); connectionChanged(e); }}))),
       h('p', {class: 'small faint'}, 'On the printer: Settings → Network (LAN mode on). The access code is stored encrypted and never shown again.'));
     if (adapter === 'prusalink' && w.mode !== 'manual') creds.push(
       h('div', {class: 'grid-2', style: 'margin-top:10px'},
-        h('div', {class: 'field'}, h('label', {for: 'wz-user'}, 'PrusaLink user'), h('input', {class: 'input', id: 'wz-user', value: w.username || 'maker', maxlength: 60, autocomplete: 'off', oninput: e => { w.username = e.target.value.trim(); }})),
-        h('div', {class: 'field'}, h('label', {for: 'wz-secret'}, 'Password'), h('input', {class: 'input', id: 'wz-secret', type: 'password', value: w.secret, maxlength: 60, autocomplete: 'off', oninput: e => { w.secret = e.target.value; }}))),
+        h('div', {class: 'field'}, h('label', {for: 'wz-user'}, 'PrusaLink user'), h('input', {class: 'input', id: 'wz-user', value: w.username || 'maker', maxlength: 60, autocomplete: 'off', oninput: e => { w.username = e.target.value.trim(); connectionChanged(e); }})),
+        h('div', {class: 'field'}, h('label', {for: 'wz-secret'}, 'Password'), h('input', {class: 'input', id: 'wz-secret', type: 'password', value: w.secret, maxlength: 60, autocomplete: 'off', oninput: e => { w.secret = e.target.value; connectionChanged(e); }}))),
       h('p', {class: 'small faint'}, 'Shown on the printer under Settings → Network → PrusaLink. Stored encrypted.'));
     const canDetect = w.brand && adapter !== 'anycubic-cloud' && (w.mode === 'manual' || (w.mode === 'discover' ? w.picked : w.address.trim()));
     const c2 = col(2, 'Connection Details', 'Enter the connection information for your printer.', seg, body2, ...creds,
@@ -228,9 +228,19 @@ export function initPrintersPage(ctx) {
     catch (e) { w.error = e.message; }
     w.busy = false; renderWizard();
   }
+  // a detection result belongs to the inputs it was made from: any change makes it stale
+  function connectionChanged(e) {
+    const w = st.wizard;
+    if (!w.detected) return;
+    w.detected = null; w.step = Math.min(w.step, 2);
+    const id = e.target.id, pos = e.target.selectionStart;
+    renderWizard();
+    const again = id && document.getElementById(id);
+    if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch { /* number/password */ } }
+  }
   async function detect() {
     const w = st.wizard; const adapter = adapterFor(w);
-    w.error = '';
+    w.error = ''; w.detected = null;
     if (adapter === 'manual') { w.detected = {adapter: 'manual', address: null, units: [], feeders: []}; w.step = 3; renderWizard(); return; }
     if (adapter === 'bambu-lan' && (!w.serial || !w.secret)) { w.error = 'Enter the serial number and LAN access code.'; renderWizard(); return; }
     w.busy = 'detect'; renderWizard();
@@ -268,14 +278,23 @@ export function initPrintersPage(ctx) {
     catch (e) { root().replaceChildren(h('div', {class: 'card empty'}, h('strong', {}, 'Printer not found'), h('p', {}, e.message), h('a', {class: 'btn', href: '#/printers'}, 'All printers'))); return; }
     st.detail = p;
     renderDetail();
+    // typing into the page's settings pauses the refresh, so unsaved edits are never replaced (Save or Cancel
+    // re-renders and resumes it)
+    if (!st.editWatch) {
+      st.editWatch = true;
+      root().addEventListener('input', e => {
+        if (st.detail && e.target.matches?.('input:not([type=checkbox]):not([type=radio]), select, textarea')) st.editing = true;
+      });
+    }
     if (query === 'test=1') runTest();
     st.timer = setInterval(async () => {
-      if (document.hidden || !location.hash.startsWith(`#/printers/${id}`)) return;
+      if (document.hidden || st.editing || !location.hash.startsWith(`#/printers/${id}`)) return;
       try { st.detail = {...await json('GET', `/printers/${encodeURIComponent(id)}`), _test: st.detail?._test}; st.assignments = await json('GET', '/assignments'); renderDetail(true); } catch { /* keep last */ }
     }, 15000);
   }
   function renderDetail(soft = false) {
     const p = st.detail; if (!p) return;
+    if (!soft) st.editing = false;
     const obs = p.live?.observation, err = p.live?.error;
     const status = !p.enabled ? ['plain', 'Paused'] : p.adapter === 'manual' ? ['plain', 'Manual'] : err ? ['bad', 'Offline'] : obs ? ['ok', 'Online'] : ['', 'Connecting'];
     const temps = obs?.temperatures || {};
@@ -524,7 +543,7 @@ export function initPrintersPage(ctx) {
     return h('article', {class: 'card pd-conn'}, h('div', {class: 'card-head'}, h('span', {html: icon('link', 'class="ico"')}).firstChild, h('h2', {}, 'Connection and camera')),
       h('div', {class: 'grid-2'}, field('pe-pname', 'Name', name), field('pe-pmodel', 'Model', model), field('pe-addr', 'Address', addr), field('pe-serial', 'Serial number', serial),
         field('pe-secret', p.adapter === 'bambu-lan' ? 'LAN access code' : 'Password', secret), field('pe-cam', 'Camera', camSel), field('pe-camurl', 'Camera URL (snapshot/MJPEG)', camUrl)),
-      h('div', {class: 'edit-actions'}, save, remove), status,
+      h('div', {class: 'edit-actions'}, save, h('button', {class: 'btn sm ghost', type: 'button', onclick: () => renderDetail()}, 'Discard changes'), remove), status,
       h('p', {class: 'small faint'}, `Added ${dateText(p.created_at)}. Credentials are stored encrypted and never displayed.`));
   }
 

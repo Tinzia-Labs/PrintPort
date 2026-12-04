@@ -118,7 +118,8 @@ def from_catalog(result: dict | None) -> tuple[list[dict], dict]:
 
 # -- 2. manufacturer page -----------------------------------------------------------------------
 _N = r'(\d{2,3}(?:[.,]\d)?)'
-_RANGE = rf'{_N}\s*(?:°\s*C|℃|C)?\s*(?:[-–~]|to)\s*{_N}'
+# Celsius only: a range followed by °F (or F) is not read (the lookahead also stops a shorter number match)
+_RANGE = rf'{_N}\s*(?:°\s*C|℃|C)?\s*(?:[-–~]|to)\s*{_N}(?![\d.,]|\s*°?\s*F\b)'
 PATTERNS: list[tuple[tuple[str, ...], re.Pattern]] = [
     (('nozzle_temp_min', 'nozzle_temp_max'), re.compile(
         rf'(?:nozzle|printing|print|extru\w*|hot\s*end)\s*temp\w*[^0-9]{{0,30}}{_RANGE}', re.I)),
@@ -209,6 +210,37 @@ def _norm(s: str) -> str:
     return re.sub(r'\s+', ' ', (s or '').replace('℃', '°C')).strip().lower()
 
 
+# A quote supports a field only when it names that field (English wording as on product pages).
+QUOTE_TERMS: dict[str, str] = {
+    'nozzle_temp_min': r'nozzle|print(?:ing)?\s*temp|extru|hot\s*end', 'nozzle_temp_max': r'nozzle|print(?:ing)?\s*temp|extru|hot\s*end',
+    'bed_temp_min': r'\bbed|plate|platform|build\s*surface', 'bed_temp_max': r'\bbed|plate|platform|build\s*surface',
+    'chamber_temp': r'chamber|enclosure|ambient', 'print_speed_min': r'speed', 'print_speed_max': r'speed',
+    'max_volumetric_speed': r'volumetric|flow', 'fan_min': r'\bfan|cooling', 'fan_max': r'\bfan|cooling',
+    'drying_temp': r'dry', 'drying_hours': r'dry', 'min_nozzle_diameter': r'nozzle',
+    'density': r'density|g\s*/\s*cm', 'diameter': r'diameter|\bø|\bdia\b', 'weight': r'weight|\bnet\b|\bkg\b',
+    'spool_weight': r'spool|reel|empty',
+}
+
+
+def _quote_names(key: str, quote: str) -> bool:
+    terms = QUOTE_TERMS.get(key)
+    return terms is None or re.search(terms, quote) is not None
+
+
+def _quote_states(key: str, value: float, quote: str) -> bool:
+    """The quote contains this exact number (a whole token, not a prefix of 65.5); a gram value may be quoted
+    in kilograms only when the quote says kg."""
+    if re.search(r'\d\s*°?\s*f\b', quote) and key.endswith(('_temp', '_temp_min', '_temp_max')):
+        return False
+    for tok in re.findall(r'(?<![\d.,])\d+(?:[.,]\d+)?(?![\d.,]*\d)', quote):
+        n = float(tok.replace(',', '.'))
+        if abs(n - value) < 1e-9:
+            return True
+        if key in ('weight', 'spool_weight', 'net_weight') and 'kg' in quote and abs(n * 1000 - value) < 1e-6:
+            return True
+    return False
+
+
 def verify_page_answer(raw: Any, text: str, url: str, wanted: list[str], model: str | None) -> tuple[list, list]:
     """Accept an AI page reading only where its quote is really in the page and contains the value."""
     page = _norm(text)
@@ -221,11 +253,9 @@ def verify_page_answer(raw: Any, text: str, url: str, wanted: list[str], model: 
         if value is None or len(quote) < 6 or quote.strip('…. ') not in page:
             rejected.append(key)
             continue
-        if FIELDS[key][2] == 'num':
-            shown = {f'{value:g}', f'{value:.1f}', f'{value:.0f}', f'{value / 1000:g}'}
-            if not any(re.search(rf'(?<![\d.]){re.escape(s)}(?![\d])', quote) for s in shown):
-                rejected.append(key)
-                continue
+        if FIELDS[key][2] == 'num' and not (_quote_names(key, quote) and _quote_states(key, value, quote)):
+            rejected.append(key)
+            continue
         f = finding(key, value, 'product-page', url=url, confidence='medium', model=model,
                     evidence=str(item.get('quote'))[:160], method='Read by AI from the page; quote checked')
         if f:

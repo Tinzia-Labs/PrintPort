@@ -19,6 +19,7 @@ from services.printport_inventory.core.extra_field_registry import (
     add_or_update_extra_field,
     extra_field_cache,
     get_extra_fields,
+    registry_lock,
     validate_extra_field,
     validate_extra_field_dict,
     validate_extra_field_value,
@@ -44,7 +45,16 @@ __all__ = [
 
 
 async def delete_extra_field(db: AsyncSession, entity_type: EntityType, key: str) -> None:
-    """Delete an extra field for a specific entity type."""
+    """Delete an extra field for a specific entity type.
+
+    The stored values are cleared first and the definition removed last: if a cleanup fails, the field still
+    exists and deleting it again finishes the job (never a missing definition with values left behind)."""
+    async with registry_lock():
+        extra_field_cache.pop(entity_type, None)
+        await _delete(db, entity_type, key)
+
+
+async def _delete(db: AsyncSession, entity_type: EntityType, key: str) -> None:
     extra_fields = await get_extra_fields(db, entity_type)
 
     # Check if the field exists
@@ -52,14 +62,6 @@ async def delete_extra_field(db: AsyncSession, entity_type: EntityType, key: str
         raise ItemNotFoundError(f"Extra field with key {key} does not exist.")
 
     extra_fields = [field for field in extra_fields if field.key != key]
-
-    setting_def = parse_setting(f"extra_fields_{entity_type.name}")
-    await db_setting.update(db=db, definition=setting_def, value=json.dumps(jsonable_encoder(extra_fields)))
-
-    # Update cache
-    extra_field_cache[entity_type] = extra_fields
-
-    logger.info("Deleted extra field %r for entity type %r.", key, entity_type.name)
 
     if entity_type == EntityType.vendor:
         await db_vendor.clear_extra_field(db, key)
@@ -69,6 +71,12 @@ async def delete_extra_field(db: AsyncSession, entity_type: EntityType, key: str
         await db_spool.clear_extra_field(db, key)
     else:
         raise ValueError(f"Unknown entity type {entity_type.name}.")
+
+    setting_def = parse_setting(f"extra_fields_{entity_type.name}")
+    await db_setting.update(db=db, definition=setting_def, value=json.dumps(jsonable_encoder(extra_fields)))
+    extra_field_cache[entity_type] = extra_fields
+
+    logger.info("Deleted extra field %r for entity type %r.", key, entity_type.name)
 
 
 async def populate_with_defaults(db: AsyncSession, entity_type: EntityType, existing: dict[str, str]) -> None:

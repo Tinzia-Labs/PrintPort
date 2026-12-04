@@ -134,6 +134,8 @@ async def update(
             # in the patch are touched, and a null value means the vendor has no value for
             # that field, so its row is dropped and not re-added — that is how a value that
             # has been set gets cleared.
+            if v is None:              # "extra": null changes nothing (there are no keys to merge)
+                continue
             vendor.extra = [f for f in vendor.extra if f.key not in v]
             vendor.extra.extend([models.VendorField(key=k, value=v) for k, v in v.items() if v is not None])
         else:

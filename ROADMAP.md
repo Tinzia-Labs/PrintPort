@@ -7,7 +7,11 @@ Printport is in beta (0.9). Planned, in rough order:
   Bambu Lab certificate pinning (trust on first use) instead of unverified LAN TLS.
 - **Hardware pictures:** more bundled photos with redistributable licences (manufacturer permission requests are
   pending); community contributions under the rules in `services/printport/static/hardware/SOURCES.md`.
-- **Cryptographic agility and post-quantum readiness** (assessment: `docs/SECURITY-CRYPTO.md`):
+- **Bundled database image:** decide between the official PostgreSQL image (shipped) and a derived image with a
+  rebuilt `gosu` (Debian, drop-in) or an ICU-initialised Alpine variant (new installations); measurements and
+  trade-offs in `docs/VULNERABILITIES.md`.
+- **Cryptographic agility and post-quantum readiness** (assessment: `docs/SECURITY-CRYPTO.md`). Printport is not
+  post-quantum secure as a whole today: only outbound TLS key exchange is hybrid post-quantum.
   - keep hybrid post-quantum TLS key exchange (X25519MLKEM768, already used for outbound connections) with a CI
     check on the bundled OpenSSL; reverse-proxy guidance for inbound HTTPS;
   - versioned credential envelope (`pp2`, AES-256-GCM with key identifiers and row binding) read support first,

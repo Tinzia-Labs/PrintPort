@@ -43,7 +43,13 @@ from services.printport_inventory.core.database.utils import (
     parse_nested_field,
 )
 from services.printport_inventory.core.exceptions import ItemCreateError, ItemNotFoundError, SpoolMeasureError
-from services.printport_inventory.core.extra_field_registry import EntityType, ExtraField, ExtraFieldType, get_extra_fields
+from services.printport_inventory.core.extra_field_registry import (
+    EntityType,
+    ExtraField,
+    ExtraFieldType,
+    get_extra_fields,
+    validate_extra_field_value,
+)
 from services.printport_inventory.core.math import weight_from_length
 from services.printport_inventory.core.tags import normalize_uid
 from services.printport_inventory.core.ws import websocket_manager
@@ -1091,6 +1097,8 @@ async def update(
             # in the patch are touched, and a null value means the spool has no value for
             # that field, so its row is dropped and not re-added — that is how a value that
             # has been set gets cleared.
+            if v is None:              # "extra": null changes nothing (there are no keys to merge)
+                continue
             spool.extra = [f for f in spool.extra if f.key not in v]
             spool.extra.extend([models.SpoolField(key=k, value=v) for k, v in v.items() if v is not None])
         else:
@@ -1392,7 +1400,11 @@ async def rename_field_value(
             raise ValueError(f"A location can be at most {LOCATION_MAX_LENGTH} characters.")
         stmt = sqlalchemy.update(models.Spool).where(models.Spool.location == value).values(location=new_value)
     elif field.startswith(EXTRA_FIELD_PREFIX):
-        field_key = _extra_field_key(await get_extra_fields(db, EntityType.spool), field)
+        spool_fields = await get_extra_fields(db, EntityType.spool)
+        field_key = _extra_field_key(spool_fields, field)
+        # The replacement must be a value an ordinary spool update would accept (e.g. one of the choices).
+        definition = next(f for f in spool_fields if f.key == field_key)
+        validate_extra_field_value(definition, json.dumps(new_value, ensure_ascii=False))
         # Match on the DB-decoded scalar, so which JSON encoding wrote the value doesn't matter;
         # store the new one the way the rest of the API does.
         stmt = (

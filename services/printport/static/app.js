@@ -588,9 +588,12 @@ function envGuidance(u) {
     h('div', {class: 'small faint'}, mats),
     h('div', {class: 'small faint'}, 'Relative humidity is not the moisture in the filament.'));
 }
+// An open desiccant form survives the 15-second refresh: its draft is kept per printer and unit.
+const envDrafts = new Map();
 function envDesiccant(u) {
   const d = u.desiccant;
   if (!d) return null;
+  const draftKey = `${u.printer_id}:${u.unit}`;
   const txt = d.state === 'no_record' ? 'No replacement logged yet'
     : `${d.last_action === 'regenerated' ? 'Regenerated' : 'Replaced'} ${fmtDate(d.last_at)} · ${d.state === 'overdue' ? `overdue by ${fmtDays(-d.days_left)}` : `next in ${fmtDays(d.days_left)}`}`;
   const pill = {overdue: ['warn', 'Overdue'], due_soon: ['warn', 'Due soon'], ok: ['ok', 'OK'], no_record: ['plain', 'Not tracked']}[d.state] || ['plain', d.state];
@@ -601,6 +604,17 @@ function envDesiccant(u) {
     h('input', {class: 'input', name: 'date', type: 'date', 'aria-label': 'Date', value: new Date().toISOString().slice(0, 10), max: new Date().toISOString().slice(0, 10)}),
     h('input', {class: 'input', name: 'note', maxlength: '300', placeholder: 'Note (optional)', 'aria-label': 'Note'}),
     h('button', {class: 'btn sm primary', type: 'submit'}, 'Save'), status);
+  const draft = envDrafts.get(draftKey);
+  if (draft) {
+    form.hidden = !draft.open;
+    for (const k of ['action', 'date', 'note']) if (draft[k] !== undefined) form.elements[k].value = draft[k];
+    if (draft.focus && form.elements[draft.focus]) setTimeout(() => form.elements[draft.focus]?.focus(), 0);
+  }
+  const keep = () => envDrafts.set(draftKey, {...envDrafts.get(draftKey), open: !form.hidden,
+    action: form.elements.action.value, date: form.elements.date.value, note: form.elements.note.value});
+  form.addEventListener('input', keep); form.addEventListener('change', keep);
+  form.addEventListener('focusin', e => { keep(); envDrafts.get(draftKey).focus = e.target.name || null; });
+  form.addEventListener('focusout', e => { if (e.relatedTarget && !form.contains(e.relatedTarget) && envDrafts.get(draftKey)) envDrafts.get(draftKey).focus = null; });
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const f = new FormData(form), day = f.get('date'), today = new Date().toISOString().slice(0, 10);
@@ -610,14 +624,14 @@ function envDesiccant(u) {
       const r = await fetch('/api/printport/v1/environment/maintenance', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Printport-Request': '1'},
         body: JSON.stringify({printer_id: u.printer_id, unit: u.unit, action: f.get('action'), note: f.get('note') || null, at})});
       if (!r.ok) { let m = 'Not saved'; try { m = (await r.json()).detail || m; } catch {} throw new Error(typeof m === 'string' ? m : 'Not saved'); }
-      status.textContent = 'Saved.'; envMaint = null; live.tick();
+      status.textContent = 'Saved.'; envDrafts.delete(draftKey); envMaint = null; live.tick();
     } catch (err) { status.textContent = err.message; }
   });
   const hist = h('details', {class: 'env-log'}, h('summary', {class: 'small'}, 'Desiccant history'));
   hist.addEventListener('toggle', () => { if (hist.open) renderMaintenance(hist, u); });
   box.append(h('div', {class: 'env-desiccant-head'}, h('span', {class: 'eyebrow'}, 'Desiccant'), h('span', {class: `pill ${pill[0]}`}, pill[1]),
       h('span', {class: 'small', title: d.interval_days ? `Every ${d.interval_days} days` : ''}, txt), h('span', {class: 'grow'}),
-      h('button', {class: 'btn sm ghost', type: 'button', onclick: () => { form.hidden = !form.hidden; }}, 'Log')),
+      h('button', {class: 'btn sm ghost', type: 'button', onclick: () => { form.hidden = !form.hidden; if (form.hidden) envDrafts.delete(draftKey); else keep(); }}, 'Log')),
     form, hist);
   return box;
 }
@@ -641,16 +655,20 @@ async function renderMaintenance(host, u) {
       if (r.ok) { envMaint = null; live.tick(); renderMaintenance(host, u); } else list.prepend(h('p', {class: 'faint'}, 'Not deleted (administrator session needed).'));
     }}, 'Delete')));
 }
+let envHistoryTicket = 0;
 async function loadEnvHistory(force) {
   const pid = dashboard?.printer?.printer_id;
   if (!pid) return;
   const key = `${pid}:${envHours}`;
   if (!force && key === envHistoryKey && Date.now() - envHistoryAt < 60000) { renderEnvChart(); return; }
-  envHistoryKey = key; envHistoryAt = Date.now();
-  try { envHistory = await getJSON(`/api/printport/v1/environment/history?printer_id=${encodeURIComponent(pid)}&hours=${envHours}&points=240`); }
-  catch { envHistory = null; }
-  try { envMaint = await getJSON(`/api/printport/v1/environment/maintenance?printer_id=${encodeURIComponent(pid)}&limit=50`); }
-  catch { envMaint = null; }
+  const ticket = ++envHistoryTicket;
+  let hist = null, maint = null;          // kept local until both answer, published only if still current
+  try { hist = await getJSON(`/api/printport/v1/environment/history?printer_id=${encodeURIComponent(pid)}&hours=${envHours}&points=240`); }
+  catch { hist = null; }
+  try { maint = await getJSON(`/api/printport/v1/environment/maintenance?printer_id=${encodeURIComponent(pid)}&limit=50`); }
+  catch { maint = null; }
+  if (ticket !== envHistoryTicket || `${dashboard?.printer?.printer_id}:${envHours}` !== key) return;
+  envHistory = hist; envMaint = maint; envHistoryKey = key; envHistoryAt = Date.now();
   renderEnvChart();
 }
 function renderEnvChart() {
@@ -788,7 +806,7 @@ $('light-toggle')?.addEventListener('click', async () => {
     const r = await fetch(`/api/printport/v1/printers/${encodeURIComponent(pid)}/light`, {method: 'PUT', headers: {'Content-Type': 'application/json', 'X-Printport-Request': '1'}, body: JSON.stringify({on: !L.on})});
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof body.detail === 'string' ? body.detail : `Request failed (${r.status})`);
-    dashboard.printer.light = body; $('light-note').textContent = '';
+    if (dashboard?.printer?.printer_id === pid) { dashboard.printer.light = body; $('light-note').textContent = ''; }
   } catch (e) { $('light-note').textContent = e.message; }
   finally { lightBusy = false; renderLight(); }
 });

@@ -139,7 +139,7 @@ OPS: dict[str, tuple[str, str, object]] = {
     'GET /api/ai/routing': ('AI providers and routing', 'Per-task routing and fallbacks', None),
     'PUT /api/ai/routing': ('AI providers and routing', 'Save per-task routing (billed fallback needs explicit opt-in)', {
         'default_provider': 'provider id', 'tasks': {'photo': 'provider id', 'specs': 'provider id'},
-        'fallbacks': ['provider id'], 'billed_fallback': {}}),
+        'fallbacks': ['provider id']}),
     'GET /api/ai/history': ('AI providers and routing', 'Recent AI requests (metadata only)', None),
     'GET /api/ai/stats': ('AI providers and routing', 'Request counts, latency and failures per provider', None),
     'GET /api/ai/chatgpt/methods': ('AI providers and routing', 'Available ChatGPT sign-in methods', None),
@@ -271,19 +271,33 @@ def documented_routes(app) -> list[APIRoute]:
 
 def build(app, version: str) -> dict:
     global _cache
-    if _cache is not None and _cache['info']['version'] == version:
+    from services.printport import auth as pp_auth, config
+    mode = config.auth_mode()
+    if _cache is not None and _cache['info']['version'] == version and _cache.get('x-auth-mode') == mode:
         return _cache
+    access = {
+        'local': 'They need the signed-in administrator session (cookie `printport_session`).',
+        'none': 'This installation runs without sign-in (no-login mode): they are open to the approved networks; '
+                'sensitive operations need the administrator unlock (cookie `printport_admin`) once an account exists.',
+        'authentik': 'They need a session of the Authentik outpost in front of Printport; Printport validates it with '
+                     'the outpost on every request.'}[mode]
     spec = get_openapi(title=TITLE, version=version, routes=documented_routes(app), description=(
-        'The endpoints the Printport web app uses. They need the signed-in administrator session (cookie '
-        '`printport_session`); requests that change data must also send `X-Printport-Request: 1`. API tokens are '
+        'The endpoints the Printport web app uses. ' + access + ' Requests that change data must also send '
+        '`X-Printport-Request: 1` from the configured origin. API tokens are '
         'not accepted here: use the Printport API or the Spoolman-compatible API for integrations.\n\n'
         'Not available through any API: printer commands other than the chamber light, RFID programming and '
         'automatic filament deductions.\n\nNot implemented yet: ' + '; '.join(NOT_YET) + '.'))
     spec['servers'] = [{'url': '/'}]
     spec['tags'] = [{'name': n, 'description': d} for n, d in TAGS]
+    spec['x-auth-mode'] = mode
     spec.setdefault('components', {})['securitySchemes'] = {
-        'session': {'type': 'apiKey', 'in': 'cookie', 'name': 'printport_session',
-                    'description': 'Signed-in administrator session'}}
+        'local': {'session': {'type': 'apiKey', 'in': 'cookie', 'name': 'printport_session',
+                              'description': 'Signed-in administrator session'}},
+        'none': {'adminUnlock': {'type': 'apiKey', 'in': 'cookie', 'name': 'printport_admin',
+                                 'description': 'Administrator unlock (no-login mode, sensitive operations only)'}},
+        'authentik': {'proxySession': {'type': 'apiKey', 'in': 'cookie', 'name': 'authentik_proxy',
+                                       'description': 'Session of the Authentik outpost; the cookie name follows the '
+                                                      'outpost configuration'}}}[mode]
     public = {'GET /api/auth/session', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout'}
     for path, item in spec['paths'].items():
         for method, op in item.items():
@@ -291,8 +305,14 @@ def build(app, version: str) -> dict:
             tag, summary, example = OPS.get(key, ('Undocumented', op.get('summary', ''), None))
             op['tags'] = [tag]
             op['summary'] = summary
-            if key not in public:
+            if key in public:
+                pass
+            elif mode == 'local':
                 op['security'] = [{'session': []}]
+            elif mode == 'authentik':
+                op['security'] = [{'proxySession': []}]
+            else:
+                op['security'] = [{'adminUnlock': []}] if pp_auth.is_sensitive(method.upper(), path) else []
             if method in ('post', 'put', 'patch', 'delete') and key not in public:
                 op.setdefault('parameters', []).append({'name': 'X-Printport-Request', 'in': 'header', 'required': True,
                                                         'schema': {'type': 'string', 'enum': ['1']},
@@ -302,6 +322,7 @@ def build(app, version: str) -> dict:
                     'schema': {'type': 'object'}, 'example': example}}}
             elif key == 'POST /api/uploads':
                 op['requestBody'] = {'required': True, 'content': {
-                    t: {'schema': {'type': 'string', 'format': 'binary'}} for t in ('image/jpeg', 'image/png', 'image/webp')}}
+                    t: {'schema': {'type': 'string', 'format': 'binary'}}
+                    for t in ('image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif')}}
     _cache = spec
     return spec

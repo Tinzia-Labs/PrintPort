@@ -155,7 +155,7 @@
         }
         const items = chosen.map(([key, s]) => {
           const raw = s.input.value.trim();
-          const value = s.input.type === 'number' ? Number(raw) : raw;
+          const value = s.input.type === 'number' ? (raw === '' ? NaN : Number(raw)) : raw;   // blank is not 0
           const edited = raw !== s.original;
           const p = s.p;
           return {key, value, edited, overwrite: manual.has(key), source: {source: p.source, url: p.url, model: p.model, confidence: p.confidence,

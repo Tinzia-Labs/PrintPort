@@ -19,6 +19,29 @@ only FFmpeg and tini; the database moved to the newest PostgreSQL 16 minor relea
 PostgreSQL image would show fewer findings, but it supports only C/POSIX collation (no locale-aware sorting), so it
 was not chosen.
 
+## The two critical findings in the database image
+
+| CVE | Package | What it is | Applies to Printport? | Fix status |
+|-----|---------|------------|-----------------------|------------|
+| CVE-2026-6653 | libxml2 2.9.14 (Debian 13) | Use-after-free in `xmlParseInternalSubset` when parsing a crafted XML document with a DTD (denial of service) | **Limited.** PostgreSQL uses libxml2 only for its `xml` type and XML functions. Printport never calls them, and only Printport (its own credentials, private Compose network, no published port) can connect, so the crafted document would have to come from an already authenticated database user. | No Debian fix yet; follows Debian security updates via new official image digests (Dependabot) |
+| CVE-2025-68121 | Go standard library 1.24.6 inside `gosu` | `crypto/tls` certificate validation during session resumption | **Not reachable.** `gosu` runs once at container start to drop root privileges and then executes `postgres`; it makes no TLS or network connections. | Fixed in Go 1.24.13 / 1.25.7; resolved when the official image rebuilds `gosu`, or by the rebuilt `gosu` evaluated below |
+
+## Database image options evaluated (2026-12-04, same Trivy database)
+
+| Option | Critical | High | Compatibility with existing volumes | Notes |
+|--------|---------:|-----:|-------------------------------------|-------|
+| `postgres:16.16-trixie` (official, **shipped**) | 2 | 98 | reference | Debian 13 glibc collation |
+| `postgres:16.16-bookworm` (official) | 4 | 132 | same glibc family as older installs | more findings |
+| `postgres:16.16-alpine3.23` (official) | 1 | 39 | **not drop-in**: musl has no locale collation; a volume created by a Debian image must be moved with dump/restore | 26 of its findings are the same outdated `gosu` |
+| Official trixie image + `gosu` rebuilt with Go 1.26.11 + GnuPG removed + Debian updates | 1 | 64 | **drop-in**: identical PostgreSQL binaries and glibc; verified on an existing volume (no collation warning) | would be a third published image (`printport-db`) to maintain; the remaining findings have no Debian fix |
+| Official Alpine image + rebuilt `gosu` + `apk upgrade`, initialised with ICU (`--locale-provider=icu --icu-locale=und`) | 0 | 0 | **new installations only**; existing Debian-created volumes need dump/restore (`docs/BACKUP.md`), never a volume swap | Printport's PostgreSQL test suite passes; locale-aware ordering through ICU; also a third published image |
+
+Releases newer than 16.16 or other PostgreSQL majors would need `pg_upgrade` for existing data and are not
+considered for this release. Hardened third-party images (for example Chainguard) are not used: they are not the
+official PostgreSQL distribution, the free tier offers only the newest major version (no PostgreSQL 16 line), and their data layout and entry
+point differ. The choice between the shipped image and a derived one is a maintainer decision recorded in the
+roadmap; until then the official image is used unchanged.
+
 ## Mitigations that apply to the database image
 
 - The database has **no published ports**; only containers on the Compose project's private network reach it, and
@@ -148,4 +171,3 @@ was not chosen.
 | High | CVE-2026-78409 | util-linux | 2.41.5-0+deb13u1 | none yet | util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks | A3 |
 | High | CVE-2026-78410 | util-linux | 2.41.5-0+deb13u1 | none yet | util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redire | A3 |
 | High | CVE-2026-124851 | zstd | 1.5.7+dfsg-1 | 1.5.7+dfsg-1+deb13u1 | zstd: Zstandard Information Disclosure via Uninitialized Buffer | A11 |
-

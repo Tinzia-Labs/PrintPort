@@ -209,12 +209,17 @@ async def update(
             # the patch are touched, and a null value means the filament has no value for
             # that field, so its row is dropped and not re-added — that is how a value that
             # has been set gets cleared.
+            if v is None:              # "extra": null changes nothing (there are no keys to merge)
+                continue
             filament.extra = [f for f in filament.extra if f.key not in v]
             filament.extra.extend([models.FilamentField(key=k, value=v) for k, v in v.items() if v is not None])
         elif k == "multi_color_direction":
             filament.multi_color_direction = v.value if v is not None else None
         else:
             setattr(filament, k, v)
+    if filament.color_hex is not None and filament.multi_color_hexes is not None:
+        await db.rollback()
+        raise ValueError("A filament has either a single colour or several colours, not both.")
     await db.commit()
     # A spool's response embeds its filament and carries values derived from it
     # (remaining_length, and the initial_weight/price fall-backs), so this edit changed
@@ -304,11 +309,10 @@ async def find_by_color(
 
     matched_ids: list[int] = []
     for filament_id, color_hex, multi_color_hexes in rows:
-        if color_hex is not None:
-            colors = [color_hex]
-        elif multi_color_hexes is not None:
-            colors = multi_color_hexes.split(",")
-        else:
+        # both may be set on an older row: every stored colour counts
+        colors = ([color_hex] if color_hex is not None else []) + \
+            (multi_color_hexes.split(",") if multi_color_hexes is not None else [])
+        if not colors:
             continue
 
         for color in colors:

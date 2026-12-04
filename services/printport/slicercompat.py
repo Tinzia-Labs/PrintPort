@@ -132,5 +132,9 @@ def apply_fixes(fmt: str, data: dict, report: dict, keys: list[str], notes_key: 
         text = ' '.join(f'Compatibility correction approved in Printport for {source(fmt)["label"]}: {a["key"]} {a["from"]} -> {a["to"]} '
                         f'(accepted range {a["range"]}). The Printport profile itself is unchanged.' for a in applied)
         prev = out.get(notes_key)
-        out[notes_key] = f'{prev}\n{text}' if isinstance(prev, str) and prev else text
+        if isinstance(prev, list):            # OrcaSlicer filament notes are a per-extruder list: keep the shape
+            first = prev[0] if prev and isinstance(prev[0], str) else ''
+            out[notes_key] = [f'{first}\n{text}' if first else text, *prev[1:]]
+        else:
+            out[notes_key] = f'{prev}\n{text}' if isinstance(prev, str) and prev else text
     return out, applied

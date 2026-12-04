@@ -142,9 +142,13 @@ def happy_hare_units(mmu: dict, machine: dict | None = None) -> list[dict]:
     bounds = []
     if isinstance(machine, dict) and _num(machine.get('num_units')):
         start = 0
-        for u in range(int(_num(machine['num_units']))):
+        # device-reported counts are bounded: at most 16 units, gates within the 64 read above
+        for u in range(max(0, min(int(_num(machine['num_units'])), 16))):
             unit = machine.get(f'unit_{u}') or {}
             count = int(_num(unit.get('num_gates')) or 0)
+            if count < 0 or start + count > len(gates):
+                bounds = []                        # does not describe these gates: one unit holds them all
+                break
             bounds.append((_text(unit.get('name')) or f'MMU {u + 1}', start, start + count))
             start += count
     if not bounds or bounds[-1][2] != len(gates):

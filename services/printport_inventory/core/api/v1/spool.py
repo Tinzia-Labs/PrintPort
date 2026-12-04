@@ -439,6 +439,8 @@ async def notify_any(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         websocket_manager.disconnect(("spool",), websocket)
 
 
@@ -703,7 +705,7 @@ async def rename_field_value(
     ],
     body: RenameFieldValueParameters,
 ) -> JSONResponse:
-    logger.info('Renaming spool %s "%s" to "%s"', field, body.value, body.new_value)
+    logger.info('Renaming a spool %s value', field[:80])           # values can be personal: never logged
     try:
         updated = await spool.rename_field_value(
             db=db,
@@ -750,6 +752,8 @@ async def notify(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         websocket_manager.disconnect(("spool", str(spool_id)), websocket)
 
 
@@ -817,7 +821,8 @@ async def create(  # noqa: ANN201
         "Update any attribute of a spool. "
         "Only fields specified in the request will be affected. "
         "remaining_weight and used_weight can't be set at the same time. "
-        "If extra is set, all existing extra fields will be removed and replaced with the new ones."
+        "Extra fields are merged by key: only the keys given change, a null value clears that field, "
+        "and `extra: null` changes nothing."
     ),
     response_model_exclude_none=True,
     response_model=Spool,

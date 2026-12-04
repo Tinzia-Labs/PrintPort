@@ -1,5 +1,5 @@
 // Two-factor setup shared by the sign-in page (required by policy) and Settings → Users.
-// Classic script: window.PrintportMFA.enrol(host, {password, onDone}) and .showCodes(host, codes, onDone).
+// Classic script: window.PrintportMFA.enrol(host, {password, code, onDone}) and .showCodes(host, codes, onDone).
 (() => {
   const W = {'Content-Type': 'application/json', 'X-Printport-Request': '1'};
   const post = async (url, body) => {
@@ -68,10 +68,10 @@
       done));
   }
 
-  async function enrol(host, {password, onDone, onCancel} = {}) {
+  async function enrol(host, {password, code: current, onDone, onCancel} = {}) {
     const status = el('p', {class: 'small bad-text', role: 'alert'});
     let start;
-    try { start = await post('/api/auth/mfa/begin', {password}); }
+    try { start = await post('/api/auth/mfa/begin', current ? {password, code: current} : {password}); }
     catch (e) { host.replaceChildren(el('p', {class: 'small bad-text', role: 'alert'}, e.message)); onCancel?.(e); return; }
     const code = el('input', {class: 'input mono mfa-code', id: 'mfa-enrol-code', inputmode: 'numeric', autocomplete: 'one-time-code',
       maxlength: 7, pattern: '[0-9 ]*', placeholder: '123456', 'aria-label': '6-digit code from the app'});

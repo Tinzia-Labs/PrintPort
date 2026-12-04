@@ -1,0 +1,90 @@
+"""Printer connections go only to checked addresses, at connection time (DNS rebinding, IPv4-mapped IPv6)."""
+import asyncio
+import ipaddress
+import socket
+import unittest
+from unittest.mock import patch
+
+import httpx
+
+from services.printport_printers import adapters, netguard
+
+
+def answers(*ips):
+    async def getaddrinfo(host, port, **kw):
+        return [(socket.AF_INET6 if ':' in ip else socket.AF_INET, socket.SOCK_STREAM, 6, '', (ip, port)) for ip in ips]
+    return getaddrinfo
+
+
+class Capture(httpx.AsyncBaseTransport):
+    def __init__(self):
+        self.seen = []
+
+    async def handle_async_request(self, request):
+        self.seen.append(request)
+        return httpx.Response(200, json={'result': {}})
+
+
+class NetGuardTests(unittest.TestCase):
+    def test_blocked_addresses(self):
+        for ip in ('127.0.0.1', '169.254.169.254', '172.17.0.1', '0.0.0.0', '::1', 'fe80::1', '::ffff:172.16.0.1',
+                   '::ffff:127.0.0.1', '::ffff:169.254.169.254', '2002:7f00:1::1', '224.0.0.1', '240.0.0.1'):
+            self.assertTrue(netguard.blocked(ipaddress.ip_address(ip)), ip)
+        for ip in ('192.168.10.50', '10.0.0.7', 'fd00::7', '::ffff:192.168.10.50'):
+            self.assertFalse(netguard.blocked(ipaddress.ip_address(ip)), ip)
+
+    def test_saving_rejects_ipv4_mapped_container_address(self):
+        with self.assertRaises(ValueError):
+            adapters.check_address('http://[::ffff:172.16.0.1]:7125')
+
+    def test_rebinding_is_refused_at_connection_time(self):
+        inner = Capture()
+
+        async def run():
+            loop = asyncio.get_running_loop()
+            async with httpx.AsyncClient(transport=netguard.GuardedTransport(inner)) as c:
+                with patch.object(loop, 'getaddrinfo', answers('192.168.10.50')):
+                    r = await c.get('http://printer.example:7125/printer/info')
+                    self.assertEqual(r.status_code, 200)
+                with patch.object(loop, 'getaddrinfo', answers('127.0.0.1')):
+                    with self.assertRaises(netguard.BlockedAddress):
+                        await c.get('http://printer.example:7125/printer/info')
+                with patch.object(loop, 'getaddrinfo', answers('192.168.10.50', '169.254.169.254')):
+                    with self.assertRaises(httpx.ConnectError):
+                        await c.get('https://printer.example/api/v1/status')
+                with patch.object(loop, 'getaddrinfo', answers('192.168.10.51')):
+                    await c.get('https://printer.example/api/v1/status')
+        asyncio.run(run())
+        self.assertEqual(len(inner.seen), 2)
+        first, tls = inner.seen
+        self.assertEqual((first.url.host, first.url.port, first.headers['host']), ('192.168.10.50', 7125, 'printer.example:7125'))
+        self.assertEqual((tls.url.host, tls.headers['host'], tls.extensions.get('sni_hostname')),
+                         ('192.168.10.51', 'printer.example', 'printer.example'))
+
+    def test_literal_addresses_are_checked_without_dns(self):
+        inner = Capture()
+
+        async def run():
+            async with httpx.AsyncClient(transport=netguard.GuardedTransport(inner)) as c:
+                with self.assertRaises(netguard.BlockedAddress):
+                    await c.get('http://[::ffff:127.0.0.1]:7125/')
+                await c.get('http://192.168.10.50:7125/')
+        asyncio.run(run())
+        self.assertEqual(len(inner.seen), 1)
+
+    def test_creality_and_bambu_sockets_use_the_checked_address(self):
+        from services.printport_cfs.creality import CrealityStatusClient
+        from services.printport_printers import bambu
+
+        async def run():
+            loop = asyncio.get_running_loop()
+            with patch.object(loop, 'getaddrinfo', answers('127.0.0.1')):
+                with self.assertRaises(netguard.BlockedAddress):
+                    await CrealityStatusClient('http://printer.example:7125').observation()
+                with self.assertRaises(netguard.BlockedAddress):
+                    await bambu.fetch_report('printer.example', 'SYNTHETIC0001', 'code', timeout=2)
+        asyncio.run(run())
+
+
+if __name__ == '__main__':
+    unittest.main()

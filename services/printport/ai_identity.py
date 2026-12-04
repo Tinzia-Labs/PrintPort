@@ -63,4 +63,3 @@ def peek() -> dict | None:
     nothing personal is shown and no plan is used)."""
     done = _resolved.get()
     return done[0] if done is not None else None
-

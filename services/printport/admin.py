@@ -5,7 +5,7 @@
     docker compose exec -it printport printport-admin reset-password <username>
     docker compose exec printport printport-admin reset-mfa <username>     # lost authenticator and recovery codes
     docker compose exec printport printport-admin import-spoolman --source postgresql://user@host/spoolman \\
-        [--source-password-file FILE | --source-password-stdin] [--yes]
+        [--source-password-file FILE | --source-password-stdin] [--yes] [--resync]
 
 Passwords are read interactively (never from arguments) or from a file given with
 ``--password-file``. Uses the same database configuration as the application.
@@ -116,7 +116,7 @@ async def status(args) -> int:
     finally:
         await engine.dispose()
     u = make_url(url) if isinstance(url, str) else url
-    print(json.dumps({'version': config.build_info(), 'database': f'{u.host or "local"}/{u.database}', 'schema': compat,
+    print(json.dumps({'version': config.build_info(), 'database': u.get_backend_name(),   # no host names in output 'schema': compat,
                       'inventory_authority': (authority or {}).get('mode'), 'counts': counts,
                       'administrators': users, 'auth': config.auth_mode()}, indent=1, default=str))
     return 0
@@ -126,23 +126,34 @@ async def import_spoolman(args) -> int:
     """Copy an existing Spoolman database into an empty Printport installation."""
     from services.printport_inventory import engine as eng, migrate
     source = make_url(args.source)
+    if source.password:
+        print('Do not put the password in --source (other programs and the shell history can read command lines). '
+              'Use --source-password-file or --source-password-stdin.', file=sys.stderr)
+        return 2
     if source.drivername in ('postgresql', 'postgres'):
         source = source.set(drivername='postgresql+asyncpg')
     elif source.drivername == 'sqlite':
         source = source.set(drivername='sqlite+aiosqlite')
     if args.source_password_file:
-        source = source.set(password=Path(args.source_password_file).read_text().strip())
+        source = source.set(password=Path(args.source_password_file).read_text().rstrip('\r\n'))
     elif args.source_password_stdin:
-        source = source.set(password=sys.stdin.readline().rstrip('\n'))
-        args.yes = True   # stdin is consumed by the password
+        if not args.yes:
+            # stdin carries the password, so there is no prompt: the operator confirms with --yes instead.
+            print('--source-password-stdin requires --yes: stop Spoolman (or every program writing to it) first, '
+                  'so the copy is final.', file=sys.stderr)
+            return 2
+        source = source.set(password=sys.stdin.readline().rstrip('\r\n'))
     target = _target()
-    if not args.yes:
+    if args.yes:
+        print('Importing: Spoolman (and every program writing to it) must be stopped so the copy is final. '
+              'The Spoolman database is only read.', file=sys.stderr)
+    else:
         print('Stop Spoolman (or every program writing to it) before importing, so the copy is final.\n'
               'The Spoolman database is only read. Continue? [y/N] ', end='', flush=True)
         if sys.stdin.readline().strip().lower() not in ('y', 'yes'):
             return 1
     try:
-        copied = await migrate.copy(source, target, note='imported from Spoolman')
+        copied = await migrate.copy(source, target, resync=args.resync, note='imported from Spoolman')
         check = await migrate.reconcile(source, target)
     except migrate.MigrationError as exc:
         print('IMPORT REFUSED: ' + str(exc), file=sys.stderr)
@@ -182,6 +193,8 @@ def main(argv=None) -> int:
     pw.add_argument('--source-password-stdin', action='store_true',
                     help='read the source database password from standard input')
     s.add_argument('--yes', action='store_true')
+    s.add_argument('--resync', action='store_true',
+                   help='finish an interrupted import: refresh the read-only (shadow) copy left by an earlier run')
     args = p.parse_args(argv)
     fn = {'status': status, 'create-admin': create_admin, 'reset-password': reset_password,
           'reset-mfa': reset_mfa, 'import-spoolman': import_spoolman}[args.cmd]

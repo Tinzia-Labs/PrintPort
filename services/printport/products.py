@@ -17,7 +17,7 @@ import re
 import time
 from typing import Any
 
-from sqlalchemy import insert, or_, select, update
+from sqlalchemy import insert, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from services.printport_inventory.schema import pp_filament_spec, pp_image
@@ -81,11 +81,21 @@ def clean_values(values: Any) -> dict:
     if unknown:
         raise ProductError(400, f'Unsupported specification fields: {", ".join(sorted(unknown))}')
     out = {k: _clean_value(k, v) for k, v in values.items()}
-    for low, high in (('nozzle_temp_min', 'nozzle_temp_max'), ('bed_temp_min', 'bed_temp_max'),
-                      ('print_speed_min', 'print_speed_max'), ('fan_min', 'fan_max')):
-        if out.get(low) is not None and out.get(high) is not None and out[low] > out[high]:
-            raise ProductError(400, f'{low.replace("_", " ")} is above {high.replace("_", " ")}')
+    check_ranges(out)
     return out
+
+
+RANGES = (('nozzle_temp_min', 'nozzle_temp_max'), ('bed_temp_min', 'bed_temp_max'),
+          ('print_speed_min', 'print_speed_max'), ('fan_min', 'fan_max'))
+
+
+def check_ranges(values: dict, changed=None) -> None:
+    """Each minimum at or below its maximum; with `changed`, only ranges one of those keys belongs to."""
+    for low, high in RANGES:
+        if changed is not None and low not in changed and high not in changed:
+            continue
+        if values.get(low) is not None and values.get(high) is not None and values[low] > values[high]:
+            raise ProductError(400, f'{low.replace("_", " ")} is above {high.replace("_", " ")}')
 
 
 def clean_source(meta: Any) -> dict:
@@ -128,6 +138,12 @@ def flat(spec: dict) -> dict:
     return {**{k: spec.get(k) for k in COLUMN_FIELDS}, **(spec.get('specs') or {})}
 
 
+async def _lock_product(c, filament_id: int) -> None:
+    """Serialize writes to one product's specification, also before its first row exists (FOR UPDATE on a missing
+    row locks nothing): the filament row is locked instead (a row lock on PostgreSQL, the write lock on SQLite)."""
+    await c.execute(text('UPDATE filament SET id = id WHERE id = :f'), {'f': filament_id})
+
+
 async def merge_spec(engine: AsyncEngine, filament_id: int, values: dict, source: dict, *, mode: str,
                      actor: str | None, locks: list[str] | None = None, audit=None,
                      overwrite_manual: list[str] | None = None) -> dict:
@@ -144,10 +160,12 @@ async def merge_spec(engine: AsyncEngine, filament_id: int, values: dict, source
     if mode not in ('fill', 'replace', 'manual'):
         raise ValueError(mode)
     values = clean_values(values)
-    if locks is not None and (not isinstance(locks, list) or set(locks) - ALL_FIELDS):
+    if locks is not None and (not isinstance(locks, list) or not all(isinstance(x, str) for x in locks)
+                              or set(locks) - ALL_FIELDS):
         raise ProductError(400, 'Invalid locks')
     now = time.time()
     async with engine.begin() as c:
+        await _lock_product(c, filament_id)
         exists = (await c.execute(select(pp_filament_spec).where(pp_filament_spec.c.filament_id == filament_id)
                                   .with_for_update())).first()
         spec = _row_spec(exists)
@@ -176,6 +194,7 @@ async def merge_spec(engine: AsyncEngine, filament_id: int, values: dict, source
             else:
                 provenance[key] = {**source, 'at': now, **({'by': actor} if actor and mode == 'manual' else {})}
             applied.append(key)
+        check_ranges(current, applied)          # the stored row as it would be, locks and kept values included
         if locks is not None:
             lock_list = sorted(set(locks))
         row = {'color_name': current.get('color_name'), 'finish': current.get('finish'),
@@ -220,7 +239,15 @@ async def attach_image(engine: AsyncEngine, digest: str, *, kind: str, filament_
                                                     height=meta.get('height'), actor=actor, created_at=time.time(),
                                                     **{'source': 'upload', **values}))
         else:
-            await c.execute(update(pp_image).where(pp_image.c.sha256 == digest).values(**values))
+            # The same bytes attached again (e.g. a product photo also chosen for a spool): add the new link
+            # without taking the image from its first owner. A product photo stays a product photo.
+            old = row._mapping
+            merged = {'filament_id': filament_id if filament_id is not None else old['filament_id'],
+                      'spool_id': spool_id if spool_id is not None else old['spool_id'],
+                      'kind': old['kind'] if old['kind'] == 'product' and old['filament_id'] is not None else kind}
+            if 'source' in values and old['kind'] == merged['kind']:
+                merged['source'] = values['source']
+            await c.execute(update(pp_image).where(pp_image.c.sha256 == digest).values(**merged))
         row = (await c.execute(select(pp_image).where(pp_image.c.sha256 == digest))).first()
     return _image(row)
 
@@ -286,6 +313,7 @@ async def note_column_provenance(engine: AsyncEngine, filament_id: int, sources:
         return
     now = time.time()
     async with engine.begin() as c:
+        await _lock_product(c, filament_id)
         row = (await c.execute(select(pp_filament_spec).where(pp_filament_spec.c.filament_id == filament_id)
                                .with_for_update())).first()
         spec = _row_spec(row)

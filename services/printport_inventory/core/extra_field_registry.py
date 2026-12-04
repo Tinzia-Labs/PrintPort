@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from enum import Enum
@@ -279,10 +280,30 @@ async def get_extra_fields(db: AsyncSession, entity_type: EntityType) -> list[Ex
     return fields
 
 
+# Field definitions are one JSON list per entity type, written whole. Changes are serialized so two requests
+# for different keys cannot both read the same list and the later write drop the other's field.
+_registry_locks: dict[int, asyncio.Lock] = {}
+
+
+def registry_lock() -> asyncio.Lock:
+    """The lock for the running event loop (a test or embedded server may run several loops in turn)."""
+    loop = asyncio.get_running_loop()
+    lock = _registry_locks.get(id(loop))
+    if lock is None:
+        _registry_locks.clear()                    # only one loop serves requests at a time
+        lock = _registry_locks[id(loop)] = asyncio.Lock()
+    return lock
+
+
 async def add_or_update_extra_field(db: AsyncSession, entity_type: EntityType, extra_field: ExtraField) -> None:
     """Add or update an extra field for a specific entity type."""
     validate_extra_field(extra_field)
+    async with registry_lock():
+        extra_field_cache.pop(entity_type, None)          # read the stored list, not a cached copy
+        await _add_or_update(db, entity_type, extra_field)
 
+
+async def _add_or_update(db: AsyncSession, entity_type: EntityType, extra_field: ExtraField) -> None:
     extra_fields = await get_extra_fields(db, entity_type)
     existing_field = next((field for field in extra_fields if field.key == extra_field.key), None)
     if existing_field is not None:

@@ -119,7 +119,18 @@ class PrinterService:
             self.light_at[printer_id] = time.time()
             adapter = self.adapter_for(printer)
             before = info['on']
-            lights = await adapter.set_light('chamber', on)
+            try:
+                lights = await adapter.set_light('chamber', on)
+            except Exception as exc:
+                # the command may have reached the printer even though its state could not be read back:
+                # it is recorded either way
+                async with self.engine.begin() as c:
+                    await c.execute(text('INSERT INTO pp_event (printer_id, kind, slot_label, data, at) VALUES (:p, :k, :l, :d, :t)'),
+                                    {'p': printer_id, 'k': 'printer.light', 'l': None, 't': time.time(),
+                                     'd': json.dumps({'light': 'chamber', 'requested': on, 'before': before,
+                                                      'after': None, 'outcome': 'unconfirmed',
+                                                      'error': type(exc).__name__, 'by': actor})})
+                raise
             obs = self.latest.get(printer_id)
             if obs is not None:
                 obs['lights'] = lights

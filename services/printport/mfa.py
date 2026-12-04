@@ -42,7 +42,7 @@ def code_at(secret: str, counter: int, digits: int = DIGITS) -> str:
 
 def verify(secret: str, code: str, last_counter: int | None = None, now: float | None = None) -> int | None:
     """The matching time step, or None. Steps at or before ``last_counter`` are refused (no replay)."""
-    code = ''.join(ch for ch in str(code or '') if ch.isdigit())
+    code = ''.join(ch for ch in str(code or '') if ch in '0123456789')   # ASCII digits only
     if len(code) != DIGITS:
         return None
     current = int((time.time() if now is None else now) // STEP)

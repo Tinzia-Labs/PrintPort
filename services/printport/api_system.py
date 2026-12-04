@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import text
 
@@ -51,10 +51,11 @@ async def readyz(request: Request):
         try:
             async with native.engine.connect() as c:
                 await c.execute(text('SELECT 1'))
-            checks['database'] = True
-            checks['inventory_mode'] = await native.mode()
+            mode = await native.mode()
+            checks['database'] = True               # only once every required check has finished
+            checks['inventory_mode'] = mode
         except Exception:
-            pass
+            checks['database'] = False
     ready = checks['database']
     monitor = getattr(request.app.state, 'camera_relay', None)
     # Informational only: the camera is optional, so it never changes readiness.
@@ -240,7 +241,8 @@ async def auth_page(request: Request):
 
 
 @router.get('/api/auth/session')
-async def session(request: Request):
+async def session(request: Request, response: Response):
+    response.headers['Cache-Control'] = 'no-store'      # who is signed in: never cached, varies by cookie
     mode = request.app.state.auth_mode
     if mode == 'none':
         a = request.app.state.authorizer
@@ -269,9 +271,11 @@ async def session(request: Request):
 async def _form(request: Request, limit: int = 4096) -> dict:
     if not config.origin_ok(request.headers):
         raise HTTPException(403, 'Invalid origin')
-    raw = await request.body()
-    if len(raw) > limit:
-        raise HTTPException(413)
+    raw = bytearray()
+    async for chunk in request.stream():            # unauthenticated routes: never buffer past the limit
+        raw.extend(chunk)
+        if len(raw) > limit:
+            raise HTTPException(413)
     try:
         body = json.loads(raw or b'{}')
     except ValueError as exc:
@@ -442,12 +446,15 @@ async def mfa_status(request: Request):
 
 @router.post('/api/auth/mfa/begin')
 async def mfa_begin(request: Request):
-    """Start setting up an authenticator app (password required). Returns the secret and the otpauth URI
-    for the QR code to the account owner only; nothing is stored until a code is confirmed."""
+    """Start setting up an authenticator app (password required; replacing an active one also needs its current
+    code or a recovery code). Returns the new secret and the otpauth URI for the QR code once, to the account
+    owner only, uncached; nothing is stored until a code from it is confirmed."""
     local, me = _local(request), _me(request)
     body = await _form(request)
     try:
-        return JSONResponse(await local.mfa_begin(me['uid'], me['name'], str(body.get('password', ''))),
+        code = body.get('code')
+        return JSONResponse(await local.mfa_begin(me['uid'], me['name'], str(body.get('password', '')),
+                                                  str(code) if code is not None else None),
                             headers={'Cache-Control': 'no-store'})
     except (ValueError, PermissionError) as exc:
         _user_error(exc)
@@ -565,6 +572,5 @@ async def admin_lock(request: Request):
     await _form(request)
     token = auth._cookie_value(request.headers.get('cookie'), auth.ADMIN_COOKIE)
     if token:
-        await a.local.logout(token)
+        await a.local.logout(token, auth.COOKIE_PURPOSE[auth.ADMIN_COOKIE])
     return JSONResponse({'unlocked': False}, headers={'Set-Cookie': auth.session_cookie('', 0, auth.ADMIN_COOKIE)})
-

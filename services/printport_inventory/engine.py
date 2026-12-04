@@ -93,7 +93,12 @@ class Authority:
         return self._mode
 
     async def writable(self) -> bool:
-        return await self.mode() == 'printport'
+        """Read fresh for every write (never the cached mode): once an operator sets `retired`, no write is accepted,
+        not even within the cache period."""
+        async with self.engine.connect() as conn:
+            self._mode = (await conn.run_sync(get_authority_sync))['mode']
+        self._at = time.monotonic()
+        return self._mode == 'printport'
 
 
 def make_engine(url) -> AsyncEngine:

@@ -19,6 +19,7 @@ Who asked decides what happens:
 from __future__ import annotations
 
 import json
+import math
 import re
 import secrets
 
@@ -26,9 +27,20 @@ from fastapi.responses import JSONResponse
 
 from services.printport_inventory import accounting
 
-USE_RE = re.compile(r'^/spool/(\d{1,9})/(use|measure)/?$')
-SPOOL_RE = re.compile(r'^/spool/(\d{1,9})/?$')
+# Any path segment: the router accepts every spelling its integer validation does ('+5', '0005', '1_000', '5.0',
+# ten digits ...), so the guard takes the whole segment and parses it the same way (_spool_id).
+USE_RE = re.compile(r'^/spool/([^/]+)/(use|measure)/?$')
+SPOOL_RE = re.compile(r'^/spool/([^/]+)/?$')
 MAX_BODY = 65536
+
+
+def _spool_id(segment: str) -> int | None:
+    """The spool ID exactly as the router's integer path parameter reads it, or None."""
+    from pydantic import TypeAdapter, ValidationError
+    try:
+        return TypeAdapter(int).validate_python(segment)
+    except ValidationError:
+        return None
 
 
 def _path(scope) -> str:
@@ -87,13 +99,16 @@ def _uid(scope, prefix: str) -> str:
 
 
 def _num(value):
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None                         # 1e309 parses as infinity: never a weight
     return float(value)
 
 
 def _spool_numbers(conn, spool_id: int):
     from sqlalchemy import text
+    # Take the spool's write lock before reading its balance (a row lock on PostgreSQL, the database write lock
+    # on SQLite), so two concurrent corrections cannot both compute their delta from the same used weight.
+    conn.execute(text('UPDATE spool SET used_weight = used_weight WHERE id = :s'), {'s': spool_id})
     row = conn.execute(text('SELECT s.used_weight, s.initial_weight, s.spool_weight, f.weight, f.spool_weight '
                             'FROM spool s JOIN filament f ON f.id = s.filament_id WHERE s.id = :s'),
                        {'s': spool_id}).first()
@@ -121,7 +136,10 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
     except ValueError:
         await JSONResponse({'message': 'Invalid request body'}, status_code=400)(scope, receive, send)
         return True
-    spool_id = int((use or patch).group(1))
+    spool_id = _spool_id((use or patch).group(1))
+    if spool_id is None:
+        await JSONResponse({'message': 'Invalid spool ID'}, status_code=422)(scope, receive, send)
+        return True
     principal = _principal(scope)
     manual = _manual(principal)
     actor = principal.get('sub')
@@ -180,6 +198,29 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
                                weight_g=delta, actor=actor, data={'via': via, 'from': used, 'to': target})
         return accounting.apply(conn, ev['event_uid'], actor=actor)
 
+    rest = {k: v for k, v in body.items() if k not in ('used_weight', 'remaining_weight')} if patch else {}
+    if rest:
+        # A PATCH with a weight and other fields applies completely or not at all: the weight is checked first
+        # (a dry run, rolled back), then the other fields are saved, and only if they were accepted is the weight
+        # recorded. A refused field leaves the used weight untouched.
+        try:
+            async with engine.connect() as conn:
+                await conn.run_sync(work)
+                await conn.rollback()
+        except accounting.AccountingError as exc:
+            await JSONResponse({'message': str(exc)}, status_code=exc.status)(scope, receive, send)
+            return True
+        answer: list[dict] = []
+
+        async def capture(message):
+            answer.append(message)
+        await v1_app(scope, _replay(json.dumps(rest).encode()), capture)
+        status = next((m.get('status') for m in answer if m['type'] == 'http.response.start'), 500)
+        if status >= 300:
+            for message in answer:
+                await send(message)
+            return True
+
     try:
         async with engine.begin() as conn:
             event = await conn.run_sync(work)
@@ -193,11 +234,6 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
                             'event_uid': event['event_uid'], 'state': 'proposed'}, status_code=202)(scope, receive, send)
         return True
 
-    if patch:
-        rest = {k: v for k, v in body.items() if k not in ('used_weight', 'remaining_weight')}
-        if rest:
-            await v1_app(scope, _replay(json.dumps(rest).encode()), send)
-            return True
     # Answer like Spoolman: the updated spool.
     get_scope = dict(scope, method='GET', path=scope['path'].rsplit('/use', 1)[0].rsplit('/measure', 1)[0],
                      raw_path=None, query_string=b'')

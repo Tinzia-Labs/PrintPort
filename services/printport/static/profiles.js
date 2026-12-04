@@ -68,15 +68,20 @@ export function initProfiles(ctx) {
     if (rest[0] === 'p' && rest[1]) pid = rest[1];
     else if (rest[0] === 'new') { create = true; fid = Number(rest[1]) || null; }
     else if (Number(rest[0])) fid = Number(rest[0]);
+    let requested = null;
     if (pid) {
-      try { const d = await json('GET', `/api/profiles/${encodeURIComponent(pid)}`); fid = d.profile.filament_id; st.profileDetail = d; st.profile = d.profile; }
+      try { requested = await json('GET', `/api/profiles/${encodeURIComponent(pid)}`); fid = requested.profile.filament_id; }
       catch { st.profile = null; }
     }
     if (!fid && !create) fid = st.product?.id || st.products.find(p => p.favorite)?.id || st.products[0]?.id || null;
     if (fid && fid !== st.product?.id) await selectProduct(fid, false);
+    // the product is loaded first; the profile named in the link is set afterwards so selecting the product
+    // (and its single-profile auto-selection) cannot replace it
+    if (requested) { st.profileDetail = requested; st.profile = requested.profile; }
     if (!pid && st.profile && st.profile.filament_id !== fid) { st.profile = null; st.profileDetail = null; }
     st.creating = create;
     render();
+    if (st.pendingFilamentImport) { const pending = st.pendingFilamentImport; st.pendingFilamentImport = null; await showFilamentImport(pending).catch(e => alert(`Not imported: ${e.message}`)); }
   }
   async function loadLibrary() {
     try { st.products = (await json('GET', '/api/profiles/library')).products; st.error = null; }
@@ -417,7 +422,12 @@ export function initProfiles(ctx) {
     const results = step.result.map(([k, t, min, max, stp]) => field('cal-res-' + k, t, h('input', {class: 'input', id: 'cal-res-' + k, type: 'number', min, max, step: stp}),
       h('span', {class: 'small faint'}, `Current: ${pr.settings[k] ?? 'inherits'}`)));
     const passed = step.kind === 'validation' ? h('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'Result'}, ['Passed', 'Failed'].map(t => h('button', {type: 'button', role: 'radio', 'aria-pressed': 'false', onclick: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); }}, t))) : null;
-    const recalc = () => { if (!step.calc) return; const v = Object.fromEntries((step.inputs || []).map(([k]) => [k, Number($('cal-in-' + k).value === '' ? NaN : $('cal-in-' + k).value)])); const r = step.calc(v); if (r) for (const [k, val] of Object.entries(r)) $('cal-res-' + k).value = String(val); };
+    const recalc = () => { if (!step.calc) return; const v = Object.fromEntries((step.inputs || []).map(([k]) => [k, Number($('cal-in-' + k).value === '' ? NaN : $('cal-in-' + k).value)])); const r = step.calc(v);
+      // a calculated result is replaced or, when a measurement is cleared or invalid, removed (a value the owner typed stays)
+      for (const [k, val] of Object.entries(lastAuto)) { const el = $('cal-res-' + k); if (el && el.value === val) el.value = ''; }
+      lastAuto = {};
+      if (r) for (const [k, val] of Object.entries(r)) { $('cal-res-' + k).value = String(val); lastAuto[k] = String(val); } };
+    let lastAuto = {};
     const apply = h('input', {type: 'checkbox', id: 'cal-apply', checked: step.kind !== 'validation'});
     const notes = h('textarea', {class: 'input', id: 'cal-notes', rows: 2, maxlength: 2000, placeholder: 'Optional: spool, slicer, observations'});
     const spoolSel = h('select', {class: 'input', id: 'cal-spool'}, h('option', {value: ''}, 'Not recorded'), (st.detail?.spool_ids || []).map(id => h('option', {value: id}, `Spool #${id}`)));
@@ -462,19 +472,28 @@ export function initProfiles(ctx) {
     catch (e) { body.replaceChildren(h('p', {class: 'bad-text'}, e.message)); return; }
     if (!st.products.length) await loadLibrary();
     const chosen = new Set(rows.filter(r => !r.error && r.kind !== 'filament').map(r => r.index));
-    const products = {};
+    const products = {}, boxes = {}, done = new Set();   // done: imported already, never sent again
     const fmtName = f => f === 'orcaslicer' ? 'OrcaSlicer' : 'Creality Print';
-    const productSel = r => h('select', {class: 'input', 'aria-label': `Product for ${r.name}`, onchange: e => { products[r.index] = Number(e.target.value) || null; if (products[r.index]) chosen.add(r.index); }},
+    const productSel = r => h('select', {class: 'input', 'aria-label': `Product for ${r.name}`, onchange: e => { products[r.index] = Number(e.target.value) || null; if (products[r.index] && !done.has(r.index)) { chosen.add(r.index); if (boxes[r.index]) boxes[r.index].checked = true; } }},
       h('option', {value: ''}, 'Choose the product…'), st.products.map(p => h('option', {value: p.id}, [p.vendor, p.name, p.material].filter(Boolean).join(' '))));
     const go = h('button', {class: 'btn primary', type: 'button', onclick: async () => {
-      const select = [...chosen];
+      const select = [...chosen].filter(i => !done.has(i));
       if (!select.length) { status.textContent = 'Choose at least one preset.'; return; }
+      const missing = rows.filter(r => select.includes(r.index) && r.kind === 'filament' && !products[r.index]);
+      if (missing.length) { status.textContent = `Choose the product for ${missing.map(r => r.name || r.file).join(', ')}, or untick it.`; return; }
       go.disabled = true; status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' Importing…');
       try {
         const res = await json('POST', '/api/profiles/import/archive', {data, file_name: file.name.slice(0, 120), select,
           filament_ids: Object.fromEntries(Object.entries(products).filter(([, v]) => v))});
         status.replaceChildren(`${res.imported.length} imported as drafts.`, res.skipped.length ? h('span', {class: 'warn-text', style: 'display:block'}, res.skipped.map(s => `${s.file}: ${s.reason}`).join(' · ')) : '');
         go.disabled = false;
+        const skipped = new Set(res.skipped.map(x => x.index));
+        for (const i of select) {
+          const r = rows.find(x => x.index === i);
+          if (skipped.has(i)) continue;
+          done.add(i); chosen.delete(i);
+          if (boxes[i]) { boxes[i].checked = false; boxes[i].disabled = true; boxes[i].closest('tr')?.classList.add('faint'); boxes[i].setAttribute('aria-label', `${r?.name || ''} imported`); }
+        }
         if (res.imported.length && !res.skipped.length) { dlg.close(); const f = res.imported[0]; location.hash = f.kind === 'filament' ? `#/profiles/p/${f.id}` : `#/profiles/${f.kind}/p/${f.id}`; }
       } catch (e) { status.textContent = `Not imported: ${e.message}`; go.disabled = false; }
     }}, 'Import selected as drafts');
@@ -483,7 +502,7 @@ export function initProfiles(ctx) {
       h('div', {class: 'table-wrap'}, h('table', {class: 'spool-table compact stack-sm'},
         h('thead', {}, h('tr', {}, ['', 'Preset', 'Type', 'Kept as imported', ''].map(t => h('th', {scope: 'col'}, t)))),
         h('tbody', {}, rows.map(r => h('tr', {class: r.error ? 'faint' : ''},
-          h('td', {}, r.error ? null : h('input', {type: 'checkbox', 'aria-label': `Import ${r.name}`, checked: chosen.has(r.index), onchange: e => e.target.checked ? chosen.add(r.index) : chosen.delete(r.index)})),
+          h('td', {}, r.error ? null : (boxes[r.index] = h('input', {type: 'checkbox', 'aria-label': `Import ${r.name}`, checked: chosen.has(r.index), onchange: e => e.target.checked ? chosen.add(r.index) : chosen.delete(r.index)}))),
           h('td', {}, h('strong', {}, r.name || r.file), h('span', {class: 'small faint', style: 'display:block'}, r.error ? r.file : `${fmtName(r.format)}${r.inherits ? ` · based on “${r.inherits}”` : ''}${r.nozzle ? ` · ${r.nozzle} mm` : ''}`)),
           h('td', {'data-label': 'Type'}, r.error ? '—' : r.kind),
           h('td', {class: 'small', 'data-label': 'Kept'}, r.error ? h('span', {class: 'bad-text'}, r.error) : `${r.preserved} settings${r.gcode?.length ? `, G-code: ${r.gcode.join(', ')}` : ''}`),
@@ -529,16 +548,29 @@ export function initProfiles(ctx) {
         if (st.kind === preview.kind) renderKind(); else location.hash = `#/profiles/${preview.kind}`;
         return;
       }
+      const pending = {preview, content, fileName: file.name.slice(0, 120)};
+      if (st.kind !== 'filament') { st.pendingFilamentImport = pending; location.hash = '#/profiles'; return; }
+      await showFilamentImport(pending);
+    } catch (e) { alert(`Not imported: ${e.message}`); }
+  }
+  /* A filament preset opens on the Filament tab for the product that is open (else the best match); the
+     product can be changed in the form without losing the import. */
+  async function showFilamentImport({preview, content, fileName}, productId) {
+    {
       const match = st.products.find(p => preview.vendor && p.vendor && p.vendor.toLowerCase() === preview.vendor.toLowerCase() && (!preview.material || p.material === preview.material));
-      const target = match?.id ?? st.product?.id;
+      const target = productId ?? st.product?.id ?? match?.id;
       if (target && target !== st.product?.id) await selectProduct(target, false);
       st.creating = true; st.profile = null; render();
+      const file = {name: fileName};
       const card = newProfileCard({name: preview.name, settings: preview.settings, source: 'import', import_name: file.name.slice(0, 120), content, format: preview.format,
         printer_model: preview.compatible_printers?.[0]?.replace(/ \d\.\d nozzle$/, '') || null, nozzle: (/(\d\.\d) nozzle$/.exec(preview.compatible_printers?.[0] || '') || [])[1]});
       const host = root().querySelector('.prof-editor'); host?.replaceWith(card);
+      const productSel = h('select', {class: 'input sm', 'aria-label': 'Product for this profile', onchange: e => {
+        const id = Number(e.target.value); if (id) showFilamentImport({preview, content, fileName}, id).catch(err => alert(`Not imported: ${err.message}`));
+      }}, st.products.map(p => h('option', {value: p.id, selected: p.id === st.product?.id}, [p.vendor, p.name, p.material].filter(Boolean).join(' '))));
       card.prepend(h('div', {class: 'notice', style: 'margin-bottom:12px'}, h('span', {html: icon('info')}).firstChild,
-        h('span', {}, `${preview.format === 'orcaslicer' ? 'OrcaSlicer' : 'Creality Print'} preset “${preview.name}”${preview.inherits ? `, based on “${preview.inherits}”` : ''}: ${Object.keys(preview.settings).length} values read${preview.ignored?.length ? `, ${preview.ignored.length} not understood` : ''}. It will be attached to ${st.product ? [st.product.vendor, st.product.name].join(' ') : 'the selected product'}; choose another product on the left first if that is wrong.`)));
-    } catch (e) { alert(`Not imported: ${e.message}`); }
+        h('span', {}, `${preview.format === 'orcaslicer' ? 'OrcaSlicer' : 'Creality Print'} preset “${preview.name}”${preview.inherits ? `, based on “${preview.inherits}”` : ''}: ${Object.keys(preview.settings).length} values read${preview.ignored?.length ? `, ${preview.ignored.length} not understood` : ''}. Product: `, productSel)));
+    }
   }
 
   return {show};

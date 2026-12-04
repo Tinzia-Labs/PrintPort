@@ -274,7 +274,9 @@ async def create_profile(request: Request):
 
 
 async def _update(request: Request, engine, profile_id: str, expected_version, meta: dict, settings: dict,
-                  source: dict, action: str, per_key: dict | None = None, extra_prov: dict | None = None) -> dict:
+                  source: dict, action: str, per_key: dict | None = None, extra_prov: dict | None = None,
+                  also=None) -> dict:
+    """New version of a profile. `also(c)` runs in the same transaction (a record that belongs to the change)."""
     who = actor(request)
     async with engine.begin() as c:
         row = (await c.execute(select(pp_profile).where(pp_profile.c.id == profile_id).with_for_update())).first()
@@ -299,6 +301,8 @@ async def _update(request: Request, engine, profile_id: str, expected_version, m
         values = {**meta, 'settings': new_settings,
                   'provenance': prov, 'version': p['version'] + 1, 'updated_at': time.time()}
         await c.execute(update(pp_profile).where(pp_profile.c.id == profile_id).values(**values))
+        if also is not None:
+            await also(c)
     _audit(request, action, profile_id, {'version': p['version'] + 1, 'settings': sorted(settings), 'meta': sorted(meta)})
     return await _get(engine, profile_id)
 
@@ -317,12 +321,8 @@ async def patch_profile(profile_id: str, request: Request):
         if not isinstance(body['locks'], list) or any(not isinstance(k, str) or k not in schema for k in body['locks']):
             raise HTTPException(400, 'Invalid locked fields')
         meta['locks'] = sorted(set(body['locks']))
-    if meta.get('state') == 'calibrated':
-        async with engine.connect() as c:
-            n = (await c.execute(select(func.count()).select_from(pp_calibration)
-                                 .where(pp_calibration.c.profile_id == profile_id))).scalar_one()
-        if not n:
-            raise HTTPException(400, 'Record a calibration result before marking the profile calibrated')
+    if meta.get('state') == 'calibrated' and not await _has_calibration_evidence(engine, profile_id):
+        raise HTTPException(400, 'Record a measured calibration or a passed validation print before marking the profile calibrated')
     if not meta and not settings:
         raise HTTPException(400, 'Nothing to change')
     return await _update(request, engine, profile_id, body.get('expected_version'), meta, settings,
@@ -342,6 +342,8 @@ async def revert_profile(profile_id: str, version: int, request: Request):
     current = await _get(engine, profile_id)
     settings = {k: snap['settings'].get(k) for k in set(snap['settings']) | set(current['settings'])}
     meta = {k: snap.get(k) for k in ('name', 'printer_model', 'nozzle', 'plate', 'firmware')}
+    if snap.get('state'):
+        meta['state'] = snap['state']        # the restored settings keep the calibration state they had
     return await _update(request, engine, profile_id, body.get('expected_version') if isinstance(body, dict) else None,
                          meta, settings, {'source': 'revert', 'ref': f'v{version}'}, 'profile.revert')
 
@@ -383,7 +385,7 @@ async def delete_profile(profile_id: str, request: Request):
 async def record_calibration(profile_id: str, request: Request):
     engine = _writable(request)
     body = await write_body(request)
-    if not isinstance(body, dict) or body.get('kind') not in CALIBRATIONS:
+    if not isinstance(body, dict) or not isinstance(body.get('kind'), str) or body['kind'] not in CALIBRATIONS:
         raise HTTPException(400, f'Calibration kind must be one of {", ".join(CALIBRATIONS)}')
     kind = body['kind']
     target = await _get(engine, profile_id)
@@ -408,18 +410,34 @@ async def record_calibration(profile_id: str, request: Request):
     notes = body.get('notes') if isinstance(body.get('notes'), str) else None
     spool_id = body.get('spool_id') if isinstance(body.get('spool_id'), int) and not isinstance(body.get('spool_id'), bool) else None
     cid = secrets.token_hex(8)
-    async with engine.begin() as c:
+
+    async def record(c):
         await c.execute(insert(pp_calibration).values(id=cid, profile_id=profile_id, spool_id=spool_id, kind=kind,
                                                       inputs=clean_inputs, result=clean_result,
                                                       notes=(notes or '')[:2000] or None, actor=actor(request),
                                                       created_at=time.time()))
-    _audit(request, 'calibration.record', profile_id, {'kind': kind, 'calibration': cid})
     profile = None
     if body.get('apply') and kind != 'validation':
+        # measurement and applied settings commit together: a stale version records nothing
         settings = {CALIBRATIONS[kind][k]: v for k, v in clean_result.items()}
         profile = await _update(request, engine, profile_id, body.get('expected_version'), {'state': 'calibrated'},
-                                settings, {'source': 'calibration', 'ref': cid, 'kind': kind}, 'profile.calibrate')
+                                settings, {'source': 'calibration', 'ref': cid, 'kind': kind}, 'profile.calibrate',
+                                also=record)
+    else:
+        async with engine.begin() as c:
+            await record(c)
+    _audit(request, 'calibration.record', profile_id, {'kind': kind, 'calibration': cid})
     return {'id': cid, 'kind': kind, 'result': clean_result, 'profile': profile}
+
+
+async def _has_calibration_evidence(engine, profile_id: str) -> bool:
+    """A measured calibration or a passed validation print; AI diagnoses, adjustments and failed tests are history only."""
+    measured = [k for k in CALIBRATIONS if k != 'validation']
+    async with engine.connect() as c:
+        rows = (await c.execute(select(pp_calibration.c.kind, pp_calibration.c.result).where(
+            (pp_calibration.c.profile_id == profile_id)
+            & pp_calibration.c.kind.in_(measured + ['validation'])))).all()
+    return any(k in measured or (isinstance(r, dict) and r.get('passed') is True) for k, r in rows)
 
 
 # -- slicer exchange --------------------------------------------------------------------------
@@ -658,9 +676,13 @@ async def export_preflight(profile_id: str, request: Request, format: str = 'orc
 
 @router.get('/api/profiles/{profile_id}/export')
 async def export_profile(profile_id: str, request: Request, format: str = 'orcaslicer', base: str | None = None,
-                         fix: list[str] | None = Query(None)):
-    """The preset file. ``fix`` lists corrections the owner approved in the preflight; they change only this file."""
+                         fix: list[str] | None = Query(None), version: int | None = None):
+    """The preset file. ``fix`` lists corrections the owner approved in the preflight; they change only this file.
+    With corrections, ``version`` is the profile version the preflight was shown for: if the profile changed since,
+    the corrections are not recalculated silently (409)."""
     p = await _get(_engine(request), profile_id)
+    if fix and version is not None and p.get('version') != version:
+        raise HTTPException(409, 'The profile changed after the check: open the export again to review the corrections')
     kind = p.get('kind') or 'filament'
     data, base = await _export_data(request, p, format, base)
     keys = _fix_keys(fix)
@@ -701,7 +723,13 @@ async def _calibration(engine, p: dict) -> dict:
 def _compatibility(fmt: str, parts: dict[str, dict]) -> list[dict]:
     out: list[dict] = []
     nozzles = {k: str(v['profile'].get('nozzle')) for k, v in parts.items() if v['profile'].get('nozzle')}
-    if len(set(nozzles.values())) > 1:
+
+    def mm(n):                                     # '0.40' and '0.4' are the same nozzle
+        try:
+            return round(float(n), 3)
+        except ValueError:
+            return n
+    if len({mm(n) for n in nozzles.values()}) > 1:
         out.append({'level': 'error', 'message': 'The profiles are for different nozzles: ' +
                     ', '.join(f'{k} {n} mm' for k, n in nozzles.items()) + '.'})
     models = {}

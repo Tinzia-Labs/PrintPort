@@ -172,6 +172,9 @@ async def upload_hardware_photo(target: str, request: Request):
     ctype = (request.headers.get('content-type') or '').split(';')[0].strip().lower()
     if ctype and not (ctype.startswith('image/') or ctype == 'application/octet-stream'):
         raise HTTPException(415, f'Upload a {SUPPORTED_TEXT} image')
+    current = _selections(request)
+    if target not in current and len(current) >= MAX_TARGETS:      # refused before anything is stored
+        raise HTTPException(409, 'Too many devices with their own picture')
     raw = bytearray()
     async for chunk in request.stream():
         raw.extend(chunk)
@@ -204,7 +207,7 @@ async def bundled_hardware_image(folder: str, name: str):
     entry = next((e for e in catalog() if e['file'] == rel), None)
     if entry is None or not rel.endswith('.webp'):
         raise HTTPException(404)
-    path = CATALOG_FILE.parent / rel
+    path = CATALOG_FILE.parent / entry['file']          # the catalogue's own value, not the request's
     if not path.is_file():
         raise HTTPException(404)
     return FileResponse(path, media_type='image/webp', headers={'Cache-Control': 'public, max-age=86400',

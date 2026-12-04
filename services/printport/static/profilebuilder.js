@@ -109,14 +109,19 @@ export function initBuilder(ctx) {
       if (f.kind === 'filament' && !f.filament_id && !f.spool_id) { st.error = 'Choose a filament product or spool.'; render(host); return; }
       if (f.objective === 'custom' && !f.requirements.trim()) { st.error = 'Describe your custom requirements.'; render(host); return; }
       st.busy = true; st.error = null;
-      const btns = host.querySelectorAll('.pb-go'); btns.forEach(b => { b.disabled = true; });
+      const ticket = st.requestTicket = (st.requestTicket || 0) + 1, sent = JSON.stringify(f); = host.querySelectorAll('.pb-go'); btns.forEach(b => { b.disabled = true; });
       status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' ', useAI ? 'Collecting evidence and asking the AI… this can take up to a minute.' : 'Collecting evidence…');
       try {
-        st.proposal = await json('POST', '/api/profiles/ai/generate', {kind: f.kind, slicer: f.slicer, printer_id: f.printer_id || null, nozzle: f.nozzle,
+        const proposal = await json('POST', '/api/profiles/ai/generate', {kind: f.kind, slicer: f.slicer, printer_id: f.printer_id || null, nozzle: f.nozzle,
           nozzle_type: f.nozzle_type, plate: f.plate, filament_id: f.spool_id ? null : f.filament_id, spool_id: f.spool_id, objective: f.objective,
           requirements: f.requirements.trim() || null, use_ai: useAI, machine_profile_id: f.kind === 'process' && f.machine_profile ? f.machine_profile : null, base: f.base_profile ? {profile_id: f.base_profile} : f.base_official ? {official: f.base_official} : null});
-        st.decisions = {}; st.showAll = false;
-      } catch (e) { st.error = e.message; }
+        // a late answer for a form that has since changed (another type, product or page) is dropped
+        if (ticket !== st.requestTicket || st.form !== f || JSON.stringify(f) !== sent || !host.isConnected) {
+          if (ticket === st.requestTicket) { st.busy = false; if (host.isConnected) render(host); }
+          return;
+        }
+        st.proposal = proposal; st.decisions = {}; st.showAll = false;
+      } catch (e) { if (ticket !== st.requestTicket) return; st.error = e.message; if (!host.isConnected) { st.busy = false; return; } }
       st.busy = false; render(host);
       host.querySelector('.pb-review')?.scrollIntoView({behavior: 'smooth', block: 'start'});
     };
@@ -168,10 +173,10 @@ export function initBuilder(ctx) {
     const refresh = () => { const [v, s] = finalValue(row); result.replaceChildren(h('strong', {}, fmtVal(row, v)), ' ', chip(s)); };
     const acceptBox = (row.status === 'changed' || row.status === 'warning' || row.status === 'conflict')
       ? h('label', {class: 'check small'}, h('input', {type: 'checkbox', checked: row.status === 'conflict' ? !!d.override_calibrated : (d.accept ?? row.accept),
-          onchange: e => { if (row.status === 'conflict') { d.override_calibrated = e.target.checked; d.accept = e.target.checked; } else d.accept = e.target.checked; refresh(); }}),
+          onchange: e => { if (row.status === 'conflict') { d.override_calibrated = e.target.checked; d.accept = e.target.checked; } else d.accept = e.target.checked; if (e.target.checked && d.use_calculated) { d.use_calculated = false; calc?.setAttribute('aria-pressed', 'false'); } refresh(); }}),
           row.status === 'conflict' ? ' Replace calibrated value' : ' Accept')
       : null;
-    const calc = row.calculated ? h('button', {class: 'btn sm ghost', type: 'button', title: row.calculated.reason, onclick: e => { d.use_calculated = !d.use_calculated; e.currentTarget.setAttribute('aria-pressed', String(!!d.use_calculated)); refresh(); }, 'aria-pressed': String(!!d.use_calculated)}, `Use ${row.calculated.value}${row.unit ? ' ' + row.unit : ''}`) : null;
+    const calc = row.calculated ? h('button', {class: 'btn sm ghost', type: 'button', title: row.calculated.reason, onclick: e => { d.use_calculated = !d.use_calculated; e.currentTarget.setAttribute('aria-pressed', String(!!d.use_calculated)); if (d.use_calculated && acceptBox) { d.accept = false; d.override_calibrated = false; const box = acceptBox.querySelector('input'); if (box) box.checked = false; } refresh(); }, 'aria-pressed': String(!!d.use_calculated)}, `Use ${row.calculated.value}${row.unit ? ' ' + row.unit : ''}`) : null;
     const proposed = row.status === 'unchanged' ? h('span', {class: 'faint small'}, 'No change')
       : h('div', {}, h('strong', {}, fmtVal(row, row.status === 'changed' || row.status === 'warning' ? row.value : row.suggested)), ' ',
           row.status === 'changed' || row.status === 'warning' ? chip('ai') : null,
@@ -237,7 +242,7 @@ export function initBuilder(ctx) {
     const btn = h('button', {class: 'btn primary', type: 'button', onclick: async () => {
       const decisions = Object.fromEntries(Object.entries(st.decisions).filter(([, d]) => Object.keys(d).length));
       const body = {decisions};
-      if (target.value === 'version') { body.profile_id = base.id; body.confirm_calibrated = confBox.checked; }
+      if (target.value === 'version') { body.profile_id = base.id; body.expected_version = base.version; body.confirm_calibrated = confBox.checked; }
       else { body.name = name.value.trim(); if (!body.name) { status.textContent = 'Enter a profile name.'; return; } }
       btn.disabled = true; status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' Saving…');
       try {
@@ -262,23 +267,13 @@ export function initBuilder(ctx) {
     const status = h('div', {class: 'status-line', role: 'status', 'aria-live': 'polite'});
     const drawThumbs = () => thumbs.replaceChildren(...photos.map((p, i) => h('figure', {}, h('img', {src: `/api/uploads/${p}`, alt: `Photo ${i + 1}`}),
       h('button', {class: 'icon-btn', type: 'button', 'aria-label': `Remove photo ${i + 1}`, onclick: () => { photos.splice(i, 1); drawThumbs(); }, html: icon('x')}))));
-    const fileIn = h('input', {type: 'file', accept: 'image/*,.heic,.heif', multiple: true, hidden: true, onchange: async e => {
-      for (const file of [...e.target.files].slice(0, 4 - photos.length)) {
-        status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ` Uploading ${file.name}…`);
-        try {
-          const r = await fetch('/api/uploads', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': file.type || 'application/octet-stream', 'X-Printport-Request': '1'}, body: file});
-          const d = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : `Upload failed (${r.status})`);
-          photos.push(d.id); drawThumbs(); status.textContent = '';
-        } catch (err) { status.textContent = `${file.name}: ${err.message}`; }
-      }
-      e.target.value = '';
-    }});
+    const uploads = photoPicker(photos, status, () => drawThumbs(), busy => { run.disabled = busy || !(o.ai.available || o.ai.vision_available); }), fileIn = uploads.input;
     const issues = new Set();
     const issueChips = h('div', {class: 'filter-row'}, o.issues.map(i => h('button', {type: 'button', class: 'filter-chip', 'aria-pressed': 'false', onclick: e => { issues.has(i.id) ? issues.delete(i.id) : issues.add(i.id); e.currentTarget.setAttribute('aria-pressed', String(issues.has(i.id))); }}, i.label)));
     const problem = h('textarea', {class: 'input', id: 'diag-problem', rows: 3, maxlength: 1500, placeholder: 'What do you see? Which model, which part of the print, what changed recently?'});
     const result = h('div', {class: 'diag-result'});
     const run = h('button', {class: 'btn primary', type: 'button', disabled: !(o.ai.available || o.ai.vision_available), html: icon('spark') + 'Analyse', onclick: async () => {
+      if (uploads.pending()) { status.textContent = 'Wait until the photos have uploaded.'; return; }
       if (!photos.length && !problem.value.trim()) { status.textContent = 'Add a photo or describe the problem.'; return; }
       if (photos.length && !o.ai.vision_available) { status.textContent = 'No AI provider with image support is available for diagnosis. Remove the photos or add a vision model in Settings → AI providers.'; return; }
       run.disabled = true; status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' Analysing… this can take up to a minute.');
@@ -311,7 +306,13 @@ export function initBuilder(ctx) {
     const mode = h('select', {class: 'input sm', 'aria-label': 'Apply as'}, h('option', {value: 'version'}, 'New version of this profile'), h('option', {value: 'new'}, 'New profile (copy)'));
     const adj = d.adjustments.length ? h('ul', {class: 'diag-adj'}, d.adjustments.map(a => {
       const ok = a.status !== 'rejected';
-      const val = h('input', {class: 'input sm', type: 'number', step: 'any', value: a.value ?? '', disabled: !ok, 'aria-label': `Value for ${a.label}`});
+      // the control follows the setting's type, so booleans and choices show (and send) their real value
+      const val = a.kind === 'bool'
+        ? h('select', {class: 'input sm', disabled: !ok, 'aria-label': `Value for ${a.label}`}, h('option', {value: '1', selected: a.value === true}, 'On'), h('option', {value: '0', selected: a.value === false}, 'Off'))
+        : a.kind === 'enum'
+          ? h('select', {class: 'input sm', disabled: !ok, 'aria-label': `Value for ${a.label}`}, (a.choices || []).map(c => h('option', {value: c, selected: a.value === c}, c)))
+          : h('input', {class: 'input sm', type: a.kind === 'text' ? 'text' : 'number', step: 'any', value: a.value ?? '', disabled: !ok, 'aria-label': `Value for ${a.label}`});
+      val.dataset.kind = a.kind || 'number';
       const box = h('input', {type: 'checkbox', disabled: !ok, onchange: e => { e.target.checked ? chosen.set(a.key, val) : chosen.delete(a.key); }});
       return h('li', {class: ok ? '' : 'rejected'},
         h('label', {class: 'check'}, box, h('strong', {}, ` ${a.label}`), h('span', {class: 'small muted'}, ` ${a.current ?? 'unset'} → `)), val, a.unit ? h('span', {class: 'small faint'}, ` ${a.unit}`) : null,
@@ -321,7 +322,13 @@ export function initBuilder(ctx) {
     })) : h('p', {class: 'small muted'}, 'No setting changes suggested.');
     const apply = h('button', {class: 'btn primary sm', type: 'button', disabled: !d.adjustments.some(a => a.status !== 'rejected'), onclick: async () => {
       if (!chosen.size) { status.textContent = 'Tick the adjustments to apply.'; return; }
-      const values = {}; for (const [k, input] of chosen) values[k] = input.value === '' ? undefined : Number(input.value);
+      const values = {};
+      for (const [k, input] of chosen) {
+        const kind = input.dataset.kind, raw = input.value.trim();
+        if (raw === '') { status.textContent = 'Enter a value for every ticked adjustment.'; return; }
+        values[k] = kind === 'bool' ? raw === '1' : kind === 'enum' || kind === 'text' ? raw : Number(raw);
+        if (typeof values[k] === 'number' && !Number.isFinite(values[k])) { status.textContent = 'Check the edited values.'; return; }
+      }
       if (calibrated && mode.value === 'version' && !confBox.checked) { status.textContent = 'Confirm that the calibrated profile becomes uncalibrated, or apply as a new profile.'; return; }
       apply.disabled = true; status.textContent = 'Applying…';
       try {
@@ -353,6 +360,29 @@ export function initBuilder(ctx) {
       h('div', {class: 'ba-grid'}, col('Before', before), col('After', after)),
       changes && Object.keys(changes).length ? h('p', {class: 'small muted'}, 'Changed: ', Object.entries(changes).map(([k, v]) => `${unit(k)} ${beforeValues?.[k] ?? '—'} → ${v}`).join(', ')) : null);
   }
+  /* Up to four photos. Selected files reserve their slots until uploaded, and submitting waits for them; a
+     failed upload frees its slot so the file can be chosen again. */
+  function photoPicker(photos, status, redraw, setBusy) {
+    let pending = 0;
+    const input = h('input', {type: 'file', accept: 'image/*,.heic,.heif', multiple: true, hidden: true, onchange: async e => {
+      const files = [...e.target.files].slice(0, Math.max(0, 4 - photos.length - pending));
+      e.target.value = '';
+      if (!files.length) { status.textContent = 'Up to 4 photos.'; return; }
+      pending += files.length; setBusy(true);
+      for (const file of files) {
+        status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ` Uploading ${file.name}…`);
+        try {
+          const r = await fetch('/api/uploads', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': file.type || 'application/octet-stream', 'X-Printport-Request': '1'}, body: file});
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : `Upload failed (${r.status})`);
+          photos.push(d.id); redraw(); status.textContent = '';
+        } catch (err) { status.textContent = `${file.name}: ${err.message} (choose it again to retry)`; }
+        finally { pending -= 1; }
+      }
+      setBusy(pending > 0);
+    }});
+    return {input, pending: () => pending};
+  }
   function outcome(profile, adjustment, diagnosis, onDone) {
     const dlg = $('ba-dialog') || document.body.appendChild(h('dialog', {id: 'ba-dialog', class: 'cal-dialog diag-dialog', 'aria-labelledby': 'ba-title'}));
     const photos = [];
@@ -360,22 +390,12 @@ export function initBuilder(ctx) {
     const before = diagnosis?.result?.photos || [];
     const preview = h('div', {});
     const draw = () => preview.replaceChildren(compareView(before, photos, adjustment.inputs?.before, adjustment.result));
-    const fileIn = h('input', {type: 'file', accept: 'image/*,.heic,.heif', multiple: true, hidden: true, onchange: async e => {
-      for (const file of [...e.target.files].slice(0, 4 - photos.length)) {
-        status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ` Uploading ${file.name}…`);
-        try {
-          const r = await fetch('/api/uploads', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': file.type || 'application/octet-stream', 'X-Printport-Request': '1'}, body: file});
-          const d = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : `Upload failed (${r.status})`);
-          photos.push(d.id); draw(); status.textContent = '';
-        } catch (err) { status.textContent = `${file.name}: ${err.message}`; }
-      }
-      e.target.value = '';
-    }});
+    const uploads = photoPicker(photos, status, () => draw(), busy => { save.disabled = busy; }), fileIn = uploads.input;
     let choice = null;
     const seg = h('div', {class: 'seg wrap', role: 'radiogroup', 'aria-label': 'Result'}, OUTCOMES.map(([v, t]) => h('button', {type: 'button', role: 'radio', 'aria-pressed': 'false', onclick: e => { choice = v; for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); }}, t)));
     const note = h('textarea', {class: 'input', id: 'ba-note', rows: 2, maxlength: 500, placeholder: 'Optional: what changed in the print'});
     const save = h('button', {class: 'btn primary', type: 'button', onclick: async () => {
+      if (uploads.pending()) { status.textContent = 'Wait until the photos have uploaded.'; return; }
       if (!choice) { status.textContent = 'Choose how the print turned out.'; return; }
       save.disabled = true;
       try {

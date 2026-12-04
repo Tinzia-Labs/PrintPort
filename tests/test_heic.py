@@ -97,11 +97,6 @@ class UploadTests(ProductEnv):
         self.assertEqual(self.post(JPEG, 'text/html').status_code, 415)
         self.assertEqual(self.post(JPEG, 'image/jpeg').json()['original_format'], 'JPEG')
 
-
-if __name__ == '__main__':
-    unittest.main()
-
-
 class MemoryTests(unittest.TestCase):
     def test_phone_size_jpeg_is_decoded_at_reduced_scale(self):
         """A 24 MP phone JPEG must not be decoded at full size (it OOM-killed a 256 MiB container)."""
@@ -121,3 +116,7 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual((w, h), (1536, 2048))
         self.assertLess(seen['size'][0] * seen['size'][1], 4284 * 5712 / 3)   # libjpeg scaled while decoding
         self.assertTrue(label_is_upright(out))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -100,9 +100,10 @@ def assess(label: dict, cand: dict) -> dict:
     material = bool(key(label.get('material')) and key(cand.get('material')) == key(label.get('material')))
     ident = False
     code = label.get('printed_code')
-    if code:
-        ident = key(code) in {key(cand.get('article_number')), key(cand.get('gtin'))} - {''}
-    if label.get('gtin') and cand.get('gtin') and str(cand['gtin']) == label['gtin']:
+    # an article number is only unique within its manufacturer; a GTIN only against the label's verified GTIN
+    if code and maker and key(cand.get('article_number')) and key(code) == key(cand.get('article_number')):
+        ident = True
+    if label.get('gtin') and cand.get('gtin') and str(cand['gtin']) == str(label['gtin']):
         ident = True
     dia = _same_size(cand.get('diameter'), label.get('diameter_mm'), absolute=0.15)
     weight = _same_size(cand.get('weight'), label.get('net_weight_g'), relative=0.05)
@@ -193,15 +194,20 @@ async def match(app, proposal: dict) -> dict:
         cands += list(_spoolmandb_rows(rows[:12]))
     except (OSError, ValueError):
         status['spoolmandb'] = 'unavailable'
-    exact, similar, seen = [], [], set()
+    exact, similar = [], []
     source_order = {'printport': 0, 'open-filament-database': 1, 'spoolmandb': 2}
+    # One row per catalogue variant (its own identity, so a 1000 g sibling is not taken for the 500 g one);
+    # when a variant is found twice (text search and barcode), the stronger match is kept.
+    best: dict = {}
     for c in cands:
         m = assess(label, c)
-        sig = (c['source'], key(c.get('manufacturer')), key(c.get('product_line')), color_key(c.get('color_name')),
-               key(c.get('color_hex')))
-        if sig in seen:
-            continue
-        seen.add(sig)
+        ref = c.get('ref') or {}
+        ident = tuple(sorted((k, str(v)) for k, v in ref.items() if v is not None))
+        sig = (c['source'],) + (ident or (key(c.get('manufacturer')), key(c.get('product_line')),
+                                          color_key(c.get('color_name')), key(c.get('color_hex')), str(c.get('weight'))))
+        if sig not in best or m['rank'] > best[sig][0]['rank']:
+            best[sig] = (m, c)
+    for m, c in best.values():
         c = {**c, 'match': {k: v for k, v in m.items() if k != 'rank'}}
         if m['exact'] and not c.get('generic_color'):
             exact.append((m['rank'], c))

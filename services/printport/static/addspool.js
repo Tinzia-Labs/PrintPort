@@ -75,12 +75,14 @@ el('method-scan').onkeydown=el('method-ai').onkeydown=el('method-manual').onkeyd
 el('wz-back').onclick=()=>{if(wizardStage==='scan'||wizardStage==='manual'||wizardStage==='ai')show('choose');else if(wizardStage==='review')show(wizardMethod)};
 el('wz-next').onclick=()=>{
   if(wizardStage==='choose')show(wizardMethod);
-  else if(wizardStage==='ai'){if(aiState.busy)return;if(aiState.result)show('review');else aiRun()}
+  else if(wizardStage==='ai'){if(aiState.busy)return;if(aiState.result&&aiState.resultKey===aiInputKey())show('review');else aiRun()}
   else if(wizardStage==='scan'||wizardStage==='manual'){if(lookupPending){el('status').textContent='Please wait for lookup to finish.';return}show('review')}
   else if(wizardStage==='review')el('form').requestSubmit();
 };
 el('color').oninput=renderReviewPreview;el('manufacturer').onchange=renderReviewPreview;el('name').onchange=renderReviewPreview;
-function fill(p){for(const key of ['name','manufacturer','material','color'])el(key).value=p?.[key]||''}
+function fill(p){existingFilament=null;for(const key of ['name','manufacturer','material','color'])el(key).value=p?.[key]||''}
+// the chosen existing product is the identity: editing that identity means a different product
+for(const key of ['name','manufacturer','material','color'])el(key)?.addEventListener('input',()=>{existingFilament=null});
 function choice(text,onclick){const button=document.createElement('button');button.type='button';button.className='choice';button.textContent=text;button.onclick=onclick;return button}
 
 async function lookup(){const generation=++lookupGeneration;const code=el('barcode').value.trim();if(!code){el('status').textContent='Enter or scan a code, or continue to enter details manually.';return}const existing=/^web\+spoolman:s-(\d+)$/i.exec(code)||/^https?:\/\/[^/]+\/spool\/show\/(\d+)\/?$/i.exec(code);if(existing){el('status').textContent=`This label identifies existing spool #${existing[1]}. Opening it; nothing will be added.`;closeWizard();location.hash='#/inventory/spool/'+existing[1];return}if(code.startsWith('tinzia-spool:')){el('status').textContent=`This label identifies existing fixture spool ${code.slice(13)}, not a product. It will not be added again.`;return}lookupPending=true;el('status').textContent='Looking up…';try{const r=await fetch('/api/lookup?barcode='+encodeURIComponent(code));const result=await r.json();const p=result.product;if(generation!==lookupGeneration||el('barcode').value.trim()!==code)return;productId=p?.id||null;source=p?.provenance||'manual';fill(p);el('source').textContent='Source: '+(p?.provenance||'manual entry');el('catalog-results').replaceChildren();const candidates=result.candidates||[];if(!p&&candidates.length){for(const candidate of candidates){el('catalog-results').append(choice(`${candidate.manufacturer} · ${candidate.name} · ${candidate.material}`,()=>{if(generation!==lookupGeneration||el('barcode').value.trim()!==code){el('status').textContent='Barcode changed; search again.';return}lookupGeneration++;lookupPending=false;productId=null;source=candidate.provenance;fill(candidate);el('source').textContent=`Source: ${candidate.provenance} · review before adding`;el('status').textContent='Confirm the product details.';el('catalog-results').replaceChildren();show('review')}))}}el('status').textContent=p?'Product found. Continue to confirm the details.':candidates.length?'Several products match. Choose the right one:':result.catalog_status==='unavailable'?'Catalog unavailable. Continue to enter details manually.':'Product not found. Continue to enter the details manually.'}catch{if(generation===lookupGeneration)el('status').textContent='Lookup unavailable. You can continue and enter details manually.'}finally{if(generation===lookupGeneration)lookupPending=false}}
@@ -117,12 +119,12 @@ function requestFor(payload){const key=JSON.stringify(payload);if(!pendingReques
 function labelNode(qrText,title,meta,caption,tag){const label=document.createElement('div');label.className='qr-label';const svg=printportQR(qrText);const text=document.createElement('div');const name=document.createElement('strong');name.textContent=title;const m=document.createElement('div');m.textContent=meta;const c=document.createElement('div');c.className='qr-id';c.textContent=caption;text.append(name,m,c);if(tag){const t=document.createElement('div');t.className='fixture';t.textContent=tag;text.append(t)}label.append(svg,text);return label}
 async function submitInventory(){
   const payload=registrationPayload();const request_id=requestFor(payload);
+  const f={vendor:el('manufacturer').value.trim(),name:filamentName(),material:el('material').value.trim(),color_hex:hexValue()};   // as submitted
   const r=await fetch('/api/inventory/register',{method:'POST',headers:{'Content-Type':'application/json','X-Printport-Request':'1'},body:JSON.stringify({...payload,request_id,...(aiState.result?.id?{ai_result_id:aiState.result.id}:{})})});
   const body=await r.json().catch(()=>({}));
   if(!r.ok){const d=body.detail;const msg=(d&&(d.message||d))||'Registration failed';if(r.status===502||r.status===504)throw Error(`${msg}. Retry with the same details: Printport resumes the same request and will not create duplicates`);if(r.status===503)throw Error(`${msg}. Your entries are kept; retry when the inventory database is reachable`);throw Error(typeof msg==='string'?msg:'Registration failed')}
   pendingRequest=null;
   el('ids').textContent=body.spool_ids.map(id=>'#'+id).join(' · ');const labels=el('qr-labels');labels.replaceChildren();
-  const f={vendor:el('manufacturer').value.trim(),name:filamentName(),material:el('material').value.trim(),color_hex:hexValue()};   // also when added to an existing product
   for(const id of body.spool_ids)labels.append(labelNode('web+spoolman:s-'+id,`${f.vendor} · ${f.name}`,[f.material,f.color_hex?'#'+f.color_hex:null].filter(Boolean).join(' · '),'Spool #'+id,null));
   el('result-title').textContent=body.replayed?'Already registered':`Added ${body.spool_ids.length} spool${body.spool_ids.length===1?'':'s'} to the inventory`;
   const d=body.details;const extra=d?[d.spec_fields?.length?`${d.spec_fields.length} specification value${d.spec_fields.length===1?'':'s'} saved with their sources`:null,d.images?`${d.images} photo${d.images===1?'':'s'} saved`:null,...(d.warnings||[]).map(w=>'Not saved: '+w)].filter(Boolean).join(' · '):'';
@@ -236,6 +238,7 @@ if(el('ai-files'))el('ai-files').onchange=()=>{aiAdd([...el('ai-files').files]);
 if(el('ai-run'))el('ai-run').onclick=()=>aiRun();
 if(el('ai-cancel'))el('ai-cancel').onclick=()=>{aiAbort();el('ai-status').textContent='Cancelled.'};
 async function aiPost(url,body,signal,type){const r=await fetch(url,{method:'POST',signal,headers:{'Content-Type':type||'application/json','X-Printport-Request':'1'},body:type?body:JSON.stringify(body)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:data.detail?.message||'Request failed ('+r.status+')');return data}
+function aiInputKey(){return JSON.stringify([el('ai-url').value.trim(),aiState.images.map(i=>i.id||'pending')])}
 async function aiRun(refresh){
   const url=el('ai-url').value.trim();
   if(!aiState.images.length&&!url){el('ai-status').textContent='Add a photo or paste a product link first.';return}
@@ -250,7 +253,7 @@ async function aiRun(refresh){
       result=await aiPost('/api/ai/identify/photo',{images:ready.map(i=>i.id),refresh:!!refresh},ctl.signal);
     }else{el('ai-status').textContent='Reading the product page…';result=await aiPost('/api/ai/identify/url',{url,refresh:!!refresh},ctl.signal)}
     if(result.proposal&&result.proposal.is_filament===false){el('ai-status').textContent='That does not look like a filament label. Try a clearer photo of the printed label, or enter the details manually.';return}
-    aiState.result=result;aiApply(result);
+    aiState.result=result;aiState.resultKey=aiInputKey();aiApply(result);
   }catch(e){if(e.name==='AbortError')return;el('ai-status').textContent=`Couldn't identify it: ${e.message}. You can retry, try other photos, or continue and enter the details manually.`}
   finally{if(aiState.busy===ctl)aiState.busy=null;el('ai-cancel').hidden=true;el('ai-run').disabled=false}
 }
@@ -290,15 +293,19 @@ function aiApply(result){
   renderIdCard();renderReviewPreview();
   enrich(result,exactCat);
 }
+async function estimateColor(){
+  const result=idState.result,gen=result;if(!result?.images?.length||idState.colorBusy)return;
+  idState.colorBusy=true;idState.colorError=null;renderIdCard();
+  try{const c=await aiPost('/api/ai/identify/color',{images:result.images});if(idState.result!==gen)return;
+    if(c.color_hex&&!hexValue())setColor(c.color_hex,{source:'photo-estimate',model:c.model,confidence:c.confidence},`Estimated from the photo (${c.confidence} confidence)`)}
+  catch(e){idState.colorError=e.message}finally{idState.colorBusy=false;renderIdCard()}
+}
 async function enrich(result,exactCat){
   const p=result.proposal||{},gen=result;
   // 1. colour: the label's own code, else the exact catalog product's colour, else an estimate from the photo
   if(!hexValue()){
     if(exactCat?.color_hex)setColor(exactCat.color_hex,{source:exactCat.source,url:exactCat.url,match:`${exactCat.manufacturer} ${exactCat.product_line} ${exactCat.color_name}`.slice(0,120)},`Catalog colour for ${exactCat.color_name}`);
-    else if(result.images?.length){idState.colorBusy=true;renderIdCard();
-      try{const c=await aiPost('/api/ai/identify/color',{images:result.images});if(idState.result!==gen)return;
-        if(c.color_hex&&!hexValue())setColor(c.color_hex,{source:'photo-estimate',model:c.model,confidence:c.confidence},`Estimated from the photo (${c.confidence} confidence)`)}
-      catch(e){idState.colorError=e.message}finally{idState.colorBusy=false;renderIdCard()}}
+    // a photo estimate is a separate AI request: only when the person asks for it (button in the card)
   }
   // 2. missing specifications from catalogs and the manufacturer page (no AI recall here; use Ask AI for that)
   const missing=(window.PrintportAskAI?Object.keys(window.PrintportAskAI.LABELS):[]).filter(k=>!researchCurrent().hasOwnProperty(k));
@@ -344,7 +351,9 @@ function renderIdCard(){
   const hex=hexValue();const L2=window.PrintportAskAI?.LABELS||{};
   const rows=LABEL_FIELDS.filter(([k])=>val[k]!==null&&val[k]!==undefined&&val[k]!=='').map(([k,label,unit])=>{const c=conf[confOf[k]||k];
     return [mk('dt',{},label),mk('dd',{},`${val[k]}${unit||''}`,c&&c!=='high'?mk('span',{class:'pill warn'},`${c} confidence`):null,k==='printed_code'?mk('div',{class:'small faint'},L.printed_code_note||''):null)]}).flat();
-  rows.push(mk('dt',{},'Colour'),mk('dd',{},hex?mk('span',{class:'swatch-dot',style:`background:#${hex}`}):null,hex?` #${hex} `:idState.colorBusy?'Estimating from the photo…':'Not known',colProv.color_hex?mk('span',{class:'src-chip'+(colProv.color_hex.source==='photo-estimate'?' src-ai':'')},colProv.color_hex.source==='photo-estimate'?'Estimated':srcName(colProv.color_hex)):null,
+  rows.push(mk('dt',{},'Colour'),mk('dd',{},hex?mk('span',{class:'swatch-dot',style:`background:#${hex}`}):null,hex?` #${hex} `:idState.colorBusy?'Estimating from the photo…':'Not known',
+    !hex&&!idState.colorBusy&&result.images?.length?mk('button',{type:'button',class:'btn small',onclick:estimateColor},'Estimate from the photo (AI)'):null,
+    idState.colorError?mk('div',{class:'small warn'},idState.colorError):null,colProv.color_hex?mk('span',{class:'src-chip'+(colProv.color_hex.source==='photo-estimate'?' src-ai':'')},colProv.color_hex.source==='photo-estimate'?'Estimated':srcName(colProv.color_hex)):null,
     el('color-hex-note')?.textContent?mk('div',{class:'small faint'},el('color-hex-note').textContent):null));
   const exact=M.exact||[],similar=M.similar||[];
   const card=mk('section',{class:'id-card','aria-label':'Identified product'},
@@ -466,8 +475,9 @@ function askAI(){
       let n=0;
       for(const it of items){
         const src=it.edited?{source:'manual'}:Object.fromEntries(Object.entries(it.source).filter(([,v])=>v));
-        if(COLUMN_INPUT[it.key]){const i=el(COLUMN_INPUT[it.key]);if(i){i.value=String(it.key==='diameter'?it.value:Math.round(it.value));n++}continue}
-        if(it.key==='density'){researchColumns.density=it.value;researchColumns._src_density=src;n++;continue}
+        // each accepted value carries its own source (an edited proposal is "manual"), replacing the earlier one
+        if(COLUMN_INPUT[it.key]){const i=el(COLUMN_INPUT[it.key]);if(i){i.value=String(it.key==='diameter'?it.value:Math.round(it.value));colProv[it.key]=src;n++}continue}
+        if(it.key==='density'){researchColumns.density=it.value;researchColumns._src_density=src;colProv.density=src;n++;continue}
         const input=el('spec-'+it.key);
         if(input){input.value=String(it.value);setProv(it.key,src);n++}
         else{researchExtra[it.key]={value:it.value,src};n++}

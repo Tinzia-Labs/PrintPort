@@ -12,12 +12,13 @@ export function safeHex(value) {
 
 export const SPOOL = {D: 200, W: 56, core: 50, hub: 27, rmax: 95, flange: 4, rx: 17};   // a 1 kg spool, mm (rx: flange in 3/4 view)
 
+const full = hex => (/^#[0-9a-fA-F]{3}$/.test(hex) ? '#' + [...hex.slice(1)].map(c => c + c).join('') : hex);   // #fff → #ffffff
 export function mix(hex, target, t) {
-  const a = parseInt(hex.slice(1), 16), b = parseInt(target.slice(1), 16);
+  const a = parseInt(full(hex).slice(1), 16), b = parseInt(full(target).slice(1), 16);
   const ch = s => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
   return '#' + [16, 8, 0].map(s => ch(s).toString(16).padStart(2, '0')).join('');
 }
-export const lum = hex => { const v = parseInt(hex.slice(1), 16); return (0.2126 * (v >> 16 & 255) + 0.7152 * (v >> 8 & 255) + 0.0722 * (v & 255)) / 255; };
+export const lum = hex => { const v = parseInt(full(hex).slice(1), 16); return (0.2126 * (v >> 16 & 255) + 0.7152 * (v >> 8 & 255) + 0.0722 * (v & 255)) / 255; };
 export const f1 = v => Math.round(v * 10) / 10;
 
 /** Radius of the wound filament for a remaining share (volume ∝ r² − core²). */

@@ -177,9 +177,9 @@ class NoLoginBoundaryTests(unittest.TestCase):
             seen = []
             orig = api_ai._cached
 
-            def spy(request, kind, h):                                                # the identity an AI request has
+            def spy(request, kind, h, *rest):                                         # the identity an AI request has
                 seen.append(ai_identity.peek())
-                return orig(request, kind, h)
+                return orig(request, kind, h, *rest)
             with patch.object(api_ai, '_cached', spy):
                 c.post('/api/ai/research/specs', headers=W, json={'manufacturer': 'X', 'name': 'anonymous'})
                 self.assertEqual(c.post('/api/auth/personal', headers=W,
@@ -192,6 +192,13 @@ class NoLoginBoundaryTests(unittest.TestCase):
                 # a personal sign-in grants no administration (the lock still applies)
                 self.assertEqual(c.post('/api/tokens', headers=W,
                                         json={'name': 'x', 'scopes': ['inventory:read']}).status_code, 403)
+                # nor does presenting the personal session in the administrator-unlock cookie
+                import re as _re
+                token = _re.search(pp_auth.PERSONAL_COOKIE + r'=([^;]+)', r.headers['set-cookie']).group(1)
+                forged = TestClient(app, base_url=ORIGIN, client=('192.168.10.50', 5001))
+                forged.cookies.set(pp_auth.ADMIN_COOKIE, token)
+                self.assertEqual(forged.post('/api/tokens', headers=W,
+                                             json={'name': 'x', 'scopes': ['inventory:read']}).status_code, 403)
                 c.post('/api/auth/personal/end', headers=W)
                 c.post('/api/ai/research/specs', headers=W, json={'manufacturer': 'X', 'name': 'signed out'})
             self.assertIsNone(seen[0])

@@ -402,17 +402,25 @@ async def import_credential(store: Store, provider_id: str, raw: bytes, actor: s
     _check_replace(store, provider_id, owner)
     data = parse_credential_file(raw, host_id(store))
     claims = await verify_id_token(data['id_token'], data['client_id'], client)
-    old = load(store, provider_id)
-    if old and old.get('subject') and old['subject'] != claims.get('sub'):
-        raise ChatGPTAuthError(409, 'This provider is connected to a different ChatGPT account. Disconnect it first.')
+    _check_same_account(store, provider_id, claims)
     rec = _record(data, claims)
     rec['authorized_by'] = owner
     # Rotate at once: the refresh token in the uploaded file stops working, so a leftover copy
     # on the owner's computer is useless. Nothing is stored unless the rotation succeeds.
     rec = await TokenManager(store, client).refresh(provider_id, rec, persist_failure=False)
     rec['method'] = 'file'
+    # Checked again with no await before the save: a concurrent import by someone else during the
+    # verification or rotation above must not be replaced (the later import is refused instead).
+    _check_replace(store, provider_id, owner)
+    _check_same_account(store, provider_id, claims)
     save(store, provider_id, rec, actor)
     return summary(rec, owner)
+
+
+def _check_same_account(store: Store, provider_id: str, claims: dict) -> None:
+    old = load(store, provider_id)
+    if old and old.get('subject') and old['subject'] != claims.get('sub'):
+        raise ChatGPTAuthError(409, 'This provider is connected to a different ChatGPT account. Disconnect it first.')
 
 
 def _check_replace(store: Store, provider_id: str, owner: dict) -> None:
@@ -446,7 +454,10 @@ def summary(rec: dict | None, person: dict | None = None) -> dict:
     return {'connected': True, 'email': rec.get('email') if yours else None, 'client_id': rec.get('client_id'),
             'expires_at': rec.get('expires_at'), 'needs_sign_in': bool(rec.get('needs_sign_in')) or owner is None,
             'scopes': rec.get('scopes'), 'authorized_by': {'name': owner.get('name')} if owner else None,
-            'owner_missing': owner is None, 'yours': yours}
+            'owner_missing': owner is None, 'yours': yours,
+            # the same person may reconnect after their password changed (their credential version no longer
+            # matches, so the plan is not usable until they do); the e-mail stays hidden until then
+            'can_reconnect': bool(owner and person and person.get('id') == owner['id'])}
 
 
 # -- tokens -----------------------------------------------------------------------------
@@ -471,13 +482,22 @@ class TokenManager:
             return rec['access_token']
         lock = self._locks.setdefault(provider_id, asyncio.Lock())
         async with lock:
-            rec = load(self.store, provider_id) or rec          # another task may have refreshed
-            check_person(rec, person)                          # ... or it was disconnected/reconnected meanwhile
+            rec = load(self.store, provider_id)                 # another task may have refreshed
+            if not rec:                                         # ... or it was disconnected meanwhile
+                raise ChatGPTAuthError(400, 'Not signed in with ChatGPT', needs_sign_in=True)
+            check_person(rec, person)                          # ... or reconnected by someone else
             if rec.get('expires_at', 0) - REFRESH_MARGIN > time.time():
                 return rec['access_token']
             return (await self.refresh(provider_id, rec))['access_token']
 
+    def _still_current(self, provider_id: str, refresh_token: str) -> bool:
+        """The stored credential is still the one this refresh started from (not disconnected or replaced while
+        OpenAI answered). Checked and written without an await in between, so nothing can interleave."""
+        current = load(self.store, provider_id)
+        return bool(current) and current.get('refresh_token') == refresh_token
+
     async def refresh(self, provider_id: str, rec: dict, persist_failure: bool = True) -> dict:
+        started_from = rec.get('refresh_token')
         doc = await discovery(self.client)
         form = {'grant_type': 'refresh_token', 'client_id': rec['client_id'], 'refresh_token': rec['refresh_token'],
                 'resource': RESOURCE}
@@ -497,7 +517,7 @@ class TokenManager:
             except ValueError:
                 pass
             if err in ('invalid_grant', 'invalid_client', 'unauthorized_client') or r.status_code == 401:
-                if persist_failure:
+                if persist_failure and self._still_current(provider_id, started_from):
                     rec['needs_sign_in'] = True
                     save(self.store, provider_id, rec, 'system')
                 raise ChatGPTAuthError(401, 'ChatGPT sign-in expired or was revoked; sign in again', needs_sign_in=True)
@@ -514,6 +534,10 @@ class TokenManager:
             rec['id_token'] = tok['id_token']
         rec.pop('needs_sign_in', None)
         if persist_failure:
+            if not self._still_current(provider_id, started_from):
+                # disconnected (or reconnected) while OpenAI answered: a disconnect is never undone
+                raise ChatGPTAuthError(409, 'The ChatGPT plan was disconnected or reconnected meanwhile; sign in again',
+                                       needs_sign_in=True)
             save(self.store, provider_id, rec, 'system')        # access, expiry, scopes and refresh token together
         return rec
 

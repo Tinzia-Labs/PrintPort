@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 VENDOR = Path(__file__).with_name('static') / 'vendor' / 'swagger-ui'
 ASSETS = {'swagger-ui-bundle.js': 'application/javascript', 'swagger-ui.css': 'text/css'}
+ASSET_FILES = {name: VENDOR / name for name in ASSETS}
 APIS = {
     'native': {'title': 'Printport API', 'base': '/api/printport/v1', 'spec': '/api/printport/v1/openapi.json',
                'docs': '/api/printport/v1/docs',
@@ -81,9 +82,10 @@ window.ui = SwaggerUIBundle(Object.assign({config}, {{
 
 @router.get('/vendor/swagger-ui/{name}', include_in_schema=False)
 async def swagger_asset(name: str):
-    if name not in ASSETS:
+    found = ASSET_FILES.get(name)
+    if found is None:
         raise HTTPException(404)
-    return FileResponse(VENDOR / name, media_type=ASSETS[name], headers={'Cache-Control': 'public, max-age=86400'})
+    return FileResponse(found, media_type=ASSETS[name], headers={'Cache-Control': 'public, max-age=86400'})
 
 
 @router.get('/api/printport/v1/docs', include_in_schema=False)
@@ -119,6 +121,7 @@ def summarize(spec: dict, scope_for) -> dict:
 
 
 # -- recent API activity (memory only; nothing about request bodies is kept) ---------------------
+_WORD = re.compile(r'^(?:[a-z][a-z_-]{0,31}|v\d{1,2})$')
 _ID = re.compile(r'^(?:\d+|[0-9a-f]{8,64}|[0-9a-f-]{36})$', re.I)
 
 
@@ -130,7 +133,13 @@ class Activity:
 
     @staticmethod
     def template(path: str) -> str:
-        return '/'.join('{id}' if _ID.match(p) else p for p in path.split('/'))[:200]
+        """The route shape only: route words stay, IDs become {id} and any other value (a name, barcode or
+        search text in the path) becomes {value}, so nothing a person typed is kept."""
+        def seg(p: str) -> str:
+            if _ID.match(p):
+                return '{id}'
+            return p if not p or _WORD.match(p) else '{value}'
+        return '/'.join(seg(p) for p in path.split('/'))[:200]
 
     def record(self, method: str, path: str, status: int, ms: float, user: dict | None) -> None:
         sub = (user or {}).get('sub') or ''

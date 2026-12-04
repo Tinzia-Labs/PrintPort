@@ -126,6 +126,18 @@ class CutoverTests(unittest.TestCase):
             self.assertTrue(c.get(f'/api/v1/spool/{ids[1]}').json()['archived'])
             self.assertAlmostEqual(c.get('/api/v1/spool/1001').json()['used_weight'], 500.0)
 
+    def test_rejected_mixed_patch_changes_nothing(self):
+        with self.session(), TestClient(app) as c:
+            before = c.get('/api/v1/spool/1001').json()
+            r = c.patch('/api/v1/spool/1001', json={'used_weight': 10, 'filament_id': 999999999}, headers=WRITE)
+            self.assertGreaterEqual(r.status_code, 400, r.text)
+            after = c.get('/api/v1/spool/1001').json()
+            self.assertEqual((after['used_weight'], after['filament']['id']), (before['used_weight'], before['filament']['id']))
+            ok = c.patch('/api/v1/spool/1001', json={'used_weight': 10, 'location': 'Shelf Z'}, headers=WRITE)
+            self.assertEqual(ok.status_code, 200, ok.text)
+            self.assertEqual((ok.json()['used_weight'], ok.json()['location']), (10, 'Shelf Z'))
+        self.assertEqual(len(self.events()), 1, 'one correction, recorded once')
+
     def test_consumption_paths(self):
         with self.session(), TestClient(app) as c:
             r = c.put('/api/v1/spool/1001/use', json={'use_weight': 10}, headers={**WRITE, 'Idempotency-Key': 'k-000001'})
@@ -146,6 +158,13 @@ class CutoverTests(unittest.TestCase):
             self.assertEqual(r.json()['state'], 'proposed')
             self.assertAlmostEqual(c.get('/api/v1/spool/1001', headers=ha).json()['used_weight'], 500.0,
                                    msg='automated deductions are never applied')
+            # every spelling of the ID the router accepts takes the same guarded path
+            for alias in ('%2B1001', '0001001', '1_001', '1001.0'):
+                r = c.put(f'/api/v1/spool/{alias}/use', json={'use_weight': 7}, headers=ha)
+                self.assertEqual(r.status_code, 202, (alias, r.text))
+                self.assertEqual(c.patch(f'/api/v1/spool/{alias}', json={'used_weight': 1}, headers=ha).status_code, 403, alias)
+            self.assertAlmostEqual(c.get('/api/v1/spool/1001', headers=ha).json()['used_weight'], 500.0)
+            self.assertEqual(c.put('/api/v1/spool/1234567890/use', json={'use_weight': 7}, headers=ha).status_code, 404)
             self.assertEqual(c.patch('/api/v1/spool/1001', json={'remaining_weight': 1}, headers=ha).status_code, 403)
             self.assertEqual(c.patch('/api/v1/spool/1001', json={'remaining_weight': 1}, headers=hm).status_code, 200)
             self.assertEqual(c.patch('/api/v1/spool/1001', json={'location': 'Shelf'}, headers=ha).status_code, 200)
@@ -156,7 +175,8 @@ class CutoverTests(unittest.TestCase):
         ev = self.events()
         kinds = [(e['kind'], e['source'], e['state']) for e in ev]
         self.assertEqual(kinds, [('manual', 'person', 'applied'), ('correction', 'person', 'applied'),
-                                 ('print', 'printer', 'proposed'), ('correction', 'api-manual', 'applied'),
+                                 ('print', 'printer', 'proposed')] + [('print', 'printer', 'proposed')] * 4 +
+                                [('correction', 'api-manual', 'applied'),
                                  ('manual', 'api-manual', 'applied')])
 
     def test_deletion_restrictions(self):

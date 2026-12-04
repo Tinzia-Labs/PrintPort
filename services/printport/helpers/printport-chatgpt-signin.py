@@ -125,11 +125,18 @@ def main():
               'saved_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(saved)), 'saved_at_epoch': saved}
     if not record['refresh_token']:
         sys.exit('OpenAI did not grant offline access; Printport could not keep the sign-in. Nothing was saved.')
-    tmp = OUT + '.tmp'
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, 'w') as f:
-        json.dump(record, f)
-    os.replace(tmp, OUT)
+    import tempfile
+    fd, tmp = tempfile.mkstemp(prefix='.printport-chatgpt-', dir=os.path.dirname(os.path.abspath(OUT)))  # new, owner-only
+    try:
+        with os.fdopen(fd, 'w') as f:
+            json.dump(record, f)
+        os.replace(tmp, OUT)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     print(f'Signed in as {record["email"] or record["subject"]}.\n\nNow upload {os.path.abspath(OUT)} in '
           f'{PRINTPORT_URL}/#/settings/ai (Continue with ChatGPT -> Advanced). Printport renews the sign-in at once, '
           f'so the file stops working after the upload.')

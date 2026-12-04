@@ -107,6 +107,11 @@ docker compose restart printport
 The import is checked field by field. Any difference leaves Printport read-only and reports
 the mismatch. An installation that already holds inventory is never overwritten.
 
+If an import stops after copying (for example the field-by-field check failed or the container was restarted),
+the copy stays read-only (shadow). Fix the cause, keep Spoolman stopped, and run the same command again with
+`--resync`: it refreshes only that read-only copy, checks it again and then makes Printport the inventory of
+record. `printport-admin status` shows `"inventory_authority": "shadow"` while this is pending.
+
 Spoolman clients can keep working against Printport's Spoolman-compatible API:
 
 1. Set `PRINTPORT_SPOOLMAN_COMPAT_PORT=7912` and publish that port.

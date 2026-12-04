@@ -37,11 +37,12 @@ class ExtractionTests(unittest.TestCase):
             {'key': 'max_volumetric_speed', 'value': 15, 'quote': 'Max volumetric speed 15 mm³/s'},     # not on the page
             {'key': 'fan_min', 'value': 100, 'quote': 'Cooling fan: 100%'},                            # on the page
             {'key': 'chamber_temp', 'value': 40, 'quote': 'Cooling fan: 100%'},                        # value not in quote
+            {'key': 'bed_temp_max', 'value': 100, 'quote': 'Cooling fan: 100%'},                       # number, wrong field
         ]}
         ok, rejected = research.verify_page_answer(raw, PAGE, 'https://example.com/p',
-                                                   ['max_volumetric_speed', 'fan_min', 'chamber_temp'], 'qwen')
+                                                   ['max_volumetric_speed', 'fan_min', 'chamber_temp', 'bed_temp_max'], 'qwen')
         self.assertEqual([k for k, _ in ok], ['fan_min'])
-        self.assertEqual(sorted(rejected), ['chamber_temp', 'max_volumetric_speed'])
+        self.assertEqual(sorted(rejected), ['bed_temp_max', 'chamber_temp', 'max_volumetric_speed'])
         self.assertEqual(ok[0][1]['method'], 'Read by AI from the page; quote checked')
 
     def test_recall_is_unverified_and_never_gives_links(self):

@@ -255,9 +255,30 @@ class LocalAuthTests(unittest.TestCase):
             self.assertEqual(t.get('/api/v1/spool', headers=tok).status_code, 401)                           # revoked at once
 
 
-if __name__ == '__main__':
-    unittest.main()
 
+class SetupRaceAndAdminCliTests(unittest.TestCase):
+    setUp, tearDown, _sql = LocalAuthTests.setUp, LocalAuthTests.tearDown, LocalAuthTests._sql
+
+    def test_one_setup_code_creates_exactly_one_administrator(self):
+        with TestClient(app, base_url=ORIGIN):
+            local = app.state.authorizer
+            code = self.code_file.read_text().strip()
+
+            async def both():
+                return await asyncio.gather(local.setup(code, 'first', PW), local.setup(code, 'second', PW),
+                                            return_exceptions=True)
+            results = asyncio.run(both())
+        self.assertEqual(sum(isinstance(r, dict) for r in results), 1, results)
+        self.assertTrue(any(isinstance(r, PermissionError) for r in results), results)
+        self.assertEqual(self._sql('SELECT COUNT(*) FROM pp_user')[0][0], 1)
+
+    def test_import_refuses_password_in_url_and_unconfirmed_stdin(self):
+        import io
+        from services.printport import admin
+        self.assertEqual(admin.main(['import-spoolman', '--source', 'postgresql://spoolman:synthetic-pw@db.example/spoolman']), 2)
+        with patch('sys.stdin', io.StringIO('synthetic-pw\n')):
+            self.assertEqual(admin.main(['import-spoolman', '--source', 'postgresql://spoolman@db.example/spoolman',
+                                         '--source-password-stdin']), 2)
 
 class TotpTests(unittest.TestCase):
     def test_rfc6238_vectors_drift_and_replay(self):
@@ -281,12 +302,27 @@ class TotpTests(unittest.TestCase):
 
 
 class LocalMfaTests(unittest.TestCase):
-    """Two-factor authentication end to end (isolated SQLite installation)."""
-    setUp, tearDown = LocalAuthTests.setUp, LocalAuthTests.tearDown
+    """Two-factor authentication end to end (isolated SQLite installation). The TOTP clock is frozen inside a
+    30-second step, so a test never crosses a step boundary between generating and submitting a code."""
     _sql, _setup, _login = LocalAuthTests._sql, LocalAuthTests._setup, LocalAuthTests._login
+    CLOCK0 = 1_700_000_005.0
+
+    def setUp(self):
+        LocalAuthTests.setUp(self)
+        self._start_clock()
+
+    def tearDown(self):
+        self.clock_patch.stop()
+        LocalAuthTests.tearDown(self)
+
+    def _start_clock(self):
+        import types
+        self.clock = [self.CLOCK0]
+        self.clock_patch = patch.object(mfa, 'time', types.SimpleNamespace(time=lambda: self.clock[0]))
+        self.clock_patch.start()
 
     def _now_code(self, secret, offset=0):
-        return mfa.code_at(secret, int((time.time() + offset) // 30))
+        return mfa.code_at(secret, int((self.clock[0] + offset) // 30))
 
     def _enrol(self, c, password=PW):
         r = c.post('/api/auth/mfa/begin', json={'password': password}, headers=W)
@@ -410,6 +446,80 @@ class LocalMfaTests(unittest.TestCase):
         self.assertEqual(self._sql("SELECT actor FROM pp_audit WHERE action = 'mfa.reset'")[0][0], 'printport-admin')
 
 
+    def test_replacing_an_authenticator_needs_its_current_code(self):
+        with TestClient(app, base_url=ORIGIN) as c:
+            self._setup(c)
+            secret = self._enrol(c)
+            self.assertEqual(c.post('/api/auth/mfa/confirm', json={'code': self._now_code(secret)}, headers=W).status_code, 200)
+            # the password alone (or with a wrong code) no longer starts a replacement
+            self.assertEqual(c.post('/api/auth/mfa/begin', json={'password': PW}, headers=W).status_code, 403)
+            self.assertEqual(c.post('/api/auth/mfa/begin', json={'password': PW, 'code': '000000' if self._now_code(secret, 30) != '000000' else '111111'},
+                                    headers=W).status_code, 403)
+            r = c.post('/api/auth/mfa/begin', json={'password': PW, 'code': self._now_code(secret, 30)}, headers=W)
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(r.headers.get('cache-control'), 'no-store')
+            new = r.json()['secret'].replace(' ', '')
+            self.assertEqual(c.post('/api/auth/mfa/confirm', json={'code': self._now_code(new)}, headers=W).status_code, 200)
+            self.assertEqual(self._sql("SELECT COUNT(*) FROM pp_audit WHERE action = 'mfa.replace'")[0][0], 1)
+
+    def test_password_reset_ends_a_pending_second_step(self):
+        from services.printport import admin
+        with TestClient(app, base_url=ORIGIN) as c:
+            self._setup(c)
+            secret = self._enrol(c)
+            self.assertEqual(c.post('/api/auth/mfa/confirm', json={'code': self._now_code(secret)}, headers=W).status_code, 200)
+            fresh = TestClient(app, base_url=ORIGIN)
+            ticket = fresh.post('/api/auth/login', json={'username': 'owner', 'password': PW}, headers=W).json()['ticket']
+            # the password is reset elsewhere (another process: the in-memory ticket is not cleared there)
+            pw_file = Path(self.dir.name) / 'new-pw'
+            pw_file.write_text('a completely new passphrase\n')
+            with patch.dict(os.environ, {'PRINTPORT_DATABASE_URL': self.db}):
+                self.assertEqual(admin.main(['reset-password', 'owner', '--password-file', str(pw_file)]), 0)
+            r = fresh.post('/api/auth/login/mfa', json={'ticket': ticket, 'code': self._now_code(secret, 30)}, headers=W)
+            self.assertEqual(r.status_code, 401, r.text)
+            self.assertIn('password again', r.json()['detail'])
+            self.assertNotIn('set-cookie', r.headers)
+
+    def test_concurrent_disables_keep_an_active_administrator(self):
+        if not self.db.startswith('postgresql'):
+            self.skipTest('cross-connection race: PostgreSQL')
+        from sqlalchemy.pool import NullPool
+        with TestClient(app, base_url=ORIGIN) as c:
+            self._setup(c)
+        owner = self._sql("SELECT id FROM pp_user WHERE username = 'owner'")[0][0]
+
+        async def race():
+            e1, e2 = create_async_engine(self.db, poolclass=NullPool), create_async_engine(self.db, poolclass=NullPool)
+            a1, a2 = auth.LocalAuthenticator(e1), auth.LocalAuthenticator(e2)     # two processes
+            # Force the interleaving: both transactions read their account, then meet before the
+            # last-administrator check (the timeout lets a serialised implementation continue).
+            gate, arrived = asyncio.Event(), [0]
+            for a in (a1, a2):
+                def hold(orig):
+                    async def _user(c, uid):
+                        row = await orig(c, uid)
+                        arrived[0] += 1
+                        if arrived[0] >= 2:
+                            gate.set()
+                        try:
+                            await asyncio.wait_for(gate.wait(), 2)
+                        except asyncio.TimeoutError:
+                            pass
+                        return row
+                    return _user
+                a._user = hold(a._user)
+            second = await a1.create_user('second', PW)
+            out = await asyncio.gather(a1.set_disabled(second['id'], True, 'local:owner'),
+                                       a2.set_disabled(owner, True, 'local:second'), return_exceptions=True)
+            await e1.dispose(); await e2.dispose()
+            return out
+        for _ in range(3):
+            results = asyncio.run(race())
+            self.assertEqual(sum(isinstance(r, ValueError) for r in results), 1, results)
+            self.assertGreaterEqual(self._sql("SELECT COUNT(*) FROM pp_user WHERE role = 'admin' AND disabled = false")[0][0], 1)
+            self._sql("DELETE FROM pp_user WHERE username = 'second'")
+            self._sql("UPDATE pp_user SET disabled = false")
+
 @unittest.skipUnless(os.environ.get('PRINTPORT_TEST_PG'), 'PRINTPORT_TEST_PG not set')
 class PostgresLocalMfaTests(LocalMfaTests):
     """The same two-factor tests on an isolated PostgreSQL database (production uses PostgreSQL).
@@ -433,7 +543,13 @@ class PostgresLocalMfaTests(LocalMfaTests):
         self.pg = patch.dict(os.environ, {'PRINTPORT_DATABASE_URL': self.db})
         self.pool = patch.object(eng, 'create_async_engine', lambda url, **kw: create_async_engine(url, poolclass=NullPool))
         self.pg.start(); self.pool.start()
+        self._start_clock()
 
     def tearDown(self):
+        self.clock_patch.stop()
         self.pool.stop(); self.pg.stop()
         LocalAuthTests.tearDown(self)
+
+
+if __name__ == '__main__':
+    unittest.main()

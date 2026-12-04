@@ -7,9 +7,10 @@ An adapter turns a printer's own interfaces into one normalized observation:
      feeders: [{kind, name, unit_index, slots: [{label, state, material, color, remaining_mm, tag_reported}]}],
      jobs: [{external_id, filename, status, started_at, finished_at, duration_s, filament_used_mm}]}
 
-Capabilities are declared per adapter and refined by detection. Every adapter in
-this module is observation-only: ``printer_writes``, ``rfid_write`` and automatic
-deductions are False here and are enabled only through their own acceptance gates.
+Capabilities are declared per adapter and refined by detection. The adapters observe; the one printer command is
+the Moonraker chamber light (``set_light``: ``SET_PIN`` through ``/printer/gcode/script``, only for a light pin the
+printer reports). ``rfid_write`` and automatic deductions are False here and are enabled only through their own
+acceptance gates.
 
 Implemented: Creality K2 + CFS (up to four units; reusing the earlier CFS monitor's validated
 Moonraker client, Creality status listener, CFS slot normalisation and telemetry),
@@ -146,11 +147,12 @@ def check_address(address: str, default_port: int = 7125) -> str:
         infos = socket.getaddrinfo(parts.hostname, port, proto=socket.IPPROTO_TCP)
     except socket.gaierror as exc:
         raise ValueError('That printer address does not resolve') from exc
+    from services.printport_printers.netguard import blocked
     for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified \
-                or ip in ipaddress.ip_network('172.16.0.0/12'):
+        if blocked(ipaddress.ip_address(info[4][0].split('%')[0])):
             raise ValueError('That address is not allowed for a printer')
+    # Saving the address is checked here; every connection is checked again (netguard), because the
+    # name can resolve differently later.
     return f'{parts.scheme}://{parts.hostname}:{port}'
 
 

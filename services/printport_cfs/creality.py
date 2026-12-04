@@ -43,12 +43,16 @@ class CrealityStatusClient:
         parsed = urlsplit(printer_url)
         if not parsed.hostname or not 1 <= int(port) <= 65535:
             raise ValueError("invalid printer websocket address")
+        self.hostname, self.port = parsed.hostname, int(port)
         host = f"[{parsed.hostname}]" if ":" in parsed.hostname else parsed.hostname
         self.url = f"ws://{host}:{int(port)}"
 
     async def observation(self) -> dict:
+        from services.printport_printers import netguard
+        ip = await netguard.resolve(self.hostname, self.port)      # connect only to the checked address
+        target = f"ws://[{ip}]:{self.port}" if ":" in ip else f"ws://{ip}:{self.port}"
         async with websockets.connect(
-            self.url, open_timeout=3, close_timeout=1, max_size=1_048_576,
+            target, open_timeout=3, close_timeout=1, max_size=1_048_576,
             ping_interval=None,
         ) as socket:
             raw = await asyncio.wait_for(socket.recv(), timeout=4)

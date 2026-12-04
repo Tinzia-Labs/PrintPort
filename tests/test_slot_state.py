@@ -10,13 +10,13 @@ from services.printport.live import feeder_units
 SPOOL = {'id': 4, 'remaining_weight': 1000.0, 'initial_weight': 1000.0,
          'filament': {'name': 'PETG Digital Blue', 'material': 'PETG', 'weight': 1000.0}}
 
-# The owner's K2 CFS as polled on 2026-12-02 (identifiers removed): slot A holds an untagged PETG spool, so the
-# printer reports remain_len 0 while the slot is full; B and D carry Creality RFID tags with length estimates.
-K2_BOX = {'state': 'connect', 'same_material': [['006001', '000a3ff', ['T1A'], 'PETG'], ['101001', '0C12E1F', ['T1B'], 'PLA'],
-                                                ['000003', '0000000', ['T1C'], 'PETG'], ['101001', '0FFFFFF', ['T1D'], 'PLA']],
-          'T1': {'state': 'connect', 'filament': 'None', 'filament_detected': 'None', 'remain_len': ['0', '57', '0', '20'],
-                 'color_value': ['000a3ff', '0C12E1F', '0000000', '0FFFFFF'], 'material_type': ['006001', '101001', '000003', '101001'],
-                 'vender': ['unknown', 'tag-a', 'unknown', 'tag-b'], 'dry_and_humidity': '43', 'temperature': '24'}}
+# Synthetic K2 CFS box (invented values, the shape Moonraker reports): slot A holds an untagged PETG spool, so the
+# printer reports remain_len 0 while the slot is full; B and D carry RFID tags with length estimates.
+K2_BOX = {'state': 'connect', 'same_material': [['006001', '01e5aa8', ['T1A'], 'PETG'], ['101001', '0C0392B', ['T1B'], 'PLA'],
+                                                ['000003', '0000000', ['T1C'], 'PETG'], ['101001', '0F4F4F4', ['T1D'], 'PLA']],
+          'T1': {'state': 'connect', 'filament': 'None', 'filament_detected': 'None', 'remain_len': ['0', '61', '0', '33'],
+                 'color_value': ['01e5aa8', '0C0392B', '0000000', '0F4F4F4'], 'material_type': ['006001', '101001', '000003', '101001'],
+                 'vender': ['unknown', 'tag-a', 'unknown', 'tag-b'], 'dry_and_humidity': '41', 'temperature': '26'}}
 
 
 def slot(state='loaded', **kw):
@@ -80,7 +80,7 @@ class ClassifyTests(unittest.TestCase):
 
     def test_fill_uses_net_weights(self):
         # remaining and initial are net filament grams (spool weight excluded); a spool's own starting weight wins
-        # over the product's nominal weight (owner's spools #3 and #7 started at 1,000 g of 1,200/1,140 g products)
+        # over the product's nominal weight (e.g. spools that started at 1,000 g of 1,200/1,140 g products)
         s = {'id': 12, 'initial_weight': 1000.0, 'remaining_weight': 170.1, 'spool_weight': 230.0,
              'filament': {'weight': 1200.0, 'material': 'PETG'}}
         v = slotstate.classify(slot('loaded'), s, assigned_id=12)
@@ -101,10 +101,10 @@ class CrealityTelemetryTests(unittest.TestCase):
         a, b, c, d, sp = unit['slots']
         self.assertEqual([x['state'] for x in (a, b, c, d)], ['loaded'] * 4)
         self.assertEqual((a['remaining_mm'], a['length_source'], a['presence']), (None, None, 'unknown'))
-        self.assertEqual((b['remaining_mm'], b['length_source']), (57.0, 'rfid'))
+        self.assertEqual((b['remaining_mm'], b['length_source']), (61.0, 'rfid'))
         self.assertEqual((sp['label'], sp['mount']), ('SP', 'external'))
-        self.assertEqual((unit['humidity_pct'], unit['temperature_c']), (43.0, 24.0))
-        # the owner's dashboard case: assigned PETG Digital Blue with 1,000 g shows full, not empty
+        self.assertEqual((unit['humidity_pct'], unit['temperature_c']), (41.0, 26.0))
+        # a typical dashboard case: assigned PETG Digital Blue with 1,000 g shows full, not empty
         v = slotstate.classify(a, SPOOL, assigned_id=4)
         self.assertEqual((v['status'], v['fill'], v['warnings']), ('loaded', 1.0, []))
 
@@ -140,7 +140,7 @@ class ReviewFlagCompatTests(unittest.IsolatedAsyncioTestCase):
         from services.printport_inventory.schema import pp_event, pp_slot_state
         async with engine.begin() as c:
             await c.run_sync(lambda sc: pp_slot_state.create(sc) or pp_event.create(sc))
-            await c.execute(pp_slot_state.insert().values(slot_id='s1', identity='006001|#00a3ff|empty', observation='{}',
+            await c.execute(pp_slot_state.insert().values(slot_id='s1', identity='006001|#1e5aa8|empty', observation='{}',
                                                           observed_at=1))
         a = feeders.creality_units(K2_BOX, 'k2')[0]['slots'][0]
         svc = PrinterService.__new__(PrinterService)
@@ -148,7 +148,7 @@ class ReviewFlagCompatTests(unittest.IsolatedAsyncioTestCase):
             await svc._slot_state(c, 'k2', 's1', '1A', a, True)
         async with engine.begin() as c:
             row = (await c.execute(sa.text('SELECT identity, changed_at FROM pp_slot_state'))).first()
-        self.assertEqual(row, ('006001|#00a3ff|loaded', None))
+        self.assertEqual(row, ('006001|#1e5aa8|loaded', None))
         # a real change (another material) still flags
         b = {**a, 'material_code': '101001', 'color': '#c12e1f'}
         async with engine.begin() as c:

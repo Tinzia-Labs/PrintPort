@@ -187,6 +187,37 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(other['spool_ids'][0], out['spool_ids'])
         self.assertEqual(len(await self.spools_of(out['filament_id'])), 3)
 
+    async def test_another_registrations_lost_spool_is_never_adopted(self):
+        a = reg(quantity=1)
+        self.transport.drop_after_send = 1
+        with self.assertRaises(Uncertain):
+            await self.writer.register(a, 'alice')                    # A created a spool, the answer was lost
+        b = {**a, 'request_id': rid()}
+        self.transport.drop_after_send = 1
+        with self.assertRaises(Uncertain):
+            await self.writer.register(b, 'bob')                      # B too
+        out_b = await self.writer.register(b, 'bob')
+        out_a = await self.writer.register(a, 'alice')
+        self.assertEqual(len(set(out_a['spool_ids']) | set(out_b['spool_ids'])), 2)
+        self.assertEqual(len(await self.spools_of(out_a['filament_id'])), 2, 'each adopted only its own spool')
+
+    async def test_unreadable_success_is_uncertain(self):
+        body = reg(quantity=1)
+        inner = self.transport.handle_async_request
+
+        async def garbled(request):
+            r = await inner(request)
+            if request.method == 'POST' and request.url.path.endswith('/api/v1/spool'):
+                await r.aread()
+                return httpx.Response(201, content=b'<html>', headers={'content-type': 'text/html'})
+            return r
+        self.transport.handle_async_request = garbled
+        with self.assertRaises(Uncertain):
+            await self.writer.register(body, 'alice')
+        self.transport.handle_async_request = inner
+        out = await self.writer.register(body, 'alice')
+        self.assertEqual(len(await self.spools_of(out['filament_id'])), 1)
+
     async def test_edit_with_optimistic_concurrency(self):
         out = await self.writer.register(reg(quantity=1), 'alice')
         sid = out['spool_ids'][0]

@@ -62,7 +62,7 @@ Settings → AI providers → **Which provider does what** controls routing (`ai
 - **Per task (optional):** photo identification, product page identification, specification research, label reading and print profiles can each name a provider and a model.
 - **Fallback order:** up to 5 providers, tried in order when the task's provider fails or is paused.
 - **Billing guard:**
-  - An *automatic* switch never goes to a separately billed provider (`api` or `unknown` billing) unless you tick **allow automatic use** for that provider. The authorisation is recorded with who granted it and when, and is audited.
+  - An *automatic* switch never goes to a separately billed provider (`api` or `unknown` billing). There is no setting that allows it: a billed provider in the fallback list is always skipped there. To use one, choose it as the default, for a task, or for a single request.
   - A billed provider you chose yourself as the default or for a task is used as chosen, because there is no automatic switch involved.
   - A request that names a provider explicitly (test bench, comparison) never falls back.
 - **Recommended setup:**

@@ -60,11 +60,23 @@ class PrinterManagementTests(ProductEnv):
 
         # remove: 409 while a spool is assigned, then explicit confirmation
         self.assertEqual(self.c.delete(f'{P}/printers/{p["id"]}', headers=W).status_code, 409)
+        self.assertTrue(self.c.get(f'{P}/printers/{p["id"]}').json()['live']['polling'],
+                        'a refused removal leaves the printer monitored')
         self.assertEqual(self.c.delete(f'{P}/printers/{p["id"]}?confirm=unassign', headers=W).status_code, 204)
         self.assertEqual(self.c.get(f'{P}/printers/{p["id"]}').status_code, 404)
         self.assertEqual(self.c.get(f'{P}/assignments').json(), [])
         # CSRF: writes need the request header and origin
         self.assertEqual(self.c.post(f'{P}/printers', json={'name': 'X', 'adapter': 'manual'}).status_code, 403)
+
+    def test_secret_edit_without_secret_storage_changes_nothing(self):
+        from services.printport.app import app
+        r = self.c.post(f'{P}/printers', headers=W, json={'name': 'MK4', 'adapter': 'prusalink', 'address': '192.0.2.40',
+                                                          'username': 'maker'})
+        pid = r.json()['id']
+        with patch.object(type(app.state.store), 'secrets_available', new=property(lambda s: False)):
+            e = self.c.patch(f'{P}/printers/{pid}', headers=W, json={'address': '192.0.2.41', 'secret': 'synthetic-new'})
+        self.assertEqual(e.status_code, 503, e.text)
+        self.assertIn('192.0.2.40', self.c.get(f'{P}/printers/{pid}').json()['address'])
 
     def test_credentials_and_camera_rules(self):
         # a secret is stored encrypted, reported only as present, never returned

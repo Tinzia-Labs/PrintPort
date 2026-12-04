@@ -111,6 +111,21 @@ class FeederTests(unittest.TestCase):
 
 
 class BambuMqttTests(unittest.TestCase):
+    """The fake broker listens on loopback, which the printer address guard refuses in production;
+    these tests allow exactly that address (netguard has its own tests)."""
+    def setUp(self):
+        from unittest.mock import patch as _patch
+        from services.printport_printers import netguard
+
+        async def resolve(host, port):
+            if host == '127.0.0.1':
+                return host
+            return await real(host, port)
+        real = netguard.resolve
+        self._guard = _patch.object(netguard, 'resolve', resolve)
+        self._guard.start()
+        self.addCleanup(self._guard.stop)
+
     def test_pushall_over_fake_broker(self):
         report = load('bambu_x1c_pushall.json')
         received = []
@@ -166,11 +181,6 @@ class DiscoveryTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 discovery.check_subnet(bad)
 
-
-if __name__ == '__main__':
-    unittest.main()
-
-
 class DeclaredLabelTests(unittest.TestCase):
     def test_declared_labels_never_collide(self):
         from services.printport_printers.adapters import declared_units
@@ -183,3 +193,7 @@ class DeclaredLabelTests(unittest.TestCase):
         self.assertEqual(labels[-5:], ['1', '2', '3', '4', '5'])
         self.assertEqual(len(labels), len(set(labels)))
         self.assertTrue(all(u['reported'] is False for u in units))
+
+
+if __name__ == '__main__':
+    unittest.main()

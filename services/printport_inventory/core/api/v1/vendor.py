@@ -170,6 +170,8 @@ async def notify_any(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         websocket_manager.disconnect(("vendor",), websocket)
 
 
@@ -207,6 +209,8 @@ async def notify(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         websocket_manager.disconnect(("vendor", str(vendor_id)), websocket)
 
 
@@ -246,7 +250,8 @@ async def create(  # noqa: ANN201
     name="Update vendor",
     description=(
         "Update any attribute of a vendor. Only fields specified in the request will be affected. "
-        "If extra is set, all existing extra fields will be removed and replaced with the new ones."
+        "Extra fields are merged by key: only the keys given change, a null value clears that field, "
+        "and `extra: null` changes nothing."
     ),
     response_model_exclude_none=True,
     response_model=Vendor,

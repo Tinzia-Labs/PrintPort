@@ -196,7 +196,8 @@ def validate_provider(body: Any, partial: bool) -> tuple[dict, str | None, bool]
     if 'base_url' in body:
         cfg['base_url'] = body['base_url']
     if 'purposes' in body:
-        if not isinstance(body['purposes'], list) or set(body['purposes']) - set(PURPOSES):
+        if (not isinstance(body['purposes'], list) or not all(isinstance(x, str) for x in body['purposes'])
+                or set(body['purposes']) - set(PURPOSES)):
             raise AIError(400, 'Invalid purposes')
         cfg['purposes'] = sorted(set(body['purposes']))
     if 'timeout' in body:
@@ -263,6 +264,8 @@ class AIClient:
         key = await self._chatgpt_token(provider) if provider['kind'] == 'chatgpt' else self._key(provider)
         if KINDS[provider['kind']]['needs_key'] and not key:
             raise AIError(400, 'This provider needs an API key')
+        if key and urlsplit(base).scheme != 'https':
+            raise AIError(400, 'A provider with an API key must use https')    # never a key in clear text
         headers = {'Content-Type': 'application/json'}
         if key:
             headers['Authorization'] = f'Bearer {key}'
@@ -304,14 +307,20 @@ class AIClient:
     async def models(self, provider: dict) -> list[dict]:
         if provider['kind'] == 'ollama':
             data = await self._request(provider, 'GET', '/api/tags', None, 10)
-            return [{'id': m.get('name'), 'size': (m.get('details') or {}).get('parameter_size')}
-                    for m in data.get('models', []) if isinstance(m, dict) and isinstance(m.get('name'), str)]
+            listed = data.get('models') if isinstance(data, dict) else None
+            if not isinstance(listed, list):
+                raise AIError(502, 'The provider returned no model list')
+            return [{'id': m.get('name'), 'size': (m['details'] if isinstance(m.get('details'), dict) else {}).get('parameter_size')}
+                    for m in listed if isinstance(m, dict) and isinstance(m.get('name'), str)]
         if provider['kind'] == 'anthropic':
             return await self._anthropic(provider, lambda key: ai_anthropic.list_models(key))
         data = await self._request(provider, 'GET', '/models', None, 15)
         if provider['kind'] == 'chatgpt':
             return chatgpt_models(data)
-        rows = [m for m in data.get('data', []) if isinstance(m, dict) and isinstance(m.get('id'), str)]
+        listed = data.get('data') if isinstance(data, dict) else None
+        if not isinstance(listed, list):
+            raise AIError(502, 'The provider returned no model list')
+        rows = [m for m in listed if isinstance(m, dict) and isinstance(m.get('id'), str)]
         return [{'id': m.get('id')} for m in rows][:500]
 
     async def _anthropic(self, provider: dict, call):
@@ -337,17 +346,22 @@ class AIClient:
         if provider.get('kind') not in CATALOGUE_KINDS or (provider.get('model') and provider.get('vision_model')):
             return provider
         text, vision = self.default_models(provider['kind'], await self.models(provider))
+        # Decided against the row as it is now: the owner may have chosen a model, or changed the provider,
+        # while the catalogue was loading. Only fields still unset on an unchanged provider are filled.
+        row = self.store.get('integrations', provider['id'])
+        cfg = (row or {}).get('config') or {}
+        if not row or cfg.get('kind') != provider['kind'] or cfg.get('base_url') != provider.get('base_url'):
+            return provider
         changes = {}
-        if not provider.get('model') and text:
+        if not cfg.get('model') and text:
             changes['model'] = text
-        if not provider.get('vision_model') and vision:
+        if not cfg.get('vision_model') and vision:
             changes['vision_model'] = vision
         if changes:
-            row = self.store.get('integrations', provider['id'])
-            self.store.update('integrations', provider['id'], {'config': {**row['config'], **changes}}, actor,
+            self.store.update('integrations', provider['id'], {'config': {**cfg, **changes}}, actor,
                               'ai.provider.default_models')
-            provider = {**provider, **changes}
-        return provider
+        return {**provider, 'model': cfg.get('model') or changes.get('model'),
+                'vision_model': cfg.get('vision_model') or changes.get('vision_model')}
 
     ensure_chatgpt_defaults = ensure_default_models      # earlier name
 
@@ -584,4 +598,3 @@ class AIClient:
         u = final.get('usage') if isinstance(final.get('usage'), dict) else {}
         return text, {'input_tokens': u.get('input_tokens'), 'output_tokens': u.get('output_tokens'),
                       'request_id': request_id}
-

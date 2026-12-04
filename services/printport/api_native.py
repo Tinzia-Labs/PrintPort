@@ -529,11 +529,9 @@ async def post_environment_maintenance(body: MaintenanceIn, request: Request) ->
         raise HTTPException(400, 'The date must be within the last year and not in the future')
     note = (body.note or '').strip() or None
     eid = await envmod.add_maintenance(native.engine, body.printer_id, body.unit, known[body.unit].get('name'),
-                                       body.action, note, actor, at)
-    async with native.engine.begin() as c:
-        await c.execute(text('INSERT INTO pp_audit (at, actor, action, target, detail) VALUES (:t, :a, :x, :g, :d)'),
-                        {'t': now, 'a': actor, 'x': 'environment.maintenance.add', 'g': f'{body.printer_id}/{body.unit}',
-                         'd': json.dumps({'id': eid, 'action': body.action})})
+                                       body.action, note, actor, at,
+                                       audit={'actor': actor, 'action': 'environment.maintenance.add',
+                                              'target': f'{body.printer_id}/{body.unit}', 'detail': {'action': body.action}})
     await svc.environment.refresh_maintenance()
     entries = await envmod.maintenance_log(native.engine, body.printer_id, body.unit, 500)
     return next(e for e in entries if e['id'] == eid)
@@ -544,13 +542,10 @@ async def post_environment_maintenance(body: MaintenanceIn, request: Request) ->
 async def delete_environment_maintenance(entry_id: int, request: Request) -> Response:
     actor = _person(request)
     native = _native(request)
-    row = await envmod.delete_maintenance(native.engine, entry_id)
+    row = await envmod.delete_maintenance(native.engine, entry_id, audit={
+        'actor': actor, 'action': 'environment.maintenance.delete', 'target': str(entry_id)})
     if row is None:
         raise HTTPException(404, 'No such maintenance entry')
-    async with native.engine.begin() as c:
-        await c.execute(text('INSERT INTO pp_audit (at, actor, action, target, detail) VALUES (:t, :a, :x, :g, :d)'),
-                        {'t': time.time(), 'a': actor, 'x': 'environment.maintenance.delete', 'g': str(entry_id),
-                         'd': json.dumps({'printer_id': row['printer_id'], 'at': row['at']})})
     svc = getattr(request.app.state, 'printers', None)
     if svc is not None:
         await svc.environment.refresh_maintenance()

@@ -45,6 +45,38 @@ class WebImportTests(unittest.TestCase):
         with self.assertRaises(webimport.ImportRejected):
             asyncio.run(webimport.fetch('https://example.com/p', transport=httpx.MockTransport(handler)))
 
+    def test_rebinding_after_the_check_never_connects(self):
+        import socket as _socket
+        seen, calls = [], []
+
+        def resolver(host, port, *a, **kw):
+            calls.append(host)
+            ip = '93.184.215.14' if len(calls) == 1 else '127.0.0.1'     # public for the check, then loopback
+            return [(_socket.AF_INET, _socket.SOCK_STREAM, 6, '', (ip, port))]
+
+        def handler(request):
+            seen.append(request)
+            return httpx.Response(200, headers={'content-type': 'text/html'}, content=b'<p>x</p>')
+        with patch('socket.getaddrinfo', resolver), self.assertRaises(webimport.ImportRejected):
+            asyncio.run(webimport.fetch('https://shop.example/p', transport=httpx.MockTransport(handler)))
+        self.assertEqual(seen, [])
+        calls.clear()
+        with patch('socket.getaddrinfo', lambda h, p, *a, **k: [(_socket.AF_INET, _socket.SOCK_STREAM, 6, '', ('93.184.215.14', p))]):
+            final, _ = asyncio.run(webimport.fetch('https://shop.example/p', transport=httpx.MockTransport(handler)))
+        self.assertEqual((seen[0].url.host, seen[0].headers['host'], seen[0].extensions.get('sni_hostname')),
+                         ('93.184.215.14', 'shop.example', 'shop.example'))
+
+    def test_one_deadline_for_the_whole_import(self):
+        import socket as _socket
+
+        async def slow(request):
+            await asyncio.sleep(0.3)
+            return httpx.Response(302, headers={'location': '/next'})
+        with patch('socket.getaddrinfo', lambda h, p, *a, **k: [(_socket.AF_INET, _socket.SOCK_STREAM, 6, '', ('93.184.215.14', p))]), \
+                patch.object(webimport, 'DEADLINE', 0.5), self.assertRaises(webimport.ImportRejected) as e:
+            asyncio.run(webimport.fetch('https://shop.example/p', transport=httpx.MockTransport(slow)))
+        self.assertEqual(e.exception.status, 504)
+
     def test_size_and_type_limits(self):
         big = httpx.MockTransport(lambda r: httpx.Response(200, headers={'content-type': 'text/html'},
                                                            content=b'x' * (webimport.MAX_BYTES + 10)))
@@ -114,6 +146,25 @@ class AIRouteTests(unittest.TestCase):
             listing = c.get('/api/ai/providers')
             self.assertNotIn('sk-secret123456', listing.text)
             self.assertEqual({p['name'] for p in listing.json()['providers']}, {'OpenAI', 'Local Ollama'})
+            # a stored key is never carried to another address, and never sent over plain http
+            cp = c.post('/api/ai/providers', headers=WRITE, json={'name': 'Gateway', 'kind': 'openai_compatible',
+                                                                  'base_url': 'https://llm.example/v1', 'api_key': 'synthetic-key-1',  # gitleaks:allow (synthetic)
+                                                                  'model': 'm'})
+            self.assertEqual(cp.status_code, 201, cp.text)
+            cid = cp.json()['id']
+            moved = c.patch(f'/api/ai/providers/{cid}', headers=WRITE, json={'base_url': 'https://other.example/v1'})
+            self.assertEqual(moved.status_code, 400, moved.text)
+            self.assertEqual(c.patch(f'/api/ai/providers/{cid}', headers=WRITE, json={'name': 'Renamed'}).status_code, 200)
+            self.assertEqual(c.patch(f'/api/ai/providers/{cid}', headers=WRITE,
+                                     json={'base_url': 'https://other.example/v1', 'api_key': 'synthetic-key-2'}).status_code, 200)  # gitleaks:allow (synthetic)
+            self.assertEqual(c.patch(f'/api/ai/providers/{cid}', headers=WRITE,
+                                     json={'base_url': 'http://192.168.10.44:4000/v1', 'clear_key': True}).status_code, 200)
+            self.assertEqual(c.patch(f'/api/ai/providers/{cid}', headers=WRITE,
+                                     json={'api_key': 'synthetic-key-3'}).status_code, 400)      # gitleaks:allow (synthetic)
+            self.assertEqual(c.post('/api/ai/providers', headers=WRITE, json={
+                'name': 'Plain', 'kind': 'openai_compatible', 'base_url': 'http://192.168.10.44:4000/v1',
+                'api_key': 'synthetic-key-4', 'model': 'm'}).status_code, 400)                   # gitleaks:allow (synthetic)
+            self.assertEqual(c.delete(f'/api/ai/providers/{cid}', headers=WRITE).status_code, 204)
             self.assertEqual(c.patch(f'/api/ai/providers/{pid}', headers=WRITE, json={'clear_key': True}).json()['has_key'], False)
             self.assertEqual(c.delete(f'/api/ai/providers/{pid}', headers=WRITE).status_code, 204)
             self.assertEqual(len(c.get('/api/ai/providers').json()['providers']), 1)
@@ -184,11 +235,6 @@ class LiveOllamaTests(unittest.TestCase):
         self.assertEqual((p['manufacturer'] or '').lower(), 'esun')
         self.assertIn('PLA', p['material'] or '')
         self.assertEqual(p['net_weight_g'], 1000)
-
-
-if __name__ == '__main__':
-    unittest.main()
-
 
 class AiHistoryTests(unittest.TestCase):
     """Identification, research, tests and registrations stay apart; "registered" needs a real link."""
@@ -263,3 +309,7 @@ class AiHistoryTests(unittest.TestCase):
         self.assertEqual(len(items[twice]['registration']['candidates']), 2)
         research = ai_history.research(self.store)
         self.assertEqual((len(research), research[0]['product']['name'], research[0]['fields_found']), (1, 'CR-PETG', 2))
+
+
+if __name__ == '__main__':
+    unittest.main()

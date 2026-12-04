@@ -268,10 +268,12 @@ export function initLabels(ctx) {
     const {w, h: hh} = dims();
     let style = $('print-page-style');
     if (!style) { style = document.createElement('style'); style.id = 'print-page-style'; document.head.append(style); }
-    style.textContent = settings.mode === 'sheet' ? '@page{size:A4;margin:10mm}' : `@page{size:${w}mm ${hh}mm;margin:0}`;
+    // A4 2×4 sheets (99.1 × 67.7 mm labels): 13 mm top/bottom, 4.65 mm sides, 2.5 mm between the two columns
+    style.textContent = settings.mode === 'sheet' ? '@page{size:A4;margin:13mm 4.65mm}' : `@page{size:${w}mm ${hh}mm;margin:0}`;
     const tpl = templates.find(t => t.id === templateId);
+    // the history is a record, not a precondition: a failed request never blocks printing
     const r = await send('POST', '/api/labels/history', {spool_ids: spools.map(s => s.id), template: (tpl?.name || `${SIZES[settings.size]?.label || 'Custom'}${kind === 'reprint' ? ' (reprint)' : ''}`).slice(0, 80),
-      size: `${w}×${hh} mm`, mode: settings.mode});
+      size: `${w}×${hh} mm`, mode: settings.mode}).catch(() => ({ok: false}));
     if (r.ok) history = [r.data, ...history];
     window.print();
     render();
@@ -389,6 +391,10 @@ export function initLabels(ctx) {
     async function associate(move = false) {
       const v = uid.value.trim();
       if (!v || !spoolId) return;
+      if (move && tagState.conflict && tagState.conflict.uid !== v) {   // the confirmation was for another UID
+        tagState.conflict = null;
+        return out.replaceChildren(h('p', {class: 'bad-text'}, 'The UID changed after the conflict was shown. Associate it again to check it.'));
+      }
       if (move && tagState.conflict) {
         const c = tagState.conflict;
         const del = await send('DELETE', c.spool_id ? `/api/v1/spool/${c.spool_id}/tag/${encodeURIComponent(v)}` : `/api/v1/filament/${c.filament_id}/tag/${encodeURIComponent(v)}`);
@@ -397,7 +403,7 @@ export function initLabels(ctx) {
       }
       const r = await send('POST', `/api/v1/spool/${spoolId}/tag`, {uid: v, format: fmt.value || null});
       if (r.status === 409) {
-        tagState.conflict = r.data;
+        tagState.conflict = {...r.data, uid: v};
         const holder = r.data.spool_id ? byId(r.data.spool_id) : null;
         const ack = h('input', {type: 'checkbox', id: 'tag-move-ack'});
         const moveBtn = h('button', {class: 'btn danger', type: 'button', disabled: true, onclick: () => associate(true)}, 'Move tag');

@@ -48,6 +48,10 @@
     $('auth-title').textContent = 'Two-factor check';
     $('auth-intro').textContent = 'Enter the 6-digit code your authenticator app shows for Printport.';
     $('mfa-code').focus();
+    $('mfa-recovery').onclick = () => {      // recovery codes contain letters: switch to a text keyboard
+      const f = $('mfa-code'); f.setAttribute('inputmode', 'text'); f.setAttribute('autocapitalize', 'characters');
+      f.placeholder = 'XXXX-XXXX-XXXX-XXXX'; f.blur(); f.focus();
+    };
     $('mfa-form').onsubmit = async e => {
       e.preventDefault();
       const status = $('mfa-status'); status.textContent = ''; $('mfa-submit').disabled = true;

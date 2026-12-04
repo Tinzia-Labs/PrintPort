@@ -71,6 +71,8 @@ async def notify_any(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         websocket_manager.disconnect(("setting",), websocket)
 
 
@@ -170,6 +172,8 @@ async def notify(
             if await websocket.receive_text():
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
+        pass
+    finally:                                      # also on cancellation
         websocket_manager.disconnect(("setting", str(key)), websocket)
 
 
@@ -211,7 +215,7 @@ async def update(
             await setting.update(db=db, definition=definition, value=body)
         except ValueError as e:
             return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
-        logger.info('Setting "%s" has been set to "%s".', key, body)
+        logger.info('Setting "%s" has been set.', key)
     else:
         await setting.delete(db=db, definition=definition)
         logger.info('Setting "%s" has been unset.', key)

@@ -116,6 +116,18 @@ class PgStoreTests(unittest.TestCase):
         self.assertEqual(self.store.reveal_secret('ai.key'), 'value-123')
         old.close()
 
+    def test_interrupted_import_can_be_retried(self):
+        from unittest.mock import patch as _patch
+        old = Store(Path(self.dir.name) / 'old2.sqlite3', self.key)
+        old.insert('printers', {'name': 'No host', 'adapter': 'manual'}, 'a')
+        old.insert('label_templates', {'name': 'T', 'settings': {'w': 1}}, 'a')
+        with _patch('services.printport.pgstore._bools', side_effect=RuntimeError('interrupted')), self.assertRaises(RuntimeError):
+            import_sqlite(old, self.store)
+        import_sqlite(old, self.store)
+        self.assertEqual([r['name'] for r in self.store.list('printers', order='name')], ['No host'])
+        self.assertEqual(len(self.store.list('label_templates', order='name')), 1)
+        old.close()
+
     def test_app_uses_postgres_store(self):
         from fastapi.testclient import TestClient
         from services.printport.app import app

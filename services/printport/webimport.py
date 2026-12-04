@@ -2,9 +2,10 @@
 
 Remote pages are untrusted:
 * only http(s) on ports 80/443, no credentials in the URL, at most 3 redirects, each
-  re-validated; every hop must resolve to public addresses only, and the address the
-  connection actually used is checked again before the body is read (DNS rebinding);
-* at most 2 MB of HTML/text, 12 s total; no cookies, no proxy environment;
+  re-validated; every hop must resolve to public addresses only, and each connection is
+  made to an address checked at that moment (host name kept for Host and TLS), so a name
+  that resolves differently later (DNS rebinding) never reaches a private address;
+* at most 2 MB of HTML/text, 12 s for the whole import; no cookies, no proxy environment;
 * scripts and styles are discarded; only JSON-LD Product data, meta tags and visible
   text (truncated) are kept, and that text is passed to the model as data, never as
   instructions.
@@ -41,10 +42,14 @@ def _public(ip: str) -> bool:
 def check_url(url: str) -> str:
     if not isinstance(url, str) or len(url) > 2000:
         raise ImportRejected(400, 'Enter a product page URL')
-    parts = urlsplit(url.strip())
+    try:
+        parts = urlsplit(url.strip())
+        port = parts.port                                  # an invalid port or bracketed host raises here
+    except ValueError:
+        raise ImportRejected(400, 'Enter a valid product page URL') from None
     if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password:
         raise ImportRejected(400, 'Enter a plain http(s) product page URL')
-    if parts.port not in (None, 80, 443):
+    if port not in (None, 80, 443):
         raise ImportRejected(400, 'Only standard web ports are allowed')
     try:
         infos = socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == 'https' else 80),
@@ -56,12 +61,55 @@ def check_url(url: str) -> str:
     return url.strip()
 
 
+class PublicTransport(httpx.AsyncBaseTransport):
+    """Connects only to an address resolved and checked for this request."""
+
+    def __init__(self, inner: httpx.AsyncBaseTransport | None = None):
+        self.inner = inner or httpx.AsyncHTTPTransport()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        import asyncio
+        host = request.url.host
+        port = request.url.port or (443 if request.url.scheme == 'https' else 80)
+        try:
+            ips = [str(ipaddress.ip_address(host))]
+        except ValueError:
+            try:
+                infos = await asyncio.get_running_loop().getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+            except OSError as exc:
+                raise ImportRejected(400, 'That address does not resolve') from exc
+            ips = [i[4][0].split('%')[0] for i in infos]
+        if not ips or not all(_public(ip) for ip in ips):
+            raise ImportRejected(400, 'Only public web addresses can be imported')
+        if ips[0] != host:
+            netloc = f'[{host}]' if ':' in host else host
+            request.headers.setdefault('Host', f'{netloc}:{request.url.port}' if request.url.port else netloc)
+            request.url = request.url.copy_with(host=ips[0])
+            if request.url.scheme == 'https':
+                request.extensions = {**request.extensions, 'sni_hostname': host}
+        return await self.inner.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        await self.inner.aclose()
+
+
+DEADLINE = 12
+
+
 async def fetch(url: str, transport: httpx.AsyncBaseTransport | None = None) -> tuple[str, str]:
-    """Return (final_url, html). Raises ImportRejected."""
+    """Return (final_url, html), within one deadline for all redirects and the body. Raises ImportRejected."""
+    import asyncio
+    try:
+        return await asyncio.wait_for(_fetch(url, transport), DEADLINE)
+    except asyncio.TimeoutError as exc:
+        raise ImportRejected(504, 'The page took too long to load') from exc
+
+
+async def _fetch(url: str, transport: httpx.AsyncBaseTransport | None) -> tuple[str, str]:
     current = check_url(url)
     async with httpx.AsyncClient(timeout=httpx.Timeout(12, connect=5), follow_redirects=False, trust_env=False,
                                  headers={'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml,text/plain'},
-                                 transport=transport) as client:
+                                 transport=PublicTransport(transport)) as client:
         for _ in range(4):
             try:
                 async with client.stream('GET', current) as resp:

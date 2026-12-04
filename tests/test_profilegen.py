@@ -106,7 +106,7 @@ class ProposalTests(unittest.TestCase):
         settings, prov, changed = pg.finalize('filament', proposal, {'nozzle_temp': {'value': 220}})
         self.assertEqual((settings['flow_ratio'], settings['fan_max'], settings['nozzle_temp']), (0.97, 80, 220))
         self.assertEqual((prov['flow_ratio']['source'], prov['fan_max']['source'], prov['nozzle_temp']['source']),
-                         ('calibrated', 'ai', 'manual'))
+                         ('calibration', 'ai', 'manual'))
         self.assertEqual(sorted(changed), ['fan_max', 'nozzle_temp'])
         with self.assertRaises(ValueError):
             pg.finalize('filament', proposal, {'nozzle_temp': {'value': 245}})
@@ -114,6 +114,11 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual((s2['flow_ratio'], s2['fan_max']), (0.97, 100), 'a calibrated value needs override_calibrated')
         s3, p3, _ = pg.finalize('filament', proposal, {'flow_ratio': {'accept': True, 'override_calibrated': True}})
         self.assertEqual((s3['flow_ratio'], p3['flow_ratio']['source']), (0.92, 'ai'))
+        # "Use calculated" wins over the default-accepted AI value, exactly as the review screen shows it
+        calc = {'fields': [{**r, 'calculated': {'value': 90, 'reason': 'calc'}} if r['key'] == 'fan_max' else r
+                           for r in out['fields']], 'context': ctx}
+        s4, p4, _ = pg.finalize('filament', calc, {'fan_max': {'use_calculated': True}})
+        self.assertEqual((s4['fan_max'], p4['fan_max']['source']), (90, 'calculated'))
 
 
 class ExportTests(unittest.TestCase):
@@ -187,6 +192,21 @@ class ProfileBuilderApiTests(_Base):
         self.p.stop()
         super().tearDown()
 
+    def test_base_and_cache_belong_to_the_request(self):
+        self.answers['profile'] = {'summary': '', 'notes': [], 'changes': []}
+        base = self.c.post('/api/profiles', json={'name': 'Purple base', 'filament_id': self.fid, 'nozzle': '0.4',
+                                                  'settings': {'nozzle_temp': 215}}, headers=W).json()
+        other = self.register(filament={'vendor': 'Example', 'name': 'Matte PETG - Grey', 'material': 'PETG', 'weight': 1000})
+        r = self.c.post('/api/profiles/ai/generate', headers=W, json={
+            'kind': 'filament', 'printer_id': self.printer, 'filament_id': other['filament_id'], 'base': {'profile_id': base['id']}})
+        self.assertEqual(r.status_code, 400, r.text)
+        spools = self.c.get('/api/inventory').json()['spools']
+        same = [s['id'] for s in spools if s['filament']['id'] == self.fid][:2]
+        props = [self.c.post('/api/profiles/ai/generate', headers=W, json={'kind': 'filament', 'printer_id': self.printer,
+                                                                            'spool_id': sid}).json() for sid in same]
+        self.assertEqual([p['request']['spool_id'] for p in props], same)
+        self.assertNotEqual(props[0]['id'], props[1]['id'])
+
     def test_options(self):
         o = self.c.get('/api/profiles/ai/options').json()
         pr = next(p for p in o['printers'] if p['id'] == self.printer)
@@ -254,14 +274,20 @@ class ProfileBuilderApiTests(_Base):
         self.assertEqual((rows['nozzle_temp_low']['source'], rows['nozzle_temp_low']['value']), ('verified', 190))
         self.assertEqual(prop['base']['printport']['id'], r['id'])
         # a calibrated profile is never overwritten silently
-        blocked = self.c.post(f'/api/profiles/ai/{prop["id"]}/save', json={'profile_id': r['id']}, headers=W)
+        reviewed = prop['base']['printport']['version']
+        self.assertEqual(self.c.post(f'/api/profiles/ai/{prop["id"]}/save', json={'profile_id': r['id']}, headers=W).status_code, 400)
+        blocked = self.c.post(f'/api/profiles/ai/{prop["id"]}/save', json={'profile_id': r['id'], 'expected_version': reviewed}, headers=W)
         self.assertEqual(blocked.status_code, 409)
         self.assertEqual(self.c.get(f'/api/profiles/{r["id"]}').json()['profile']['state'], 'calibrated')
         ok = self.c.post(f'/api/profiles/ai/{prop["id"]}/save', json={'name': 'Mine (AI quality)'}, headers=W)
         self.assertEqual(ok.status_code, 201, ok.text)
         self.assertEqual((ok.json()['state'], ok.json()['settings']['flow_ratio'], ok.json()['filament_id']), ('suggested', 0.96, self.fid))
-        v = self.c.post(f'/api/profiles/ai/{prop["id"]}/save', json={'profile_id': r['id'], 'confirm_calibrated': True}, headers=W)
+        v = self.c.post(f'/api/profiles/ai/{prop["id"]}/save', json={'profile_id': r['id'], 'confirm_calibrated': True,
+                                                                     'expected_version': reviewed}, headers=W)
         self.assertEqual((v.status_code, v.json()['state'], v.json()['version']), (201, 'suggested', 3))
+        # the base has moved on (v3): the proposal reviewed against v2 is not saved again, in either way
+        for body in ({'profile_id': r['id'], 'confirm_calibrated': True, 'expected_version': 3}, {'name': 'Again'}):
+            self.assertEqual(self.c.post(f'/api/profiles/ai/{prop["id"]}/save', json=body, headers=W).status_code, 409, body)
 
     def test_ai_unavailable_still_returns_evidence(self):
         self.answers['profile'] = ai.AIError(409, 'No AI provider is available for this.', action='blocked')
@@ -539,6 +565,11 @@ class PreflightBundleTests(_Base):
         self.assertEqual(fixed['machine_start_gcode'], K2_USER_MACHINE['machine_start_gcode'])
         self.assertIn('Compatibility correction approved', fixed['printer_notes'])
         self.assertEqual(self.c.get(f'/api/profiles/{m["id"]}').json()['profile']['version'], m['version'])
+        # the corrections apply to the version that was checked: a profile changed since is refused, not recalculated
+        ok = self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer&fix=retraction_distances_when_cut&version={m["version"]}')
+        self.assertEqual(ok.status_code, 200, ok.text)
+        stale = self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer&fix=retraction_distances_when_cut&version={m["version"] - 1}')
+        self.assertEqual(stale.status_code, 409)
         self.assertEqual(self.c.get(f'/api/profiles/{m["id"]}/export?format=orcaslicer&fix=machine_start_gcode').status_code, 400)
         self.assertEqual(self.c.get(f'/api/profiles/{m["id"]}/export?format=crealityprint&fix=retraction_distances_when_cut').status_code, 400)
         # a value the slicer itself rewrites on load is never reported (Orca ironing_angle -1 -> 0)

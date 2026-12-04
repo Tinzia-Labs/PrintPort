@@ -12,6 +12,7 @@ color-similarity search over filaments (reusing
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -170,15 +171,33 @@ def _extra_exists(
     """Build a correlated EXISTS matching ``term`` against the row's text/choice extra fields."""
     if not keys:
         return None
+    # The value is stored as JSON: the term is matched as written and in its \\u-escaped spelling.
+    spellings = sorted({term, json.dumps(term, ensure_ascii=True)[1:-1]})
     return (
         select(1)
         .where(
             owner_col == owner_id_col,
             field_model.key.in_(keys),
-            field_model.value.ilike(f"%{escape_like(term)}%", escape=LIKE_ESCAPE),
+            or_(*(field_model.value.ilike(f"%{escape_like(t)}%", escape=LIKE_ESCAPE) for t in spellings)),
         )
         .exists()
     )
+
+
+def _decoded(value: str | None) -> str | None:
+    """The text a stored JSON extra-field value holds (a string, or a multi-choice list joined), so ranking reads
+    "café" whichever way it was encoded."""
+    if value is None:
+        return None
+    try:
+        decoded = json.loads(value)
+    except ValueError:
+        return value
+    if isinstance(decoded, str):
+        return decoded
+    if isinstance(decoded, list):
+        return " ".join(str(x) for x in decoded)
+    return value
 
 
 async def _extra_values(
@@ -197,7 +216,7 @@ async def _extra_values(
     )
     out: dict[int, list[tuple[str, str | None, int]]] = {}
     for owner_id, key, value in (await db.execute(stmt)).all():
-        out.setdefault(owner_id, []).append((f"extra.{key}", value, _BASE_EXTRA))
+        out.setdefault(owner_id, []).append((f"extra.{key}", _decoded(value), _BASE_EXTRA))
     return out
 
 
@@ -515,7 +534,7 @@ async def search(
     await _attach_filament_spools(db, filaments, spools_per_filament, allow_archived=allow_archived)
 
     # Numeric query: surface the spool with that exact id at the very top.
-    if q.isdigit():
+    if q.isascii() and q.isdigit():
         spool_id = int(q)
         spool = await db.get(
             models.Spool, spool_id, options=[joinedload(models.Spool.filament).joinedload(models.Filament.vendor)]

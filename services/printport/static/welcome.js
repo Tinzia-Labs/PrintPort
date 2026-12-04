@@ -2,6 +2,12 @@
 // can be skipped; the guide only links to the real settings and changes nothing itself. Shown once after the
 // first administrator is created, and any time from Settings → Overview or the Live page.
 const DONE = 'printport-welcome-done';
+// The guide still works when browser storage is unavailable (private mode, blocked storage): progress is then not kept.
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* not kept */ } },
+  remove(k) { try { localStorage.removeItem(k); } catch { /* not kept */ } },
+};
 
 export function initWelcome({$, h}) {
   const host = $('welcome-steps');
@@ -62,7 +68,7 @@ export function initWelcome({$, h}) {
         h('span', {}, h('strong', {}, v.title), h('small', {class: 'muted'}, v.status))))));
     const next = () => { if (step < STEPS.length - 1) { step++; render(); } else finish(f); };
     const actions = cur.actions.map(([label, href, primary]) => href
-      ? h('a', {class: 'btn' + (primary ? ' primary' : ''), href, onclick: () => localStorage.setItem('printport-welcome-step', String(step))}, label)
+      ? h('a', {class: 'btn' + (primary ? ' primary' : ''), href, onclick: () => store.set('printport-welcome-step', String(step))}, label)
       : h('button', {class: 'btn ghost', type: 'button', onclick: next}, label));
     const panel = h('section', {class: 'card welcome-panel', 'aria-labelledby': 'welcome-step-title'},
       h('div', {class: 'card-head'}, h('h2', {id: 'welcome-step-title'}, `${step + 1}. ${cur.title}`), h('span', {class: 'grow'}),
@@ -79,13 +85,13 @@ export function initWelcome({$, h}) {
   }
 
   function finish(f) {
-    localStorage.setItem(DONE, '1'); localStorage.removeItem('printport-welcome-step');
+    store.set(DONE, '1'); store.remove('printport-welcome-step');
     const printer = f.printers.some(p => p.adapter !== 'manual');
     location.hash = printer ? '#/live' : '#/inventory';
   }
 
   return {
-    show() { step = Number(localStorage.getItem('printport-welcome-step')) || 0; render(); },
-    done: () => localStorage.getItem(DONE) === '1',
+    show() { step = Number(store.get('printport-welcome-step')) || 0; render(); },
+    done: () => store.get(DONE) === '1',
   };
 }

@@ -12,20 +12,20 @@ FIX = Path(__file__).parent / 'fixtures' / 'presets'
 
 class SlicerFormatTests(unittest.TestCase):
     def test_parse_orcaslicer_system_preset(self):
-        p = slicer.parse((FIX / 'orcaslicer-CR-PLA-K2-all.json').read_text())
-        self.assertEqual((p['format'], p['name'], p['inherits']), ('orcaslicer', 'CR-PLA @K2-all', 'fdm_filament_pla'))
+        p = slicer.parse((FIX / 'orcaslicer-example-pla-k2.json').read_text())
+        self.assertEqual((p['format'], p['name'], p['inherits']), ('orcaslicer', 'Example PLA @K2-all', 'fdm_filament_pla'))
         s = p['settings']
-        self.assertEqual((s['bed_temp'], s['flow_ratio'], s['max_volumetric_speed'], s['retraction_length']), (50, 0.95, 18, 1))
-        self.assertEqual(s['nozzle_temp_high'], 240)
+        self.assertEqual((s['bed_temp'], s['flow_ratio'], s['max_volumetric_speed'], s['retraction_length']), (55, 0.96, 17, 0.8))
+        self.assertEqual(s['nozzle_temp_high'], 235)
         self.assertNotIn('pressure_advance', s, 'enable_pressure_advance is 0 in the preset')
         self.assertNotIn('retraction_speed', s, '"nil" means inherited')
         self.assertEqual(p['compatible_printers'], ['Creality K2 0.4 nozzle'])
 
     def test_parse_crealityprint_scalar_preset(self):
-        p = slicer.parse((FIX / 'crealityprint-CR-PLA-K2-0.4.json').read_text())
+        p = slicer.parse((FIX / 'crealityprint-example-pla-k2-0.4.json').read_text())
         self.assertEqual(p['format'], 'crealityprint')
         self.assertEqual((p['settings']['nozzle_temp'], p['settings']['nozzle_temp_low'], p['vendor'], p['material']),
-                         (220, 190, 'Creality', 'PLA'))
+                         (215, 195, 'Example Filaments', 'PLA'))
 
     def test_rejects_non_filament(self):
         for bad in ('[1]', '{"type": "machine", "name": "x"}', 'not json', '{"type": "filament"}'):
@@ -70,6 +70,15 @@ class ProfileApiTests(_Base):
         self.assertEqual(r.json()['version'], 2)
         self.assertNotIn('bed_temp', r.json()['settings'])
         self.assertEqual(self.c.patch(url, json={'expected_version': 1, 'settings': {'fan_max': 80}}, headers=W).status_code, 409)
+        # a failed validation print is history, not proof of calibration
+        self.assertEqual(self.c.post(url + '/calibrations', json={'kind': 'validation', 'result': {'passed': False}}, headers=W).status_code, 201)
+        self.assertEqual(self.c.patch(url, json={'state': 'calibrated'}, headers=W).status_code, 400)
+        # a stale apply records nothing (no orphan measurement to resubmit)
+        n_before = len(self.c.get(url).json()['calibrations'])
+        stale = self.c.post(url + '/calibrations', json={'kind': 'flow', 'result': {'flow_ratio': 0.95}, 'apply': True,
+                                                         'expected_version': 1}, headers=W)
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(len(self.c.get(url).json()['calibrations']), n_before)
         # calibration recorded and applied (explicit), state becomes calibrated, version bumps
         r = self.c.post(url + '/calibrations', json={'kind': 'flow', 'inputs': {'previous': 0.98, 'modifier': -1},
                                                      'result': {'flow_ratio': 0.97}, 'apply': True, 'expected_version': 2}, headers=W)
@@ -82,10 +91,11 @@ class ProfileApiTests(_Base):
         self.assertEqual(self.c.post(url + '/calibrations', json={'kind': 'validation', 'result': {'passed': True}}, headers=W).status_code, 201)
         detail = self.c.get(url).json()
         self.assertEqual([v['version'] for v in detail['versions']], [2, 1])
-        self.assertEqual(len(detail['calibrations']), 2)
-        # revert to v1 restores bed_temp and nozzle 215 as a new version
+        self.assertEqual(len(detail['calibrations']), 3)
+        # revert to v1 restores bed_temp and nozzle 215 as a new version, with v1's (uncalibrated) state
         r = self.c.post(url + '/revert/1', json={}, headers=W)
         self.assertEqual((r.json()['version'], r.json()['settings'].get('nozzle_temp'), r.json()['settings'].get('bed_temp')), (4, 215, 55))
+        self.assertEqual(r.json()['state'], 'draft')
         # library summary
         lib = {x['id']: x for x in self.c.get('/api/profiles/library').json()['products']}
         self.assertEqual((lib[fid]['profiles'], lib[fid]['spools']), (1, 2))
@@ -106,10 +116,10 @@ class ProfileApiTests(_Base):
         self.assertEqual([x['id'] for x in self.c.get(f'/api/inventory/product/{fid}').json()['profiles']], [p['id']])
 
     def test_import_preview(self):
-        content = (FIX / 'orcaslicer-CR-PLA-K2-all.json').read_text()
+        content = (FIX / 'orcaslicer-example-pla-k2.json').read_text()
         r = self.c.post('/api/profiles/import/preview', json={'content': content}, headers=W)
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()['settings']['flow_ratio'], 0.95)
+        self.assertEqual(r.json()['settings']['flow_ratio'], 0.96)
         self.assertEqual(self.c.post('/api/profiles/import/preview', json={'content': '{}'}, headers=W).status_code, 400)
         self.assertEqual(self.c.post('/api/profiles/import/preview', json={'content': content}).status_code, 403)
 

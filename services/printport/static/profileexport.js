@@ -47,6 +47,7 @@ export function initExport({$, h, icon, json}) {
     catch (e) { body.replaceChildren(h('p', {class: 'bad-text'}, e.message)); return; }
     const go = h('button', {class: 'btn primary', type: 'button', html: icon('upload', 'style="transform:rotate(180deg)"') + 'Download', onclick: () => {
       const q = new URLSearchParams({format: fmt}); for (const k of approved) q.append('fix', k);
+      if (approved.size && profile.version !== undefined) q.set('version', String(profile.version));   // the version that was checked
       download(`/api/profiles/${encodeURIComponent(profile.id)}/export?${q}`); dlg.close();
     }});
     body.replaceChildren(...[
@@ -77,24 +78,28 @@ export function initExport({$, h, icon, json}) {
       sel.format = v; for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); for (const k in fixes) delete fixes[k]; refresh();
     }}, t)));
     const fld = (forId, text, control) => h('div', {class: 'field'}, h('label', {class: 'label', for: forId}, text), control);
+    let building = false;
     const go = h('button', {class: 'btn primary', type: 'button', disabled: true, html: icon('upload', 'style="transform:rotate(180deg)"') + 'Download', onclick: async () => {
-      go.disabled = true; status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' Building the set…');
+      if (!check || building) return;
+      const checked = check;
+      building = true; go.disabled = true; status.replaceChildren(h('span', {class: 'spinner', 'aria-hidden': 'true'}), ' Building the set…');
       try {
         const r = await fetch('/api/profiles/bundle', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Printport-Request': '1'},
-          body: JSON.stringify({...payload(), packaging: packaging === 'zip' || !check?.native.supported ? 'zip' : 'native'})});
+          body: JSON.stringify({...payload(), packaging: packaging === 'zip' || !checked.native.supported ? 'zip' : 'native'})});
         if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(typeof d.detail === 'string' ? d.detail : `Export failed (${r.status})`); }
         const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '')?.[1] || 'printport-profiles.zip';
         const url = URL.createObjectURL(await r.blob());
         const a = h('a', {href: url, download: name}); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
         status.textContent = `Downloaded ${name}.`;
       } catch (e) { status.textContent = e.message; }
-      go.disabled = false;
+      building = false; go.disabled = !check || check.compatibility.some(c => c.level === 'error');
     }});
     const payload = () => ({format: sel.format, machine: sel.machine || null, process: sel.process || null, filament: sel.filament || null,
       fixes: Object.fromEntries(Object.entries(fixes).map(([k, s]) => [k, [...s]]))});
     async function refresh() {
       const mine = ++seq;
-      if (!sel.machine && !sel.process && !sel.filament) { check = null; draw(); return; }
+      check = null; go.disabled = true;      // Download waits for the check of exactly this selection
+      if (!sel.machine && !sel.process && !sel.filament) { draw(); return; }
       result.replaceChildren(h('p', {class: 'skeleton', role: 'status'}, 'Checking the set…'));
       try { const c = await json('POST', '/api/profiles/bundle/check', {...payload(), fixes: {}}); if (mine === seq) { check = c; draw(); } }
       catch (e) { if (mine === seq) { check = null; result.replaceChildren(h('p', {class: 'bad-text'}, e.message)); go.disabled = true; } }
@@ -103,7 +108,7 @@ export function initExport({$, h, icon, json}) {
       if (!check) { result.replaceChildren(h('p', {class: 'small muted'}, 'Choose the profiles to include.')); go.disabled = true; return; }
       const pack_ = packaging === 'zip' || !check.native.supported ? 'zip' : 'native';
       const errors = check.compatibility.filter(c => c.level === 'error');
-      go.disabled = !!errors.length;
+      go.disabled = building || !!errors.length;
       const pack = h('div', {class: 'seg wrap', role: 'radiogroup', 'aria-label': 'Packaging'},
         [['native', `${check.slicer} bundle (${check.native.extension})`, !check.native.supported], ['zip', 'ZIP with instructions', false]].map(([v, t, off]) =>
           h('button', {type: 'button', role: 'radio', disabled: off, 'aria-pressed': String(pack_ === v), onclick: () => { packaging = v; draw(); }}, t)));

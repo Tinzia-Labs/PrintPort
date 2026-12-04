@@ -6,10 +6,10 @@ for Claude) only know how to call one provider. This module is the shared layer 
 * **Routing** (setting ``ai_routing``): a default provider, an optional provider and model per
   task, and an ordered fallback list. Without a routing setting the earlier behaviour applies
   (enabled providers for the purpose, by priority).
-* **Billing guard**: a fallback never moves to a separately billed provider (``api`` or
-  ``unknown`` billing, see ``ai.billing``) unless the owner explicitly authorised that provider
-  for automatic use (``billed_fallback``, recorded with who and when). A billed provider the owner
-  picked as the default or for a task is used as chosen; only *automatic switching* is guarded.
+* **Billing guard**: Printport never moves automatically to a separately billed provider (``api``
+  or ``unknown`` billing, see ``ai.billing``); there is no setting that allows it. A billed provider
+  the owner picked as the default or for a task, or that a person chooses for one request, is used
+  as chosen. A fallback list may name one, but it is always skipped there.
 * **Pauses** (setting ``ai_provider_state``): a usage or spend limit pauses the provider for
   ``LIMIT_PAUSE`` (OpenAI documents no reset time for ChatGPT plan limits, so none is guessed);
   temporary unavailability pauses it for the server's ``retry-after`` or ``RETRY_PAUSE``; a
@@ -47,13 +47,12 @@ def routing(store) -> dict:
     return {'default_provider': raw.get('default_provider'),
             'tasks': {t: {'provider': (v or {}).get('provider'), 'model': (v or {}).get('model')}
                       for t, v in tasks.items() if t in TASKS and isinstance(v, dict)},
-            'fallbacks': [x for x in raw.get('fallbacks') or [] if isinstance(x, str)][:MAX_FALLBACKS],
-            'billed_fallback': {k: v for k, v in (raw.get('billed_fallback') or {}).items() if isinstance(v, dict)}}
+            'fallbacks': [x for x in raw.get('fallbacks') or [] if isinstance(x, str)][:MAX_FALLBACKS]}
 
 
 def validate_routing(store, body, actor: str) -> dict:
-    """Check a routing update against the configured providers; record billed authorisations."""
-    if not isinstance(body, dict) or set(body) - {'default_provider', 'tasks', 'fallbacks', 'billed_fallback'}:
+    """Check a routing update against the configured providers."""
+    if not isinstance(body, dict) or set(body) - {'default_provider', 'tasks', 'fallbacks'}:
         raise ai.AIError(400, 'Unsupported routing fields')
     ids = {p['id']: p for p in ai.AIClient(store).providers()}
     current = routing(store)
@@ -82,22 +81,10 @@ def validate_routing(store, body, actor: str) -> dict:
         out['tasks'] = tasks
     if 'fallbacks' in body:
         fb = body['fallbacks']
-        if not isinstance(fb, list) or len(fb) > MAX_FALLBACKS or len(set(fb)) != len(fb):
+        if (not isinstance(fb, list) or not all(isinstance(x, str) for x in fb) or len(fb) > MAX_FALLBACKS
+                or len(set(fb)) != len(fb)):
             raise ai.AIError(400, f'Up to {MAX_FALLBACKS} different fallback providers')
         out['fallbacks'] = [provider(x, 'a fallback') for x in fb]
-    if 'billed_fallback' in body:
-        # {provider_id: true} authorises automatic use of a separately billed provider; false withdraws it.
-        if not isinstance(body['billed_fallback'], dict):
-            raise ai.AIError(400, 'Invalid billing authorisation')
-        auth = dict(current['billed_fallback'])
-        for pid, allowed in body['billed_fallback'].items():
-            provider(pid, 'a billing authorisation')
-            if allowed is True and ai.separately_billed(ids[pid]['kind']):
-                auth.setdefault(pid, {'by': actor, 'at': time.time()})
-            else:
-                auth.pop(pid, None)
-        out['billed_fallback'] = auth
-    out['billed_fallback'] = {k: v for k, v in out['billed_fallback'].items() if k in ids}
     return out
 
 
@@ -178,17 +165,17 @@ def plan(store, task: str, provider_id: str | None = None) -> dict:
         return {'candidates': [{'provider': p, 'model': m, 'automatic': False} for p, m in chain], 'skipped': skipped}
     route = cfg['tasks'].get(task) or {}
     primary_id = route.get('provider') or cfg['default_provider']
-    order: list[tuple[str, str | None]] = []
+    order: list[tuple[str, str | None, bool]] = []            # (provider, model, is a fallback entry)
     if primary_id:
-        order.append((primary_id, route.get('model') if route.get('provider') else None))
+        order.append((primary_id, route.get('model') if route.get('provider') else None, False))
     else:                                                     # no routing: the earlier per-purpose behaviour
         purposes = {task, 'url'} if task == 'specs' else {'photo', 'profile'} if task == 'diagnose' else {task}
-        legacy = [p for p in client.providers() if p['enabled'] and purposes & set(p['purposes'])]
-        order += [(p['id'], None) for p in legacy[:1]]
-    order += [(pid, None) for pid in cfg['fallbacks']]
+        legacy = [p for p in client.providers() if p['enabled'] and purposes & set(p['purposes']) and _eligible(p, task)]
+        order += [(p['id'], None, False) for p in legacy[:1]]
+    order += [(pid, None, True) for pid in cfg['fallbacks']]
     seen, out = set(), []
     now = time.time()
-    for pos, (pid, model) in enumerate(order):
+    for pid, model, fallback in order:
         if pid in seen:
             continue
         seen.add(pid)
@@ -201,9 +188,9 @@ def plan(store, task: str, provider_id: str | None = None) -> dict:
         if why:
             skipped.append({'provider': p['name'], 'reason': why, 'personal': True})
             continue
-        automatic = bool(out) or pos > 0
-        if automatic and ai.separately_billed(p['kind']) and pid not in cfg['billed_fallback']:
-            skipped.append({'provider': p['name'], 'reason': 'separately billed; not authorised as a fallback'})
+        automatic = fallback or bool(out)
+        if automatic and ai.separately_billed(p['kind']):
+            skipped.append({'provider': p['name'], 'reason': 'separately billed; never used automatically'})
             continue
         st = paused(store, pid, now)
         if st:

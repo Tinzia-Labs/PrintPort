@@ -110,7 +110,7 @@ def _printer_values(body, partial: bool) -> dict:
             raise HTTPException(400, f'Invalid {key}')
     if 'name' in values and not (values['name'] or '').strip():
         raise HTTPException(400, 'Name is required')
-    if 'adapter' in values and values['adapter'] not in ADAPTERS:
+    if 'adapter' in values and (not isinstance(values['adapter'], str) or values['adapter'] not in ADAPTERS):
         raise HTTPException(400, 'Unknown adapter')
     for key in ('config', 'capabilities'):
         if key in values and not isinstance(values[key], dict):

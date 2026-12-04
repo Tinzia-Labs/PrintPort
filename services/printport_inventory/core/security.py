@@ -433,12 +433,9 @@ class TrustedHostMiddleware:
         forwarded_host: str | None,
     ) -> None:
         """Close the connection, and log enough for an operator to see what to configure."""
-        logger.warning(
-            "Refused a request addressed to an unknown host. Host: %r, X-Forwarded-Host: %r, path: %r. "
-            "If this is how you reach Spoolman, add the hostname to SPOOLMAN_ALLOWED_HOSTS.",
-            host,
-            forwarded_host,
-            scope.get("path"),
+        logger.warning(   # host names and paths stay out of logs: the browser shows the address in use
+            "Refused a request addressed to an unknown host. If this is how you reach Printport, add the "
+            "hostname to SPOOLMAN_ALLOWED_HOSTS.",
         )
         if scope["type"] == "websocket":
             # The ASGI server expects the connect message to be consumed before a close is sent.
@@ -494,14 +491,9 @@ class TrustedOriginMiddleware:
     ) -> None:
         """Close the connection, and log enough for an operator to see why."""
         logger.warning(
-            "Refused a %s from an untrusted origin. Origin: %r, Host: %r, X-Forwarded-Host: %r, path: %r. "
-            "If this was you, add the origin to SPOOLMAN_CORS_ORIGIN.",
+            "Refused a %s from an untrusted origin. If this was you, add the origin to SPOOLMAN_CORS_ORIGIN.",
             "websocket handshake" if scope["type"] == "websocket" else scope["method"] + " request",
-            connection.headers.get("origin"),
-            connection.headers.get("host"),
-            connection.headers.get("x-forwarded-host"),
-            scope.get("path"),
-        )
+        )   # origins, host names and paths stay out of logs
         if scope["type"] == "websocket":
             # The ASGI server expects the connect message to be consumed before a close is sent.
             await receive()
