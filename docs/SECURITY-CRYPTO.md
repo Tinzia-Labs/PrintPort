@@ -106,9 +106,11 @@ works after it without signing in again.
 
 ## 6. Static analysis findings reviewed (CodeQL, 0.9.0-beta.1)
 
-Every CodeQL alert on the release branch was investigated. Seven were real and are fixed in code (log injection in
-three log lines, two error answers now built from explicit messages, a world-writable test file, a test socket bound
-to every interface). The three below were checked against the code and are false positives; each is dismissed in
+Every CodeQL alert on the release branch was investigated. Nine were real and are fixed in code: log injection in
+three log lines, two error answers now built from explicit messages, a test socket bound to every interface, a
+world-readable test fixture directory (the relay test now runs as the caller with a private directory), and a
+polynomial-time regular expression in the redaction of fallback audit log lines (now a linear per-word scan, with a
+timing test). The three below were checked against the code and are false positives; each is dismissed in
 code scanning with this reasoning, not suppressed in the source.
 
 | Alert | Location | Why it is not a vulnerability |

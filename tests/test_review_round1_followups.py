@@ -138,6 +138,16 @@ class FallbackAuditLogPrivacyTests(unittest.TestCase):
         self.assertIn('"fields": ["density"]', text)
         self.assertIn('(RuntimeError)', text)
 
+    def test_redaction_is_linear_on_long_values(self):
+        import time
+        from services.printport import api_products
+        for value in ('!' * 200000, 'a' * 200000, 'x@' * 100000, 'ab:' * 100000):
+            started = time.perf_counter()
+            api_products._log_safe(value)
+            self.assertLess(time.perf_counter() - started, 0.5, value[:6])
+        self.assertEqual(api_products._log_safe('host (10.20.30.40), [fd00::12] and a@b.example.'),
+                         'host ([address]), [[address]] and [email]')
+
     def test_the_actor_reference_is_stable_and_distinct(self):
         from services.printport import api_products
         self.assertEqual(api_products._actor_ref('local:alice'), api_products._actor_ref('local:alice'))

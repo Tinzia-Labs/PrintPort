@@ -19,7 +19,6 @@ def run(*args, **kwargs):
 
 def main():
     with tempfile.TemporaryDirectory(prefix='printport-camera-fixture-') as directory:
-        os.chmod(directory, 0o755)        # the fixture is written as the caller and only read by the relay user
         config = Path(directory) / 'go2rtc.yaml'
         config.write_text('''api:\n  listen: 127.0.0.1:1984\nrtsp:\n  listen: 127.0.0.1:8554\nwebrtc:\n  listen: ""\nstreams:\n  printer:\n    - ffmpeg:/data/fixture.mp4#video=copy\n    - ffmpeg:printer#video=mjpeg\n''')
         run('run', '--rm', '--network', 'none', '--user', f'{os.getuid()}:{os.getgid()}', '-v', f'{directory}:/data',
@@ -28,7 +27,8 @@ def main():
             'testsrc=size=160x120:rate=5', '-t', '8', '-pix_fmt', 'yuv420p', '-c:v',
             'libx264', '-y', '/data/fixture.mp4')
         container = subprocess.check_output(['docker', 'run', '-d', '--rm', '--network', 'none',
-            '--read-only', '--cap-drop', 'ALL', '--user', '10002:10002', '--tmpfs',
+            # the caller's own unprivileged user: the fixture directory stays private (0700) to it
+            '--read-only', '--cap-drop', 'ALL', '--user', f'{os.getuid()}:{os.getgid()}', '--tmpfs',
             '/tmp:rw,nosuid,size=16m', '-v', f'{directory}:/data:ro', '-v',
             f'{config}:/config/go2rtc.yaml:ro', IMAGE], text=True).strip()
         try:

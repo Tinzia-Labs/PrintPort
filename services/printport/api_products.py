@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hmac
+import ipaddress
 import json
 import logging
 import re
@@ -55,10 +56,7 @@ def _audit(request: Request):
 
 
 _SECRET_KEY = re.compile(r'pass|secret|token|key|auth|cookie|credential|session|otp|recovery|api', re.I)
-_EMAIL = re.compile(r'[^\s@/]+@[^\s@/]+\.[A-Za-z]{2,}')
-_IPV4 = re.compile(r'\b\d{1,3}(?:\.\d{1,3}){3}\b')
-_IPV6 = re.compile(r'\b(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}\b')
-_URL = re.compile(r'\b[a-z][a-z0-9+.-]*://\S+', re.I)
+_EDGE_PUNCTUATION = '.,;:!?()[]{}<>"\''
 _ACTOR_REF_KEY = secrets.token_bytes(32)
 
 
@@ -84,10 +82,22 @@ def _log_safe(value, depth: int = 0):
         return [_log_safe(v, depth + 1) for v in list(value)[:50]]
     if value is None or isinstance(value, (bool, int, float)):
         return value
-    text = _URL.sub('[url]', str(value))
-    text = _EMAIL.sub('[email]', text)
-    text = _IPV6.sub('[address]', _IPV4.sub('[address]', text))
-    return text[:120]
+    # one pass over whitespace-separated words (no backtracking regular expression over the whole value)
+    return ' '.join(_redact_word(w) for w in str(value)[:2000].split())[:120]
+
+
+def _redact_word(word: str) -> str:
+    if '://' in word:
+        return '[url]'
+    if '@' in word:
+        return '[email]'
+    core = word.strip(_EDGE_PUNCTUATION)
+    host = core.rsplit('%', 1)[0]                       # an IPv6 zone index
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return word
+    return word.replace(core, '[address]')
 
 
 def _record_audit(request: Request, *records: tuple) -> None:
