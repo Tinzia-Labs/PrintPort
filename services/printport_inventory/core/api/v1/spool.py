@@ -30,7 +30,7 @@ from services.printport_inventory.core.database import spool
 from services.printport_inventory.core.database import tag as tag_db
 from services.printport_inventory.core.database.database import get_db_session
 from services.printport_inventory.core.database.utils import parse_sort
-from services.printport_inventory.core.exceptions import ItemCreateError, SpoolMeasureError, TagConflictError
+from services.printport_inventory.core.exceptions import ItemCreateError, SpoolMeasureError, TagConflictError, UpdateRefused
 from services.printport_inventory.core.extra_fields import EntityType, get_extra_fields, validate_extra_field_dict
 from services.printport_inventory.core.ws import websocket_manager
 
@@ -833,6 +833,7 @@ async def create(  # noqa: ANN201
     },
 )
 async def update(  # noqa: ANN201
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     spool_id: int,
     body: SpoolUpdateParameters,
@@ -857,8 +858,16 @@ async def update(  # noqa: ANN201
             db=db,
             spool_id=spool_id,
             data=patch_data,
+            # Printport's usage guard hands over the weight correction of a combined PATCH, so it commits with
+            # the other fields or not at all.
+            before_commit=(request.scope.get("state") or {}).get("printport_spool_before_commit"),
         )
+    except UpdateRefused as exc:
+        await db.rollback()
+        return JSONResponse(status_code=exc.status, content={"message": exc.message})
     except ItemCreateError:
+        # Fields assigned before the refusal must not be committed by the session dependency on exit.
+        await db.rollback()
         logger.exception("Failed to update spool.")
         return JSONResponse(
             status_code=400,

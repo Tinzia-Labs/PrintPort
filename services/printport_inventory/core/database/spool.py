@@ -1081,8 +1081,12 @@ async def update(
     db: AsyncSession,
     spool_id: int,
     data: dict,
+    before_commit=None,
 ) -> models.Spool:
-    """Update the fields of a spool object."""
+    """Update the fields of a spool object.
+
+    ``before_commit(db)`` runs after the fields are flushed and before the commit, in the same transaction: if it
+    raises, nothing of the update (fields, extra fields, its own writes) is committed."""
     spool = await get_by_id(db, spool_id)
     for k, v in data.items():
         if k == "filament_id":
@@ -1108,6 +1112,10 @@ async def update(
             spool.extra.extend([models.SpoolField(key=k, value=v) for k, v in v.items() if v is not None])
         else:
             setattr(spool, k, v)
+    if before_commit is not None:
+        await db.flush()
+        await before_commit(db)
+        await db.refresh(spool, ["used_weight"])   # the hook may have recorded a weight correction
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)
     return spool

@@ -27,6 +27,7 @@ import secrets
 from fastapi.responses import JSONResponse
 
 from services.printport_inventory import accounting
+from services.printport_inventory.core.exceptions import UpdateRefused
 
 # Any path segment: the router accepts every spelling its integer validation does ('+5', '0005', '1_000', '5.0',
 # ten digits ...), so the guard takes the whole segment and parses it the same way (_spool_id).
@@ -145,32 +146,6 @@ def _spool_numbers(conn, spool_id: int, change: dict | None = None):
         _num(spool_w) if spool_w is not None else _num(f_spool_w)
 
 
-def _get_scope(scope) -> dict:
-    get_scope = dict(scope, method='GET', raw_path=None, query_string=b'')
-    get_scope['headers'] = [(k, v) for k, v in scope.get('headers', []) if k.lower() not in (b'content-length', b'content-type')]
-    return get_scope
-
-
-def _path_only(scope) -> str:
-    return scope['path'].rsplit('/use', 1)[0].rsplit('/measure', 1)[0]
-
-
-async def _call(app, scope, body: bytes) -> tuple[int, dict]:
-    """Call the inventory app in-process; (status, JSON body)."""
-    sent: list[dict] = []
-
-    async def capture(message):
-        sent.append(message)
-    await app(scope, _replay(body), capture)
-    status = next((m.get('status') for m in sent if m['type'] == 'http.response.start'), 500)
-    raw = b''.join(m.get('body', b'') for m in sent if m['type'] == 'http.response.body')
-    try:
-        data = json.loads(raw or b'{}')
-    except ValueError:
-        data = {}
-    return status, data if isinstance(data, dict) else {}
-
-
 _SPOOL_LOCKS: dict[int, asyncio.Lock] = {}
 
 
@@ -263,9 +238,9 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
 
         rest = {k: v for k, v in body.items() if k not in ('used_weight', 'remaining_weight')} if patch else {}
         if rest:
-            # A PATCH with a weight and other fields applies completely or not at all: the weight is checked first
-            # (a dry run, rolled back), then the other fields are saved, and only if they were accepted is the weight
-            # recorded. A refused field leaves the used weight untouched.
+            # A PATCH with a weight and other fields applies completely or not at all. A dry run (rolled back) answers
+            # an impossible weight before the inventory app is called; the real correction then runs in the update's
+            # own transaction (below).
             try:
                 async with engine.connect() as conn:
                     await conn.run_sync(work, {k: rest[k] for k in ('initial_weight', 'spool_weight', 'filament_id')
@@ -274,34 +249,36 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
             except accounting.AccountingError as exc:
                 await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
                 return True
-            before = await _call(v1_app, dict(_get_scope(scope), path=_path_only(scope)), b'')
-            if before[0] != 200:
-                await JSONResponse({'message': 'Spool not found'}, status_code=404)(scope, receive, send)
-                return True
-            original = {k: before[1].get(k) for k in rest}
-            if 'filament_id' in rest:
-                original['filament_id'] = (before[1].get('filament') or {}).get('id')
+            # The weight correction runs inside the inventory's own update transaction, after the other fields
+            # (and extra fields) are flushed: they commit together, or a refusal rolls all of it back.
+            outcome: dict = {}
+
+            async def before_commit(session):
+                def run(sync_session):
+                    try:
+                        outcome['event'] = work(sync_session.connection())
+                    except accounting.AccountingError as exc:
+                        raise UpdateRefused(exc.status, exc.message) from exc
+                await session.run_sync(run)
+            inner = dict(scope, state={**(scope.get('state') or {}), 'printport_spool_before_commit': before_commit})
             answer: list[dict] = []
 
             async def capture(message):
                 answer.append(message)
-            await v1_app(scope, _replay(json.dumps(rest).encode()), capture)
+            await v1_app(inner, _replay(json.dumps(rest).encode()), capture)
             status = next((m.get('status') for m in answer if m['type'] == 'http.response.start'), 500)
             if status >= 300:
                 for message in answer:
                     await send(message)
                 return True
-
-        try:
-            async with engine.begin() as conn:
-                event = await conn.run_sync(work)
-        except accounting.AccountingError as exc:
-            if rest:
-                # The weight was refused after the other fields were saved (for example the filament's weight was
-                # cleared meanwhile): put those fields back, so a refused PATCH changes nothing.
-                await _call(v1_app, scope, json.dumps(original).encode())
-            await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
-            return True
+            event = outcome.get('event')
+        else:
+            try:
+                async with engine.begin() as conn:
+                    event = await conn.run_sync(work)
+            except accounting.AccountingError as exc:
+                await JSONResponse({'message': exc.message}, status_code=exc.status)(scope, receive, send)
+                return True
 
         if event is not None and event.get('state') == 'proposed':
             await JSONResponse({'message': 'Recorded as a proposed automatic deduction. Automatic deductions are disabled; '

@@ -13,6 +13,15 @@ class ItemCreateError(Exception):
     pass
 
 
+class UpdateRefused(Exception):
+    """A step that must commit with an update refused it; the whole update is rolled back."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
 class SpoolMeasureError(Exception):
     pass
 

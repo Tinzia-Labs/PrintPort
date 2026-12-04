@@ -54,9 +54,6 @@ Printport is in beta (0.9). Planned, in rough order:
     the update function on SQLite; PostgreSQL takes the row lock `SELECT … FOR UPDATE` in the same code path).
   - Spool edits are serialised per spool inside one Printport process; several processes against one database are not
     a supported deployment, and a cross-process lock would be needed before they are.
-  - A spool PATCH that combines a weight with other fields is two writes: the other fields, then the weight
-    correction. A refused correction puts the fields back; only a process stop between the two writes can leave the
-    fields saved without the weight. Moving both into one database transaction is a 0.9.x follow-up.
   - Printer links are deliberately permissive: a profile keeps its linked printer unless both the printer and the
     profile name a model Printport recognises and the two differ. A linked profile relabelled with an unrecognised or
     custom model (for example a Voron, or `Ender-3 V3`, which Printport does not know yet) keeps the linked printer's

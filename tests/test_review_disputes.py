@@ -536,13 +536,19 @@ class InventoryApiTests(ProductEnv):
         self.assertEqual(self.c.patch(f'/api/v1/spool/{sid}', json={'initial_weight': 1000}, headers=W).status_code, 200)
         engine = app.state.native.engine
 
-        async def inventory(scope, receive, send):           # stands in for the v1 app: save, then yield
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        async def inventory(scope, receive, send):  # stands in for the v1 app: save, yield, then the hook and commit
             if scope['method'] == 'PATCH':
                 body = _json.loads((await receive())['body'] or b'{}')
-                async with engine.begin() as c:
+                async with AsyncSession(engine) as session:
                     for key, value in body.items():
-                        await c.execute(text(f'UPDATE spool SET {key} = :v WHERE id = :s'), {'v': value, 's': sid})
-                await aio.sleep(0.2)
+                        await session.execute(text(f'UPDATE spool SET {key} = :v WHERE id = :s'), {'v': value, 's': sid})
+                    await aio.sleep(0.2)
+                    hook = (scope.get('state') or {}).get('printport_spool_before_commit')
+                    if hook:
+                        await hook(session)
+                    await session.commit()
             await send({'type': 'http.response.start', 'status': 200, 'headers': []})
             await send({'type': 'http.response.body', 'body': b'{}'})
 
