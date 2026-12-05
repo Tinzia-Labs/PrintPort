@@ -147,5 +147,54 @@ class ApiTests(ProductEnv):
         self.assertIn('hardware_photo', kinds)
 
 
+    def test_owner_photo_is_kept_through_every_other_choice(self):
+        self.assertEqual(self.photo(JPEG).status_code, 201)
+        url = self.selections()[self.T]['photo']['url']
+        steps = [{'source': 'bundled', 'image_id': 'community/prusa-mk4'}, {'source': 'illustration'}, {'source': 'auto'},
+                 {'source': 'bundled', 'image_id': 'community/prusa-mk4', 'anchors': [{'x': 0.5, 'y': 0.5}]}]
+        for body in steps:
+            self.assertEqual(self.put(self.T, body).status_code, 200, body)
+            self.assertEqual(self.selections()[self.T]['photo']['url'], url, body)
+        r = self.put(self.T, {'source': 'upload'})                       # chosen again: same photo, same URL
+        self.assertEqual((r.status_code, r.json()['selection']['url']), (200, url))
+
+    def test_anchors_are_kept_per_picture(self):
+        self.photo(JPEG)
+        self.put(self.T, {'source': 'upload', 'anchors': [{'x': 0.1, 'y': 0.2}]})
+        self.put(self.T, {'source': 'bundled', 'image_id': 'community/prusa-mk4', 'anchors': [{'x': 0.9, 'y': 0.9}]})
+        stored = self.selections()[self.T]
+        self.assertEqual((stored['photo']['anchors'][0]['x'], stored['anchors'][0]['x']), (0.1, 0.9))
+        self.put(self.T, {'source': 'upload'})
+        self.assertEqual(self.selections()[self.T]['anchors'][0]['x'], 0.1)
+
+    def test_record_written_before_the_photo_was_kept_separately(self):
+        from services.printport.app import app
+        legacy = {'source': 'upload', 'digest': 'a' * 64, 'width': 800, 'height': 600,
+                  'anchors': [{'x': 0.3, 'y': 0.4, 'r': 0.07}]}
+        app.state.store.put_settings({**app.state.store.get_settings(), 'hardware_images': {self.T: legacy}}, 'test')
+        self.assertEqual(self.selections()[self.T]['photo']['url'], '/api/uploads/' + 'a' * 64)
+        r = self.put(self.T, {'source': 'bundled', 'image_id': 'community/prusa-mk4'})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.selections()[self.T]['photo']['url'], '/api/uploads/' + 'a' * 64)
+        self.assertEqual(self.put(self.T, {'source': 'upload'}).status_code, 200)
+
+    def test_owner_photos_with_slot_anchors_for_k2_plus_and_cfs(self):
+        # no licensed photo is bundled for these: the owner's own photo and slot anchors are used
+        self.assertIsNone(api_hardware.match('printer', 'Creality K2 Plus'))
+        self.assertIsNone(api_hardware.match('unit', 'creality-cfs'))
+        self.assertEqual(self.photo(JPEG, target='printer:k2-plus').status_code, 201)
+        self.assertEqual(self.photo(JPEG, target='unit:k2-plus:0').status_code, 201)
+        slots = [{'x': x, 'y': 0.5, 'r': 0.05} for x in (0.2, 0.4, 0.6, 0.8)]
+        r = self.put('unit:k2-plus:0', {'source': 'upload', 'anchors': slots})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([a['x'] for a in r.json()['selection']['anchors']], [0.2, 0.4, 0.6, 0.8])
+        self.assertEqual(self.put('printer:k2-plus', {'source': 'upload', 'anchors': []}).status_code, 200)
+        self.assertEqual(len(self.selections()['unit:k2-plus:0']['anchors']), 4)
+        self.assertEqual(self.selections()['printer:k2-plus']['anchors'], [])
+        # a bundled picture never applies to the unit it does not photograph, and an unplaced slot is rejected
+        self.assertEqual(self.put('unit:k2-plus:0', {'source': 'bundled', 'image_id': 'community/prusa-mk4'}).status_code, 400)
+        self.assertEqual(self.put('unit:k2-plus:0', {'source': 'upload', 'anchors': [{'x': 1.2, 'y': 0.5}]}).status_code, 400)
+
+
 if __name__ == '__main__':
     unittest.main()

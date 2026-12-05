@@ -22,15 +22,20 @@ const fromCatalog = e => e && {source: 'bundled', id: e.id, url: e.url, width: e
   anchors: e.anchors || [], credit: e.credit};
 const matches = (e, kind, text) => e.kind === kind && (e.match || []).some(rx => { try { return new RegExp(rx, 'i').test(text); } catch { return false; } });
 
+// The owner's own photo for a device, kept whatever picture is chosen (the server sends it as sel.photo).
+const ownPhoto = sel => sel.photo?.url ? {source: 'upload', url: sel.photo.url, width: sel.photo.width, height: sel.photo.height,
+  anchors: sel.photo.anchors || [], title: 'Your photo'} : null;
+
 /** The picture for a device, or null for the illustration. kind: 'printer' | 'unit'; text: name/model or unit kind. */
 export function pictureFor(target, kind, text) {
   const sel = lib.selections[target] || {source: 'auto'};
   if (sel.source === 'illustration') return null;
-  if (sel.source === 'upload' && sel.url) return {source: 'upload', url: sel.url, width: sel.width, height: sel.height, anchors: sel.anchors || [], title: 'Your photo'};
+  if (sel.source === 'upload' && ownPhoto(sel)) return ownPhoto(sel);
   if (sel.source === 'bundled') {
     const e = lib.catalog.find(c => c.id === sel.image_id);
     if (e) return {...fromCatalog(e), anchors: sel.anchors?.length ? sel.anchors : e.anchors || []};
   }
+  if (sel.source === 'auto' && ownPhoto(sel)) return ownPhoto(sel);
   return fromCatalog(lib.catalog.find(e => matches(e, kind, String(text || ''))));
 }
 
@@ -89,17 +94,18 @@ export async function openPictureDialog({target, kind, name, text, slots = [], h
   let anchors = [], current = null;
   const close = () => { dlg.close(); dlg.remove(); };
 
-  const options = [{source: 'auto', label: 'Automatic', note: 'your photo, else a matching bundled photo, else the illustration'},
+  const options = [{source: 'auto', label: 'Automatic', note: ownPhoto(sel) ? 'your photo' : 'a matching bundled photo, else the illustration'},
     {source: 'illustration', label: 'Illustration', note: 'drawn by Printport from live data'},
     ...lib.catalog.filter(e => e.kind === kind).map(e => ({source: 'bundled', image_id: e.id, label: e.title, note: creditText(e.credit)})),
-    ...(sel.source === 'upload' && sel.url ? [{source: 'upload', label: 'Your photo', note: 'stored only on this installation'}] : [])];
+    ...(ownPhoto(sel) ? [{source: 'upload', label: 'Your photo', note: 'stored only on this installation'}] : [])];
   const isChosen = o => o.source === sel.source && (o.source !== 'bundled' || o.image_id === sel.image_id);
 
   function preview(o) {
     current = o;
-    const pic = o.source === 'upload' ? {url: sel.url, width: sel.width, height: sel.height, anchors: sel.anchors || []}
+    const pic = o.source === 'upload' ? ownPhoto(sel)
       : o.source === 'bundled' ? fromCatalog(lib.catalog.find(e => e.id === o.image_id))
-        : o.source === 'auto' ? pictureFor('__none__', kind, text) : null;
+        : o.source === 'auto' ? (ownPhoto(sel) || fromCatalog(lib.catalog.find(e => matches(e, kind, String(text || '')))))
+          : null;
     anchors = pic ? [...(o.source === sel.source && sel.anchors?.length ? sel.anchors : pic.anchors || [])] : [];
     stage.replaceChildren();
     if (!pic || o.source === 'auto') {

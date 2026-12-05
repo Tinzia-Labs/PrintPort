@@ -112,15 +112,37 @@ def _target(target: str) -> str:
     return target
 
 
-def _public(sel: dict | None) -> dict:
-    """What the browser gets for one selection (an uploaded photo is referenced by URL, never embedded)."""
+def _photo(sel: dict | None) -> dict | None:
+    """The owner's own photo kept for this device, whichever picture is chosen now. Records written before the photo
+    was kept separately (a top-level digest) are read too."""
     if not sel:
-        return {'source': 'auto'}
-    out = {'source': sel.get('source', 'auto'), 'anchors': sel.get('anchors') or []}
-    if sel.get('source') == 'bundled':
+        return None
+    photo = sel.get('photo')
+    if isinstance(photo, dict) and photo.get('digest'):
+        return photo
+    if sel.get('digest'):
+        return {'digest': sel['digest'], 'width': sel.get('width'), 'height': sel.get('height'),
+                'anchors': sel.get('anchors') or []}
+    return None
+
+
+def _public(sel: dict | None) -> dict:
+    """What the browser gets for one selection. An uploaded photo is referenced by URL, never embedded, and stays
+    available as 'photo' whatever picture is chosen, so switching never makes it inaccessible."""
+    if not sel:
+        return {'source': 'auto', 'anchors': []}
+    photo = _photo(sel)
+    source = sel.get('source', 'auto')
+    out = {'source': source, 'anchors': sel.get('anchors') or []}
+    if source == 'bundled':
         out['image_id'] = sel.get('image_id')
-    if sel.get('source') == 'upload' and sel.get('digest'):
-        out.update(url=f'/api/uploads/{sel["digest"]}', width=sel.get('width'), height=sel.get('height'))
+    if source == 'upload' and photo:
+        out['anchors'] = photo.get('anchors') or []
+    if photo:
+        out['photo'] = {'url': f'/api/uploads/{photo["digest"]}', 'width': photo.get('width'),
+                        'height': photo.get('height'), 'anchors': photo.get('anchors') or []}
+    if source == 'upload' and photo:      # the chosen picture is the photo: its URL and size, as before
+        out.update(url=out['photo']['url'], width=photo.get('width'), height=photo.get('height'))
     return out
 
 
@@ -134,27 +156,40 @@ async def hardware_images(request: Request):
 
 @router.put('/api/hardware/images/{target}')
 async def choose_hardware_image(target: str, request: Request):
-    """Choose the picture for one device: auto, illustration, a bundled image, or the uploaded photo (with anchors)."""
+    """Choose the picture for one device: auto, illustration, a bundled image, or the owner's photo (with anchors).
+
+    The owner's photo is kept with the device whatever is chosen, so it can always be chosen again. Slot anchors are
+    kept per picture: the bundled picture's anchors with the bundled image, the photo's own with the photo."""
     target = _target(target)
     body = await write_body(request)
     if not isinstance(body, dict) or body.get('source') not in SOURCES:
         raise HTTPException(400, f'source: one of {", ".join(SOURCES)}')
     selections = _selections(request)
-    current = selections.get(target) or {}
+    photo = _photo(selections.get(target))
     source = body['source']
+    now = int(time.time())
     if source == 'auto':
-        selections.pop(target, None)
+        if photo:
+            selections[target] = {'source': 'auto', 'anchors': [], 'photo': photo, 'updated_at': now}
+        else:
+            selections.pop(target, None)
     else:
-        sel = {'source': source, 'anchors': _anchors(body.get('anchors')), 'updated_at': int(time.time())}
+        sel = {'source': source, 'anchors': [], 'updated_at': now}
+        if photo:
+            sel['photo'] = photo
         if source == 'bundled':
             entry = _bundled(str(body.get('image_id') or ''))
             if entry is None or not target.startswith(entry['kind'] + ':'):
                 raise HTTPException(400, 'Unknown bundled image for this device')
             sel['image_id'] = entry['id']
+            sel['anchors'] = _anchors(body.get('anchors'))
         elif source == 'upload':
-            if current.get('source') != 'upload' or not current.get('digest'):
+            if not photo:
                 raise HTTPException(409, 'Upload a photo for this device first')
-            sel.update(digest=current['digest'], width=current.get('width'), height=current.get('height'))
+            # the photo's slot anchors are kept when a request does not send them
+            kept = photo.get('anchors') or []
+            sel['photo'] = {**photo, 'anchors': _anchors(body['anchors']) if 'anchors' in body else kept}
+            sel['anchors'] = []
         if target not in selections and len(selections) >= MAX_TARGETS:
             raise HTTPException(409, 'Too many devices with their own picture')
         selections[target] = sel
@@ -193,8 +228,8 @@ async def upload_hardware_photo(target: str, request: Request):
     selections = _selections(request)
     if target not in selections and len(selections) >= MAX_TARGETS:
         raise HTTPException(409, 'Too many devices with their own picture')
-    selections[target] = {'source': 'upload', 'digest': digest, 'width': width, 'height': height, 'anchors': [],
-                          'updated_at': int(time.time())}
+    selections[target] = {'source': 'upload', 'anchors': [], 'updated_at': int(time.time()),
+                          'photo': {'digest': digest, 'width': width, 'height': height, 'anchors': []}}
     _save(request, selections)
     return {'target': target, 'selection': _public(selections[target])}
 
