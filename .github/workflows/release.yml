@@ -183,7 +183,8 @@ jobs:
           # archive into the daemon instead, and the loaded layers must be exactly the archive's.
           docker run --rm -v "$RUNNER_TEMP/out:/out:ro" -v /var/run/docker.sock:/var/run/docker.sock "$SKOPEO_IMAGE" \
             copy "oci-archive:/out/$NAME.tar" "docker-daemon:$image"
-          want="$(jq -c .rootfs.diff_ids "$RUNNER_TEMP/layout/blobs/sha256/$(jq -r .config.digest "$RUNNER_TEMP/layout/blobs/sha256/${DIGEST#sha256:}" | cut -d: -f2)")"
+          cfg="$(jq -r .config.digest "$RUNNER_TEMP/layout/blobs/sha256/${DIGEST#sha256:}" | cut -d: -f2)"
+          want="$(jq -c .rootfs.diff_ids "$RUNNER_TEMP/layout/blobs/sha256/$cfg")"
           test "$(docker image inspect "$image" --format '{{json .RootFS.Layers}}')" = "$want"
           if [[ "${{ matrix.component }}" == camera ]]; then
             PRINTPORT_TEST_CAMERA_IMAGE="$image" python3 tests/camera_relay_docker.py
