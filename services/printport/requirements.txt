@@ -14,7 +14,7 @@ pi-heif==1.4.0             # decode-only HEIC/HEIF (libheif + libde265, LGPL-3);
 sqlalchemy[asyncio]==2.0.54
 asyncpg==0.32.0
 alembic==1.20.1
-cbor2==5.9.0
+cbor2==6.3.0
 hishel==0.1.5
 scheduler==0.8.11
 prometheus-client==0.26.0
