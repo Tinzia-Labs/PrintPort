@@ -266,9 +266,17 @@ jobs:
               echo "::error::$image: the package visibility could not be determined"; exit 1
             fi
             # 2. Anonymous: a pull token, then the tag list. 200 = public; 401/403/404 = not readable anonymously.
-            tok="$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -er '.token')" || {
+            # GHCR refuses an anonymous pull token (401/403) for a private or absent package: that is "denied".
+            tokfile="$RUNNER_TEMP/anon-$image.json"
+            tcode="$(curl -sS -o "$tokfile" -w '%{http_code}' "https://ghcr.io/token?scope=repository:$repo:pull")" || {
               echo "::error::$image: the anonymous registry probe failed; not uploading"; exit 1; }
-            code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok" "https://ghcr.io/v2/$repo/tags/list")"
+            case "$tcode" in
+              200) tok="$(jq -er '.token' "$tokfile")" || { echo "::error::$image: no anonymous token in the answer"; exit 1; }
+                   code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok" "https://ghcr.io/v2/$repo/tags/list")" ;;
+              401|403) code=403 ;;
+              *) echo "::error::$image: the anonymous token endpoint answered $tcode; not uploading"; exit 1 ;;
+            esac
+            rm -f "$tokfile"
             case "$code" in
               200) anon=readable ;;
               401|403|404) anon=denied ;;
