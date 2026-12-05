@@ -1115,7 +1115,8 @@ async def update(
     if before_commit is not None:
         await db.flush()
         await before_commit(db)
-        await db.refresh(spool, ["used_weight"])   # the hook may have recorded a weight correction
+        # the hook may have recorded a weight correction, which also sets the usage dates
+        await db.refresh(spool, ["used_weight", "first_used", "last_used"])
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)
     return spool

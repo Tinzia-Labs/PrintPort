@@ -69,7 +69,8 @@ class _Cases:
     def prepare(self, c) -> dict:
         self.assertEqual(c.post('/api/v1/field/spool/note', json={'name': 'Note', 'field_type': 'text'},
                                 headers=WRITE).status_code, 200)
-        r = c.patch('/api/v1/spool/1001', json={'location': 'Shelf A', 'extra': {'note': '"kept"'}}, headers=WRITE)
+        r = c.patch('/api/v1/spool/1001', json={'location': 'Shelf A', 'extra': {'note': '"kept"'},
+                                                'last_used': '2020-01-02T03:04:05Z'}, headers=WRITE)
         self.assertEqual(r.status_code, 200, r.text)
         return c.get('/api/v1/spool/1001').json()
 
@@ -98,6 +99,28 @@ class _Cases:
             self.assertEqual((after['location'], after['extra']['note'], after['remaining_weight']),
                              ('Shelf Z', '"changed"', 100))
             self.assertEqual(self.events(), events + 1)
+
+    def test_the_change_notification_carries_the_corrected_usage_dates(self):
+        from services.printport_inventory.core.database import spool as spool_db
+        seen = []
+        real = spool_db.spool_changed
+
+        async def capture(item, event):
+            seen.append((item.used_weight, item.first_used, item.last_used))
+            return await real(item, event)
+        with TestClient(app, raise_server_exceptions=False) as c:
+            self.prepare(c)
+            with patch.object(spool_db, 'spool_changed', capture):
+                r = c.patch('/api/v1/spool/1001', headers=WRITE, json={'location': 'Shelf Z', 'remaining_weight': 100})
+            self.assertEqual(r.status_code, 200, r.text)
+            stored = c.get('/api/v1/spool/1001').json()
+        self.assertTrue(seen)
+        used, first, last = seen[-1]
+        self.assertAlmostEqual(used, stored['used_weight'])
+        for name, value in (('first_used', first), ('last_used', last)):
+            self.assertIsNotNone(value, name)
+            self.assertEqual(value.isoformat()[:19], stored[name][:19],
+                             f'the notification carried {name} from before the correction')
 
     def test_a_failure_during_the_correction_commits_nothing(self):
         """Stands in for a process stop between the field update and the correction: nothing may be half saved."""
