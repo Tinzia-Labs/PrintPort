@@ -516,6 +516,16 @@ class InventoryApiTests(ProductEnv):
         after = self.c.get(f'/api/v1/spool/{sid}').json()
         self.assertEqual((after['location'], after['used_weight']), (before['location'], before['used_weight']))
 
+    def test_numeric_string_weights_are_read_like_the_spool_model_reads_them(self):
+        sid = self.register()['spool_ids'][0]
+        r = self.c.patch(f'/api/v1/spool/{sid}', json={'initial_weight': '1200', 'remaining_weight': 900}, headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        after = self.c.get(f'/api/v1/spool/{sid}').json()
+        self.assertEqual((after['initial_weight'], after['used_weight']), (1200, 300))
+        r = self.c.patch(f'/api/v1/spool/{sid}', json={'initial_weight': 'heavy', 'remaining_weight': 900}, headers=W)
+        self.assertGreaterEqual(r.status_code, 400)
+        self.assertEqual(self.c.get(f'/api/v1/spool/{sid}').json()['initial_weight'], 1200)
+
     def test_a_numeric_string_filament_id_is_read_like_the_spool_model_reads_it(self):
         res = self.register()
         sid, fid = res['spool_ids'][0], res['filament_id']

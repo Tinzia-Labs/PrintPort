@@ -106,6 +106,20 @@ def _num(value):
     return float(value)
 
 
+def _lax_weight(value) -> float | None:
+    """A weight as the spool PATCH model reads it (lax: ``1200`` or ``"1200"``); None stays None."""
+    from pydantic import TypeAdapter, ValidationError
+    if value is None:
+        return None
+    try:
+        number = None if isinstance(value, bool) else TypeAdapter(float).validate_python(value)
+    except ValidationError:
+        number = None
+    if number is None or not math.isfinite(number):
+        raise accounting.AccountingError(400, 'Invalid weight')
+    return number
+
+
 def _int_like(value) -> int | None:
     """An ID as the spool PATCH model reads it (lax: ``7`` or ``"7"``), or None."""
     from pydantic import TypeAdapter, ValidationError
@@ -139,9 +153,9 @@ def _spool_numbers(conn, spool_id: int, change: dict | None = None):
             raise accounting.AccountingError(400, 'Unknown filament')
         f_weight, f_spool_w = other
     if 'initial_weight' in change:
-        initial = change['initial_weight']
+        initial = _lax_weight(change['initial_weight'])
     if 'spool_weight' in change:
-        spool_w = change['spool_weight']
+        spool_w = _lax_weight(change['spool_weight'])
     return float(used or 0), _num(initial) if initial is not None else _num(f_weight), \
         _num(spool_w) if spool_w is not None else _num(f_spool_w)
 

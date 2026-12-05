@@ -45,7 +45,7 @@ CAPABILITIES = {
     'rfid_read': 'Spool tag presence', 'sensors': 'Sensors list',
     'unit_environment': 'Filament-unit temperature and humidity',
     'chamber_light': 'Chamber light on/off (owner-authorised; the only printer command)',
-    'printer_writes': 'Printer commands', 'rfid_write': 'RFID programming', 'auto_deductions': 'Automatic deductions',
+    'printer_writes': 'Other printer writes', 'rfid_write': 'RFID programming', 'auto_deductions': 'Automatic deductions',
 }
 _GATED = {'printer_writes': 'unsupported', 'rfid_write': 'unsupported', 'auto_deductions': 'unsupported'}
 

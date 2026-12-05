@@ -144,14 +144,17 @@ async def update_provider(provider_id: str, request: Request):
         values['name'] = cfg['name']
     if 'enabled' in cfg:
         values['enabled'] = cfg['enabled']
-    if key and _origin(row['config']) != _origin(merged):
-        # The row and the secret are separate writes. The old key goes first, so a failure part-way leaves the provider
-        # without a key (it then fails closed) and never the old key with the new address.
+    deleted = False
+    if _origin(row['config']) != _origin(merged):
+        # The row and the secret are separate writes. On an address change (with a new key or clear_key) the old key
+        # goes first, so a failure part-way leaves the provider without a key (it then fails closed) and never the old
+        # key with the new address.
         store.delete_secret(ai.secret_name(provider_id), actor(request))
+        deleted = True
     store.update('integrations', provider_id, values, actor(request), 'ai.provider.update')
     if key:
         store.set_secret(ai.secret_name(provider_id), key, actor(request))
-    elif clear:
+    elif clear and not deleted:
         store.delete_secret(ai.secret_name(provider_id), actor(request))
     return _provider(request, provider_id)
 

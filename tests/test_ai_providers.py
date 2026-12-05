@@ -145,6 +145,26 @@ class ProviderKeyAddressTests(Env):
         # whatever was saved, the old key is never stored alongside the new address
         self.assertFalse(host == 'other.example.net' and stored == 'old-key-1', (host, stored is not None))
 
+    def test_clearing_the_key_with_an_address_change_never_leaves_the_old_key_with_the_new_address(self):
+        p = self.add(name='Gateway', kind='openai_compatible', base_url='https://ai.example.com/v1', api_key='old-key-1')
+        from urllib.parse import urlsplit
+        from services.printport import ai
+        name = ai.secret_name(p['id'])
+        real, calls = type(self.store()).delete_secret, []
+
+        def fail_after_the_row(store, *a, **k):        # the deletion fails if it runs after the address was saved
+            calls.append(urlsplit(store.get('integrations', p['id'])['config'].get('base_url') or '').hostname)
+            if calls[-1] == 'other.example.net':
+                raise RuntimeError('disk full')
+            return real(store, *a, **k)
+        with patch.object(type(self.store()), 'delete_secret', fail_after_the_row):
+            r = self.c.patch(f'/api/ai/providers/{p["id"]}', headers=W,
+                             json={'base_url': 'https://other.example.net/v1', 'clear_key': True})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(calls[0], 'ai.example.com', 'the key was deleted only after the new address was saved')
+        host = urlsplit(self.store().get('integrations', p['id'])['config'].get('base_url') or '').hostname
+        self.assertEqual((host, self.store().reveal_secret(name)), ('other.example.net', None))
+
 
 class AnthropicProviderTests(Env):
     def setUp(self):
