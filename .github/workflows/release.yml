@@ -178,8 +178,13 @@ jobs:
       - name: Runtime test of the same archive
         run: |
           set -euo pipefail
-          docker load -i "$RUNNER_TEMP/out/$NAME.tar"
           image="local/${{ matrix.image }}:release"
+          # The runner's Docker (classic image store) cannot `docker load` an OCI layout: the pinned skopeo writes the
+          # archive into the daemon instead, and the loaded layers must be exactly the archive's.
+          docker run --rm -v "$RUNNER_TEMP/out:/out:ro" -v /var/run/docker.sock:/var/run/docker.sock "$SKOPEO_IMAGE" \
+            copy "oci-archive:/out/$NAME.tar" "docker-daemon:$image"
+          want="$(jq -c .rootfs.diff_ids "$RUNNER_TEMP/layout/blobs/sha256/$(jq -r .config.digest "$RUNNER_TEMP/layout/blobs/sha256/${DIGEST#sha256:}" | cut -d: -f2)")"
+          test "$(docker image inspect "$image" --format '{{json .RootFS.Layers}}')" = "$want"
           if [[ "${{ matrix.component }}" == camera ]]; then
             PRINTPORT_TEST_CAMERA_IMAGE="$image" python3 tests/camera_relay_docker.py
             exit 0
