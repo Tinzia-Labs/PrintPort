@@ -41,6 +41,50 @@
                  "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
                  "source": "https://commons.wikimedia.org/wiki/File:Prusa_MK4.jpg",
                  "changes": "cropped, background removed, resized; licensed CC BY-SA 4.0 by the same terms"}
+    },
+    {
+      "id": "community/voron-2-4",
+      "kind": "printer",
+      "title": "Voron 2.4",
+      "match": [
+        "\\bVoron\\s*2\\.?4\\b"
+      ],
+      "file": "community/voron-2-4.webp",
+      "width": 1200,
+      "height": 800,
+      "anchors": [],
+      "credit": {
+        "author": "disinterpreter",
+        "license": "CC-BY-SA-2.0",
+        "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+        "source": "https://commons.wikimedia.org/wiki/File:Voron_3D_printer.jpg",
+        "changes": "resized, metadata removed; licensed CC BY-SA 2.0 by the same terms"
+      }
+    },
+    {
+      "id": "community/bambu-ams",
+      "kind": "unit",
+      "title": "Bambu Lab AMS",
+      "match": [
+        "^bambu-ams$"
+      ],
+      "file": "community/bambu-ams.webp",
+      "width": 900,
+      "height": 590,
+      "anchors": [
+        {"x": 0.155, "y": 0.27, "r": 0.085},
+        {"x": 0.345, "y": 0.27, "r": 0.085},
+        {"x": 0.545, "y": 0.27, "r": 0.085},
+        {"x": 0.775, "y": 0.27, "r": 0.085}
+      ],
+      "anchors_for": "the four spools of an AMS",
+      "credit": {
+        "author": "Benlisquare",
+        "license": "CC-BY-SA-4.0",
+        "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "source": "https://commons.wikimedia.org/wiki/File:Bambu_Lab_X1_Carbon_with_AMS_module.jpg",
+        "changes": "cropped to the AMS module, resized, metadata removed; licensed CC BY-SA 4.0 by the same terms"
+      }
     }
   ]
 }

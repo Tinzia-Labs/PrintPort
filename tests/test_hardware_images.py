@@ -59,6 +59,12 @@ class CatalogTests(unittest.TestCase):
         self.assertIsNone(m('printer', 'Creality K2 Plus'))                  # no licensed photo: illustration
         self.assertEqual(m('printer', 'Original Prusa MK4'), 'community/prusa-mk4')
         self.assertIsNone(m('unit', 'creality-cfs'))
+        self.assertEqual(m('printer', 'Voron 2.4'), 'community/voron-2-4')
+        self.assertEqual(m('printer', 'Voron 2.4 Stealthburner'), 'community/voron-2-4')
+        self.assertIsNone(m('printer', 'Voron Trident'))                    # not the photographed model
+        self.assertIsNone(m('printer', 'Voron 0.2'))
+        self.assertEqual(m('unit', 'bambu-ams'), 'community/bambu-ams')
+        self.assertIsNone(m('unit', 'bambu-ams-ht'))                        # the HT is a different unit
         self.assertIsNone(m('printer', ''))
 
 
