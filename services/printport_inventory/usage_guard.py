@@ -115,8 +115,8 @@ def _lax_weight(value) -> float | None:
         number = None if isinstance(value, bool) else TypeAdapter(float).validate_python(value)
     except ValidationError:
         number = None
-    if number is None or not math.isfinite(number):
-        raise accounting.AccountingError(400, 'Invalid weight')
+    if number is None or not math.isfinite(number) or number < 0:
+        raise accounting.AccountingError(400, 'Invalid weight')   # the spool model's weights are all >= 0
     return number
 
 
@@ -200,6 +200,16 @@ async def intercept(scope, receive, send, engine, v1_app) -> bool:
             weight_fields = {k for k in ('used_weight', 'remaining_weight') if k in body}
             if not weight_fields:
                 await v1_app(scope, _replay(raw), send)   # ordinary edit: unchanged behaviour
+                return True
+            # Checked here, before any dry run, correction or ledger entry: the spool model's own limits (one of
+            # the two, finite, >= 0), which the inventory app never sees because the guard takes the weight out.
+            if len(weight_fields) > 1:
+                await JSONResponse({'message': 'Only specify either remaining_weight or used_weight.'},
+                                   status_code=400)(scope, receive, send)
+                return True
+            requested = _num(body[next(iter(weight_fields))])
+            if requested is None or requested < 0:
+                await JSONResponse({'message': 'Invalid weight'}, status_code=400)(scope, receive, send)
                 return True
             if not manual:
                 await JSONResponse({'message': 'Weight changes from integrations must use /use and are recorded as '

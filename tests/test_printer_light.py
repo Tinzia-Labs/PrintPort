@@ -123,6 +123,33 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
             await self.svc.set_light('nope', True, 'o')
         self.assertFalse([c for c in self.calls if c[0] == 'POST'])
 
+    async def test_off_by_default_on_a_supported_printer(self):
+        self.printer['config'] = {}                      # a newly added K2: nobody has turned light control on
+        info = self.svc.light_info(self.printer)
+        self.assertEqual((info['supported'], info['allowed']), (True, False))
+        with self.assertRaises(PermissionError):
+            await self.svc.set_light('k2', True, 'o')
+        self.assertFalse([c for c in self.calls if c[0] == 'POST'])
+
+    async def test_only_the_selected_printer_is_commanded(self):
+        hosts = []
+        handler, _ = light_printer(self.state)
+
+        def recording(req):
+            hosts.append((req.method, req.url.host))
+            return handler(req)
+        other = {'id': 'k2b', 'adapter': 'creality-k2', 'address': 'http://192.0.2.11:7125', 'hostname': 'K2b',
+                 'enabled': True, 'config': {'light_control': True}}
+
+        async def printers():
+            return [other, self.printer]
+        self.svc.printers = printers
+        async with httpx.AsyncClient(transport=httpx.MockTransport(recording)) as client:
+            self.svc.client = client
+            await self.svc.set_light('k2', True, 'o')
+        self.assertTrue(hosts)
+        self.assertEqual({h for _, h in hosts}, {'192.0.2.10'})          # never the other printer
+
     async def test_state_follows_the_printer(self):
         # changed on the printer screen or in the Creality app: the next poll reads it
         self.state['value'] = 1.0
@@ -169,6 +196,16 @@ class ScopeAndApiTests(ProductEnv):
         self.assertEqual((g['supported'], g['allowed'], g['on']), (False, False, None))
         self.assertEqual(self.c.put(f'{P}/printers/{p["id"]}/light', headers=W, json={'on': 'maybe'}).status_code, 422)
         self.assertEqual(self.c.put(f'{P}/printers/missing/light', headers=W, json={'on': True}).status_code, 404)
+
+    def test_only_an_administrator_can_turn_light_control_on(self):
+        p = self.c.post(f'{P}/printers', headers=W, json={'name': 'Shelf', 'adapter': 'manual'}).json()
+        r = self.c.post('/api/tokens', headers=W, json={'name': 'light', 'scopes': ['printers:light', 'printers:read']})
+        self.assertEqual(r.status_code, 201, r.text)
+        token = {'Authorization': f'Bearer {r.json()["token"]}'}
+        r = self.c.patch(f'{P}/printers/{p["id"]}', headers=token, json={'light_control': True})
+        self.assertIn(r.status_code, (401, 403), r.text)               # a token can switch, never enable
+        self.assertFalse([x for x in self.c.get(f'{P}/printers').json() if x['id'] == p['id']][0]['config']
+                         .get('light_control'))
 
     def test_documented_in_openapi(self):
         spec = self.c.get(f'{P}/openapi.json').json()

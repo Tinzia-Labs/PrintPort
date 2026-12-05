@@ -69,4 +69,9 @@ Printport is in beta (0.9). Planned, in rough order:
     check when a printer's address changes.
   - The `filament_lab` development prototype (not shipped in the image): its label format.
 
+Accepted for 0.9.0-beta.1 by the project owner (2026-12-05), subject to manual acceptance testing: the browser
+automation deferral above, the permissive printer links, and per-spool serialisation within one Printport process.
+Chamber-light switching is the only enabled printer-control capability in this beta. It is off for every printer
+until an administrator turns it on for that printer, and a switch addresses only the selected printer.
+
 Not planned: printer control beyond the chamber light, firmware or printer settings changes.

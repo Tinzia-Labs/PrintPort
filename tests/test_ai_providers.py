@@ -166,6 +166,90 @@ class ProviderKeyAddressTests(Env):
         self.assertEqual((host, self.store().reveal_secret(name)), ('other.example.net', None))
 
 
+    def test_a_failed_key_write_on_a_name_change_leaves_the_provider_as_it_was(self):
+        p = self.add(name='Gateway', kind='openai_compatible', base_url='https://ai.example.com/v1', api_key='old-key-1')
+        name = ai.secret_name(p['id'])
+
+        def failing(*a, **k):
+            raise RuntimeError('disk full')
+        with patch.object(type(self.store()), 'set_secret', failing):
+            with self.assertRaises(RuntimeError):
+                self.c.patch(f'/api/ai/providers/{p["id"]}', headers=W, json={'name': 'Renamed', 'api_key': 'new-key-2'})
+        self.assertEqual((self.store().get('integrations', p['id'])['name'], self.store().reveal_secret(name)),
+                         ('Gateway', 'old-key-1'))
+
+    def test_a_failed_row_write_puts_the_previous_key_back(self):
+        p = self.add(name='Gateway', kind='openai_compatible', base_url='https://ai.example.com/v1', api_key='old-key-1')
+        name = ai.secret_name(p['id'])
+
+        def failing(*a, **k):
+            raise RuntimeError('disk full')
+        with patch.object(type(self.store()), 'update', failing):
+            with self.assertRaises(RuntimeError):
+                self.c.patch(f'/api/ai/providers/{p["id"]}', headers=W, json={'name': 'Renamed', 'api_key': 'new-key-2'})
+        self.assertEqual((self.store().get('integrations', p['id'])['name'], self.store().reveal_secret(name)),
+                         ('Gateway', 'old-key-1'))
+
+    def test_a_failed_new_key_on_an_address_change_restores_the_previous_address_and_key(self):
+        p = self.add(name='Gateway', kind='openai_compatible', base_url='https://ai.example.com/v1', api_key='old-key-1')
+        name = ai.secret_name(p['id'])
+        real = type(self.store()).set_secret
+
+        def refuse_new(store, secret, value, *a, **k):
+            if value == 'new-key-2':
+                raise RuntimeError('disk full')
+            return real(store, secret, value, *a, **k)
+        with patch.object(type(self.store()), 'set_secret', refuse_new):
+            with self.assertRaises(RuntimeError):
+                self.c.patch(f'/api/ai/providers/{p["id"]}', headers=W,
+                             json={'name': 'Moved', 'base_url': 'https://other.example.net/v1', 'api_key': 'new-key-2'})
+        row = self.store().get('integrations', p['id'])
+        self.assertEqual((row['name'], row['config']['base_url'], self.store().reveal_secret(name)),
+                         ('Gateway', 'https://ai.example.com/v1', 'old-key-1'))
+
+    def test_a_request_holding_the_previous_provider_never_sends_the_new_key(self):
+        p = self.add(name='Claude', kind='anthropic', api_key=KEY)          # no models: the test loads the catalogue
+        name, store = ai.secret_name(p['id']), self.store()
+        real, edits = self.fake.__call__, []
+
+        def edit_during_catalogue(req):
+            if req.url.path == '/v1/models' and not edits:
+                # the owner's edit lands while the test waits for the catalogue (same order as update_provider)
+                edits.append(1)
+                store.delete_secret(name, 'test')
+                row = store.get('integrations', p['id'])
+                store.update('integrations', p['id'], {'config': {**row['config'], 'kind': 'openai_compatible',
+                                                                  'base_url': 'https://other.example.net/v1'}},
+                             'test', 'ai.provider.update')
+                store.set_secret(name, 'new-key-2', 'test')
+            return real(req)
+        with patch.object(FakeAnthropic, '__call__', lambda fake, req: edit_during_catalogue(req)):
+            r = self.c.post(f'/api/ai/providers/{p["id"]}/test', headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertFalse(r.json()['ok'])
+        self.assertTrue(edits)
+        sent = [h.get('authorization') for h in self.fake.headers]
+        self.assertTrue(sent)
+        self.assertEqual(set(sent), {f'Bearer {KEY}'})                     # never the replacement key
+
+    def test_the_previous_destination_is_refused_after_an_address_change(self):
+        p = self.add(name='Gateway', kind='openai_compatible', base_url='https://ai.example.com/v1', api_key='old-key-1')
+        snapshot = ai.public(self.store(), self.store().get('integrations', p['id']))
+        r = self.c.patch(f'/api/ai/providers/{p["id"]}', headers=W,
+                         json={'base_url': 'https://other.example.net/v1', 'api_key': 'new-key-2'})
+        self.assertEqual(r.status_code, 200, r.text)
+        reached = []
+
+        class NoNetwork:
+            def __init__(self, *a, **k):
+                reached.append(1)
+                raise AssertionError('no request may be sent')
+        with patch.object(ai.httpx, 'AsyncClient', NoNetwork):
+            with self.assertRaises(ai.AIError) as caught:
+                asyncio.run(ai.AIClient(self.store()).models(snapshot))
+        self.assertEqual((caught.exception.status, reached), (409, []))
+
+
 class AnthropicProviderTests(Env):
     def setUp(self):
         super().setUp()

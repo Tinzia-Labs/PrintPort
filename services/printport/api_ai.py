@@ -113,10 +113,7 @@ async def create_provider(request: Request):
     return ai.public(store, store.get('integrations', row['id']))
 
 
-def _origin(cfg: dict) -> tuple:
-    from urllib.parse import urlsplit
-    parts = urlsplit(cfg.get('base_url') or '')
-    return cfg.get('kind'), parts.scheme, (parts.hostname or '').lower(), parts.port
+_origin = ai.origin
 
 
 @router.patch('/api/ai/providers/{provider_id}')
@@ -144,18 +141,45 @@ async def update_provider(provider_id: str, request: Request):
         values['name'] = cfg['name']
     if 'enabled' in cfg:
         values['enabled'] = cfg['enabled']
-    deleted = False
-    if _origin(row['config']) != _origin(merged):
-        # The row and the secret are separate writes. On an address change (with a new key or clear_key) the old key
-        # goes first, so a failure part-way leaves the provider without a key (it then fails closed) and never the old
-        # key with the new address.
-        store.delete_secret(ai.secret_name(provider_id), actor(request))
-        deleted = True
-    store.update('integrations', provider_id, values, actor(request), 'ai.provider.update')
-    if key:
-        store.set_secret(ai.secret_name(provider_id), key, actor(request))
-    elif clear and not deleted:
-        store.delete_secret(ai.secret_name(provider_id), actor(request))
+    # The row and the secret are separate writes (they cannot share one transaction on both stores), so a failure
+    # part-way puts back what was there: the request then changes nothing.
+    name, who = ai.secret_name(provider_id), actor(request)
+    moved = _origin(row['config']) != _origin(merged)
+    had = store.has_secret(name)
+    previous = store.reveal_secret(name) if had and (key or clear or moved) else None   # kept in memory only
+    old_values = {'config': row['config'], 'name': row['name'], 'enabled': row['enabled']}
+
+    def put_back_secret():
+        if previous is not None:
+            store.set_secret(name, previous, who)
+        elif not had:
+            store.delete_secret(name, who)
+
+    if moved:
+        # A new kind or address: the old key goes first and the new key is saved only after the new address, so
+        # no reader ever sees the new key with the old address, or the old key with the new one (ai.AIClient._bound).
+        if had:
+            store.delete_secret(name, who)
+        try:
+            store.update('integrations', provider_id, values, who, 'ai.provider.update')
+            if key:
+                store.set_secret(name, key, who)
+        except Exception:
+            store.update('integrations', provider_id, old_values, who, 'ai.provider.update.reverted')
+            put_back_secret()      # after the old address is back
+            raise
+    else:
+        # Same destination: the key is replaced (or cleared) first; a failed row write then restores it.
+        if key:
+            store.set_secret(name, key, who)
+        elif clear and had:
+            store.delete_secret(name, who)
+        try:
+            store.update('integrations', provider_id, values, who, 'ai.provider.update')
+        except Exception:
+            if key or clear:
+                put_back_secret()
+            raise
     return _provider(request, provider_id)
 
 

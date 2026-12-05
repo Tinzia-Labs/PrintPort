@@ -523,8 +523,34 @@ class InventoryApiTests(ProductEnv):
         after = self.c.get(f'/api/v1/spool/{sid}').json()
         self.assertEqual((after['initial_weight'], after['used_weight']), (1200, 300))
         r = self.c.patch(f'/api/v1/spool/{sid}', json={'initial_weight': 'heavy', 'remaining_weight': 900}, headers=W)
-        self.assertGreaterEqual(r.status_code, 400)
+        self.assertIn(r.status_code, (400, 422), r.text)
         self.assertEqual(self.c.get(f'/api/v1/spool/{sid}').json()['initial_weight'], 1200)
+
+    def test_invalid_weights_are_refused_before_any_inventory_or_ledger_change(self):
+        from sqlalchemy import text
+        from services.printport.app import app
+        sid = self.register()['spool_ids'][0]
+        self.assertEqual(self.c.patch(f'/api/v1/spool/{sid}', json={'initial_weight': 1000, 'remaining_weight': 800},
+                                      headers=W).status_code, 200)
+        before = self.c.get(f'/api/v1/spool/{sid}').json()
+
+        async def events():
+            async with app.state.native.engine.connect() as c:
+                return (await c.execute(text('SELECT COUNT(*) FROM pp_usage_event WHERE spool_id = :s'), {'s': sid})).scalar()
+        count = asyncio.run(events())
+        for body in ({'used_weight': -50}, {'remaining_weight': -50}, '{"used_weight": 1e309}',
+                     {'remaining_weight': 'lots'}, {'used_weight': None}, {'used_weight': True},
+                     {'used_weight': 100, 'remaining_weight': 100},
+                     {'used_weight': -50, 'location': 'Shelf Q'}, {'remaining_weight': -1, 'comment': 'x'},
+                     {'remaining_weight': 100, 'initial_weight': -5, 'location': 'Shelf Q'},
+                     {'remaining_weight': 100, 'spool_weight': -5}):
+            if isinstance(body, str):          # infinity, as raw JSON (the client will not encode it)
+                r = self.c.patch(f'/api/v1/spool/{sid}', content=body, headers={**W, 'Content-Type': 'application/json'})
+            else:
+                r = self.c.patch(f'/api/v1/spool/{sid}', json=body, headers=W)
+            self.assertEqual(r.status_code, 400, (body, r.text))
+            self.assertEqual(self.c.get(f'/api/v1/spool/{sid}').json(), before, body)
+            self.assertEqual(asyncio.run(events()), count, body)
 
     def test_a_numeric_string_filament_id_is_read_like_the_spool_model_reads_it(self):
         res = self.register()

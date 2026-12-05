@@ -128,6 +128,12 @@ def secret_name(provider_id: str) -> str:
     return f'ai.{provider_id}.api_key'
 
 
+def origin(cfg: dict) -> tuple:
+    """Where a provider's credentials go: its kind and the scheme, host and port of its address."""
+    parts = urlsplit(cfg.get('base_url') or '')
+    return cfg.get('kind'), parts.scheme, (parts.hostname or '').lower(), parts.port
+
+
 def public(store: Store, row: dict) -> dict:
     cfg = row['config']
     return {'id': row['id'], 'name': row['name'], 'kind': cfg.get('kind'), 'base_url': cfg.get('base_url'),
@@ -248,7 +254,21 @@ class AIClient:
     def _key(self, provider: dict) -> str | None:
         if not provider.get('has_key'):
             return None
-        return self.store.reveal_secret(secret_name(provider['id']))
+        key = self.store.reveal_secret(secret_name(provider['id']))
+        if key:
+            self._bound(provider)
+        return key
+
+    def _bound(self, provider: dict) -> None:
+        """Refuse a credential for a provider snapshot whose stored kind or address has since changed.
+
+        Called after the credential is read. A provider edit that moves the address removes the old key before it
+        saves the new address and stores the new key only after that, so a key read here that belongs to the new
+        address is always seen with the new address below; a request still holding the previous provider then
+        stops instead of sending that key to the previous destination."""
+        row = self.store.get('integrations', provider['id'])
+        if not row or origin(row.get('config') or {}) != origin(provider):
+            raise AIError(409, 'The provider settings changed during this request; try again', action='retry')
 
     async def _chatgpt_token(self, provider: dict) -> str:
         """The only place a ChatGPT plan token is released: for the person who authorized it, in this request."""
@@ -265,7 +285,12 @@ class AIClient:
         base = provider['base_url']
         host = urlsplit(base).hostname
         check_resolved(host, allow_private=provider['kind'] not in ('openai', 'chatgpt'))
-        key = await self._chatgpt_token(provider) if provider['kind'] == 'chatgpt' else self._key(provider)
+        if provider['kind'] == 'chatgpt':
+            key = await self._chatgpt_token(provider)
+            if key:
+                self._bound(provider)
+        else:
+            key = self._key(provider)
         if KINDS[provider['kind']]['needs_key'] and not key:
             raise AIError(400, 'This provider needs an API key')
         if key and urlsplit(base).scheme != 'https':
