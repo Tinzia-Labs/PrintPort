@@ -1,0 +1,17 @@
+# go2rtc camera relay for Printport (copy to go2rtc.yaml; enable the "camera" profile).
+# Printport asks for /api/stream.mjpeg?src=<PRINTPORT_CAMERA_STREAM>; one relay serves all
+# viewers, so the printer's own camera encoder is opened once.
+---
+api:
+  listen: ":1984"          # reachable only on the Compose network (not published)
+rtsp:
+  listen: 127.0.0.1:8554   # container-local; needed for the ffmpeg MJPEG transcode
+webrtc:
+  listen: ""
+streams:
+  printer:
+    # Creality K2 / K1 family (WebRTC on port 8000):
+    - webrtc:http://PRINTER-ADDRESS:8000/call/webrtc_local#format=creality
+    - ffmpeg:printer#video=mjpeg
+    # Klipper with crowsnest / mjpg-streamer instead:
+    # - http://PRINTER-ADDRESS/webcam/?action=stream

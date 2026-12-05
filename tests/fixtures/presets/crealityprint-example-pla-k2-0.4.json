@@ -1,0 +1,44 @@
+{
+    "type": "filament",
+    "name": "Sample Silk PLA @Test K2 0.4 nozzle",
+    "inherits": "fdm_filament_pla",
+    "from": "User",
+    "setting_id": "SAMPLESET0002",
+    "filament_id": "SMPL0002",
+    "instantiation": "true",
+    "filament_type": [
+        "PLA"
+    ],
+    "filament_vendor": [
+        "Sample Filament Works"
+    ],
+    "filament_diameter": "1.75",
+    "filament_density": "1.23",
+    "filament_cost": "21",
+    "filament_flow_ratio": "0.95",
+    "filament_max_volumetric_speed": "12",
+    "filament_retraction_length": "0.7",
+    "filament_retraction_speed": "nil",
+    "filament_z_hop": "nil",
+    "nozzle_temperature": "212",
+    "nozzle_temperature_initial_layer": "216",
+    "nozzle_temperature_range_low": "198",
+    "nozzle_temperature_range_high": "232",
+    "hot_plate_temp": "57",
+    "hot_plate_temp_initial_layer": "59",
+    "textured_plate_temp": "57",
+    "fan_min_speed": "70",
+    "fan_max_speed": "100",
+    "chamber_temperature": "0",
+    "enable_pressure_advance": "1",
+    "pressure_advance": "0.028",
+    "filament_start_gcode": [
+        "; sample start sequence\n{if layer_num == 0}M104 S[first_layer_temperature]{else}M104 S[nozzle_temperature]{endif}\nG92 E0\n"
+    ],
+    "filament_end_gcode": [
+        "; sample end sequence\nG92 E0\n"
+    ],
+    "compatible_printers": [
+        "Test K2 0.4 nozzle"
+    ]
+}

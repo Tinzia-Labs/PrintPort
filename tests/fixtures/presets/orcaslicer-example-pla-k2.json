@@ -1,0 +1,93 @@
+{
+    "type": "filament",
+    "name": "Sample Matte PLA @Test K2",
+    "inherits": "fdm_filament_pla",
+    "from": "User",
+    "setting_id": "SAMPLESET0001",
+    "filament_id": "SMPL0001",
+    "instantiation": "true",
+    "filament_type": [
+        "PLA"
+    ],
+    "filament_vendor": [
+        "Sample Filament Works"
+    ],
+    "filament_diameter": [
+        "1.75"
+    ],
+    "filament_density": [
+        "1.27"
+    ],
+    "filament_cost": [
+        "18.5"
+    ],
+    "filament_flow_ratio": [
+        "0.97"
+    ],
+    "filament_max_volumetric_speed": [
+        "14"
+    ],
+    "filament_retraction_length": [
+        "0.6"
+    ],
+    "filament_retraction_speed": [
+        "nil"
+    ],
+    "filament_deretraction_speed": [
+        "nil"
+    ],
+    "filament_z_hop": [
+        "nil"
+    ],
+    "filament_wipe": [
+        "nil"
+    ],
+    "nozzle_temperature": [
+        "208"
+    ],
+    "nozzle_temperature_initial_layer": [
+        "212"
+    ],
+    "nozzle_temperature_range_low": [
+        "192"
+    ],
+    "nozzle_temperature_range_high": [
+        "228"
+    ],
+    "hot_plate_temp": [
+        "58"
+    ],
+    "hot_plate_temp_initial_layer": [
+        "60"
+    ],
+    "textured_plate_temp": [
+        "58"
+    ],
+    "cool_plate_temp": [
+        "40"
+    ],
+    "fan_min_speed": [
+        "60"
+    ],
+    "fan_max_speed": [
+        "90"
+    ],
+    "slow_down_layer_time": [
+        "9"
+    ],
+    "enable_pressure_advance": [
+        "0"
+    ],
+    "pressure_advance": [
+        "0.03"
+    ],
+    "filament_start_gcode": [
+        "; sample start sequence\n{if layer_num == 0}M104 S[first_layer_temperature]{else}M104 S[nozzle_temperature]{endif}\nG92 E0\n"
+    ],
+    "filament_end_gcode": [
+        "; sample end sequence\nG92 E0\n"
+    ],
+    "compatible_printers": [
+        "Test K2 0.4 nozzle"
+    ]
+}

@@ -1,0 +1,20 @@
+{
+  "barcode": "9Z000000001",
+  "bed_temp_max": null,
+  "bed_temp_min": null,
+  "color_hex": null,
+  "color_name": "Technology Blue",
+  "confidence": {"barcode": "high", "color_name": "high", "diameter_mm": "high", "manufacturer": "high",
+                 "material": "high", "name": "high", "net_weight_g": "high", "nozzle_temp_max": "high",
+                 "nozzle_temp_min": "high"},
+  "diameter_mm": 1.75,
+  "evidence": ["CREALITY", "CR-PETG Technology Blue", "1.75mm 1.0kg", "Print Temp:230-250°C", "9Z000000001"],
+  "is_filament": true,
+  "manufacturer": "CREALITY",
+  "material": "PETG",
+  "name": "CR-PETG",
+  "net_weight_g": 1000.0,
+  "nozzle_temp_max": 250.0,
+  "nozzle_temp_min": 230.0,
+  "spool_weight_g": null
+}

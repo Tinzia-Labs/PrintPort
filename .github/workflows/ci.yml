@@ -1,0 +1,216 @@
+---
+# Pull request and main-branch checks. GitHub-hosted runners only; every third-party action is pinned to a full
+# commit SHA and every downloaded tool is verified against a pinned SHA-256.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  TRIVY_VERSION: "0.77.0"
+  SYFT_VERSION: "1.57.2"
+  ACTIONLINT_VERSION: "1.7.12"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: YAML, whitespace and Python syntax
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-cache-dir yamllint==1.37.1
+          mapfile -d '' yaml_files < <(git ls-files -z '*.yaml' '*.yml')
+          python -m yamllint -s -c .yamllint "${yaml_files[@]}"
+          python -m compileall -q services tests tools
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            git diff --check "origin/${GITHUB_BASE_REF}...HEAD"
+          else
+            git show --check --format= HEAD
+          fi
+      - name: actionlint (workflow files)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/actionlint"; mkdir -p "$d"
+          curl -fsSL --retry 3 -o "$d/a.tgz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $d/a.tgz" | sha256sum -c -
+          tar -xzf "$d/a.tgz" -C "$d" actionlint
+          "$d/actionlint" -color
+
+  test:
+    name: Tests (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16.16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a   # as deploy/compose.yaml
+        env:
+          POSTGRES_USER: pp
+          POSTGRES_PASSWORD: ci-disposable   # throwaway service container, never reachable outside the job
+          POSTGRES_DB: pp
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pp" --health-interval 5s --health-timeout 5s --health-retries 20
+      spoolman:   # reference Spoolman for the compatibility tests of Printport's inventory API
+        image: ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1
+        ports: ["8301:8000"]
+    env:
+      PRINTPORT_TEST_PG: postgresql+asyncpg://pp:ci-disposable@127.0.0.1:5432
+      PRINTPORT_TEST_SPOOLMAN_URL: http://127.0.0.1:8301
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install pinned dependencies (binary wheels only)
+        run: |
+          python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: \
+            -r services/printport/requirements.txt -r .github/requirements-ci.txt
+      - name: Wait for the reference Spoolman
+        run: for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8301/api/v1/health && exit 0; sleep 2; done; exit 1
+      - name: Unit, integration and browser-script tests
+        run: python -m unittest discover -s tests -t . -v
+
+  image:
+    name: Image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            trivy: Linux-64bit
+            trivy_sha: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+            syft_sha: ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            trivy: Linux-ARM64
+            trivy_sha: fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+            syft_sha: 8efe605309c98798e1ee0cffdcf8c05ca26819b4cd44c0b03650f1e963e9bdb6
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - name: Build (native ${{ matrix.arch }})
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: printport:ci
+          build-args: |
+            PRINTPORT_VERSION=0.0.0-ci
+            PRINTPORT_COMMIT=${{ github.sha }}
+            PRINTPORT_LICENSE=AGPL-3.0-or-later
+      - name: Install verified Trivy and Syft
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/scan"; mkdir -p "$d/bin"
+          curl -fsSL --retry 3 -o "$d/trivy.tgz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_${{ matrix.trivy }}.tar.gz"
+          echo "${{ matrix.trivy_sha }}  $d/trivy.tgz" | sha256sum -c -
+          curl -fsSL --retry 3 -o "$d/syft.tgz" \
+            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_${{ matrix.arch }}.tar.gz"
+          echo "${{ matrix.syft_sha }}  $d/syft.tgz" | sha256sum -c -
+          tar -xzf "$d/trivy.tgz" -C "$d/bin" trivy
+          tar -xzf "$d/syft.tgz" -C "$d/bin" syft
+          echo "$d/bin" >> "$GITHUB_PATH"
+      - name: Vulnerability gate (critical and high fail the build)
+        # Exceptions only through .trivyignore.yaml, each with a reviewed justification and an expiry date.
+        run: |
+          set -euo pipefail
+          trivy image --scanners vuln --ignorefile .trivyignore.yaml --format json -o "trivy-${{ matrix.arch }}.json" printport:ci
+          trivy convert --scanners vuln --format table -o "trivy-${{ matrix.arch }}.txt" "trivy-${{ matrix.arch }}.json"
+          cat "trivy-${{ matrix.arch }}.txt"
+          trivy convert --scanners vuln --format table --severity CRITICAL,HIGH --exit-code 1 "trivy-${{ matrix.arch }}.json"
+      - name: Camera relay (build, vulnerability gate, H.264 to MJPEG integration test)
+        run: |
+          set -euo pipefail
+          docker build -q -t printport-camera:ci --build-arg PRINTPORT_VERSION=0.0.0-ci --build-arg "PRINTPORT_COMMIT=$GITHUB_SHA" deploy/camera
+          trivy image --scanners vuln --ignorefile .trivyignore.yaml --format json -o "trivy-camera-${{ matrix.arch }}.json" printport-camera:ci
+          trivy convert --scanners vuln --format table --severity CRITICAL,HIGH --exit-code 1 "trivy-camera-${{ matrix.arch }}.json"
+          PRINTPORT_TEST_CAMERA_IMAGE=printport-camera:ci python3 tests/camera_relay_docker.py
+      - name: SBOM (SPDX and CycloneDX)
+        run: |
+          syft scan docker:printport:ci -o "spdx-json=sbom-${{ matrix.arch }}.spdx.json" \
+            -o "cyclonedx-json=sbom-${{ matrix.arch }}.cdx.json"
+      - name: Smoke test with the packaged Compose file
+        run: |
+          set -euo pipefail
+          w="$RUNNER_TEMP/smoke"; mkdir -p "$w"
+          cp deploy/compose.yaml deploy/env.example deploy/go2rtc.example.yaml deploy/install.sh "$w/"
+          cd "$w"; sh ./install.sh >/dev/null
+          sed -i -e 's|^PRINTPORT_IMAGE=.*|PRINTPORT_IMAGE=printport:ci|' \
+            -e 's|^PRINTPORT_CAMERA_IMAGE=.*|PRINTPORT_CAMERA_IMAGE=printport-camera:ci|' \
+            -e 's|^PRINTPORT_PUBLIC_URL=.*|PRINTPORT_PUBLIC_URL=http://127.0.0.1:8080|' .env
+          docker compose up -d
+          for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8080/readyz && break; sleep 2; done
+          curl -fs http://127.0.0.1:8080/readyz
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:8080/)" = "http://127.0.0.1:8080/setup"
+          docker compose exec -T printport test -s /var/lib/printport/secrets/setup-code
+          if docker compose logs printport | grep -E 'Traceback|CRITICAL'; then
+            echo '::error::the application logged a traceback or critical error'; exit 1
+          fi
+          docker compose down -v
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: image-evidence-${{ matrix.arch }}
+          path: |
+            trivy-${{ matrix.arch }}.*
+            trivy-camera-${{ matrix.arch }}.*
+            sbom-${{ matrix.arch }}.*
+          if-no-files-found: ignore
+          retention-days: 30
+
+  secrets:
+    name: Gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan the full history (pinned, verified binary)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/gitleaks"; mkdir -p "$d"
+          curl -fsSL --retry 3 -o "$d/g.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/g.tgz" | sha256sum -c -
+          tar -xzf "$d/g.tgz" -C "$d" gitleaks
+          "$d/gitleaks" git --redact --no-banner --exit-code 1

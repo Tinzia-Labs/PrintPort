@@ -1,0 +1,3 @@
+# Verbatim third-party and licence texts are kept byte-for-byte.
+LICENSE -whitespace
+services/printport/static/vendor/** -whitespace

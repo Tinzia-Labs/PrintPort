@@ -1,0 +1,214 @@
+"""Hardware image library: which picture represents each printer and filament unit on the Live page.
+
+Sources, in the order a device uses them:
+  1. a photo uploaded on this installation (sanitised like every upload: re-encoded JPEG, no EXIF/GPS/XMP), kept in
+     the installation's own data and never sent anywhere;
+  2. a bundled photo whose licence allows redistribution (manufacturer photos only with written permission;
+     community photos under CC BY / CC BY-SA / public domain, credited in the catalogue and in the UI);
+  3. Printport's own illustrations (always available, drawn live from telemetry).
+
+A selection may carry slot anchors (normalised 0..1 positions) so the live filament overlay (colour, remaining
+amount, feeding, RFID, warnings) sits on the slots of the photographed unit. Nothing here talks to a printer.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import time
+from functools import lru_cache
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+
+from services.printport import config
+from services.printport.api_store import actor, write_body
+from services.printport.imaging import MAX_UPLOAD, SUPPORTED_TEXT, ImageRejected, UploadStore, sanitize
+
+router = APIRouter()
+
+SETTING = 'hardware_images'
+CATALOG_FILE = Path(__file__).parent / 'static' / 'hardware' / 'catalog.json'
+TARGET_RE = re.compile(r'^(printer|unit):[A-Za-z0-9._-]{1,80}(:[0-9]{1,2})?$')
+SOURCES = ('auto', 'illustration', 'bundled', 'upload')
+MAX_ANCHORS = 32
+MAX_TARGETS = 64
+ALLOWED_LICENSES = {'CC0-1.0', 'PDM-1.0', 'CC-BY-2.0', 'CC-BY-3.0', 'CC-BY-4.0', 'CC-BY-SA-2.0', 'CC-BY-SA-3.0',
+                    'CC-BY-SA-4.0', 'manufacturer-permission'}
+
+
+@lru_cache(maxsize=1)
+def catalog() -> tuple[dict, ...]:
+    """Bundled images. Each entry: id, kind (printer|unit), title, match (regular expressions tried against the
+    printer's name/model or the unit's kind), file (under /static/hardware/), width, height, anchors, credit."""
+    try:
+        entries = json.loads(CATALOG_FILE.read_text())['images']
+    except (OSError, ValueError, KeyError):
+        return ()
+    out = []
+    for e in entries:
+        credit = e.get('credit') or {}
+        if credit.get('license') not in ALLOWED_LICENSES:      # never ship an image without a redistributable licence
+            continue
+        out.append(e)
+    return tuple(out)
+
+
+def _bundled(image_id: str) -> dict | None:
+    return next((e for e in catalog() if e['id'] == image_id), None)
+
+
+def match(kind: str, text: str) -> dict | None:
+    """Best bundled image for a printer (kind='printer', text=name and model) or unit (kind='unit', text=unit kind)."""
+    text = (text or '').strip()
+    if not text:
+        return None
+    for e in catalog():
+        if e['kind'] == kind and any(re.search(rx, text, re.I) for rx in e.get('match', [])):
+            return e
+    return None
+
+
+def _anchors(value) -> list[dict]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > MAX_ANCHORS:
+        raise HTTPException(400, f'anchors: a list of at most {MAX_ANCHORS} points')
+    out = []
+    for a in value:
+        if not isinstance(a, dict):
+            raise HTTPException(400, 'anchors: each point is {x, y, r}')
+        try:
+            x, y = float(a['x']), float(a['y'])
+            r = float(a.get('r', 0.07))
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            raise HTTPException(400, 'anchors: x and y are numbers between 0 and 1') from exc
+        if not (0 <= x <= 1 and 0 <= y <= 1 and 0.01 <= r <= 0.3):
+            raise HTTPException(400, 'anchors: x and y between 0 and 1, r between 0.01 and 0.3')
+        out.append({'x': round(x, 4), 'y': round(y, 4), 'r': round(r, 4)})
+    return out
+
+
+def _selections(request: Request) -> dict:
+    value = request.app.state.store.get_settings().get(SETTING)
+    return value if isinstance(value, dict) else {}
+
+
+def _save(request: Request, selections: dict) -> None:
+    store = request.app.state.store
+    store.put_settings({**store.get_settings(), SETTING: selections}, actor(request))
+
+
+def _uploads(request: Request) -> UploadStore:
+    directory = config.upload_dir()
+    if not directory:
+        raise HTTPException(503, 'Image uploads are not configured')
+    return UploadStore(directory)
+
+
+def _target(target: str) -> str:
+    if not TARGET_RE.match(target or ''):
+        raise HTTPException(400, 'Invalid device')
+    return target
+
+
+def _public(sel: dict | None) -> dict:
+    """What the browser gets for one selection (an uploaded photo is referenced by URL, never embedded)."""
+    if not sel:
+        return {'source': 'auto'}
+    out = {'source': sel.get('source', 'auto'), 'anchors': sel.get('anchors') or []}
+    if sel.get('source') == 'bundled':
+        out['image_id'] = sel.get('image_id')
+    if sel.get('source') == 'upload' and sel.get('digest'):
+        out.update(url=f'/api/uploads/{sel["digest"]}', width=sel.get('width'), height=sel.get('height'))
+    return out
+
+
+@router.get('/api/hardware/images')
+async def hardware_images(request: Request):
+    """Bundled image catalogue (with credits) and this installation's choices per printer and unit."""
+    return {'catalog': [{k: e.get(k) for k in ('id', 'kind', 'title', 'match', 'width', 'height', 'anchors', 'credit')}
+                        | {'url': '/static/hardware/' + e['file']} for e in catalog()],
+            'selections': {t: _public(s) for t, s in _selections(request).items()}}
+
+
+@router.put('/api/hardware/images/{target}')
+async def choose_hardware_image(target: str, request: Request):
+    """Choose the picture for one device: auto, illustration, a bundled image, or the uploaded photo (with anchors)."""
+    target = _target(target)
+    body = await write_body(request)
+    if not isinstance(body, dict) or body.get('source') not in SOURCES:
+        raise HTTPException(400, f'source: one of {", ".join(SOURCES)}')
+    selections = _selections(request)
+    current = selections.get(target) or {}
+    source = body['source']
+    if source == 'auto':
+        selections.pop(target, None)
+    else:
+        sel = {'source': source, 'anchors': _anchors(body.get('anchors')), 'updated_at': int(time.time())}
+        if source == 'bundled':
+            entry = _bundled(str(body.get('image_id') or ''))
+            if entry is None or not target.startswith(entry['kind'] + ':'):
+                raise HTTPException(400, 'Unknown bundled image for this device')
+            sel['image_id'] = entry['id']
+        elif source == 'upload':
+            if current.get('source') != 'upload' or not current.get('digest'):
+                raise HTTPException(409, 'Upload a photo for this device first')
+            sel.update(digest=current['digest'], width=current.get('width'), height=current.get('height'))
+        if target not in selections and len(selections) >= MAX_TARGETS:
+            raise HTTPException(409, 'Too many devices with their own picture')
+        selections[target] = sel
+    _save(request, selections)
+    return {'target': target, 'selection': _public(selections.get(target))}
+
+
+@router.post('/api/hardware/images/{target}/photo', status_code=201)
+async def upload_hardware_photo(target: str, request: Request):
+    """Upload a photo of this installation's own printer or unit. Converted to JPEG with all metadata removed and
+    kept only in this installation's data. Slot anchors start empty; place them with PUT."""
+    if not config.origin_ok(request.headers):
+        raise HTTPException(403, 'Invalid origin')
+    target = _target(target)
+    ctype = (request.headers.get('content-type') or '').split(';')[0].strip().lower()
+    if ctype and not (ctype.startswith('image/') or ctype == 'application/octet-stream'):
+        raise HTTPException(415, f'Upload a {SUPPORTED_TEXT} image')
+    current = _selections(request)
+    if target not in current and len(current) >= MAX_TARGETS:      # refused before anything is stored
+        raise HTTPException(409, 'Too many devices with their own picture')
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > MAX_UPLOAD:
+            raise HTTPException(413, 'Image must be at most 12 MB')
+    try:
+        jpeg, width, height = await asyncio.to_thread(sanitize, bytes(raw), 1600)
+    except ImageRejected as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    digest = _uploads(request).save(jpeg)
+    store = request.app.state.store
+    if not store.one('SELECT id FROM uploads WHERE sha256=?', (digest,)):
+        store.insert('uploads', {'id': digest[:32], 'sha256': digest, 'kind': 'hardware_photo', 'mime': 'image/jpeg',
+                                 'size': len(jpeg), 'width': width, 'height': height, 'source': 'upload',
+                                 'actor': actor(request)}, actor(request), 'upload.create')
+    selections = _selections(request)
+    if target not in selections and len(selections) >= MAX_TARGETS:
+        raise HTTPException(409, 'Too many devices with their own picture')
+    selections[target] = {'source': 'upload', 'digest': digest, 'width': width, 'height': height, 'anchors': [],
+                          'updated_at': int(time.time())}
+    _save(request, selections)
+    return {'target': target, 'selection': _public(selections[target])}
+
+
+@router.get('/static/hardware/{folder}/{name}')
+async def bundled_hardware_image(folder: str, name: str):
+    """Only files listed in the catalogue (with an allowed licence) are served; never an arbitrary path."""
+    from fastapi.responses import FileResponse
+    rel = f'{folder}/{name}'
+    entry = next((e for e in catalog() if e['file'] == rel), None)
+    if entry is None or not rel.endswith('.webp'):
+        raise HTTPException(404)
+    path = CATALOG_FILE.parent / entry['file']          # the catalogue's own value, not the request's
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type='image/webp', headers={'Cache-Control': 'public, max-age=86400',
+                                                                'X-Content-Type-Options': 'nosniff'})

@@ -1,0 +1,103 @@
+# Printport: standalone Docker Compose stack.
+#
+#   ./install.sh                 # first time: creates .env and the database password
+#   docker compose up -d
+#   open the PRINTPORT_PUBLIC_URL, then follow docs/INSTALL.md for the one-time setup code
+#
+# Services
+#   printport  application (inventory engine, printer adapters, REST APIs, UI, AI, labels)
+#   db         PostgreSQL 16 (profile "db"; omit it and set PRINTPORT_DB_HOST to use an
+#              existing PostgreSQL server)
+#   camera     optional go2rtc relay (profile "camera"); never published to the network
+#
+# All state lives in the two named volumes. Containers can be removed and recreated at will.
+---
+name: ${COMPOSE_PROJECT_NAME:-printport}
+
+services:
+  printport:
+    image: ${PRINTPORT_IMAGE:?set PRINTPORT_IMAGE in .env to an explicit version}
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: ${PRINTPORT_MEMORY_LIMIT:-512m}
+    cpus: ${PRINTPORT_CPU_LIMIT:-1.0}
+    env_file: [.env]
+    environment:
+      PRINTPORT_DB_HOST: ${PRINTPORT_DB_HOST:-db}
+      PRINTPORT_DB_PASSWORD_FILE: /run/secrets/db_password
+      PRINTPORT_CAMERA_RELAY_URL: ${PRINTPORT_CAMERA_RELAY_URL:-off}
+    secrets: [db_password]
+    volumes:
+      - printport-data:/var/lib/printport
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    ports:
+      - "${PRINTPORT_BIND_ADDRESS:-0.0.0.0}:${PRINTPORT_HTTP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false
+    logging:
+      driver: ${PRINTPORT_LOG_DRIVER:-json-file}
+      options:
+        max-size: ${PRINTPORT_LOG_MAX_SIZE:-10m}
+        max-file: "${PRINTPORT_LOG_MAX_FILES:-3}"
+
+  db:
+    profiles: [db]
+    # PostgreSQL 16 on Debian 13 (glibc locales). Minor updates are drop-in; the OS release changes only in a
+    # Printport release with upgrade notes (collation versions), see docs/UPGRADE.md.
+    image: postgres:16.16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PRINTPORT_DB_NAME:-printport}
+      POSTGRES_USER: ${PRINTPORT_DB_USER:-printport}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    mem_limit: ${PRINTPORT_DB_MEMORY_LIMIT:-512m}
+    shm_size: 128m
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: ${PRINTPORT_LOG_DRIVER:-json-file}
+      options:
+        max-size: ${PRINTPORT_LOG_MAX_SIZE:-10m}
+        max-file: "${PRINTPORT_LOG_MAX_FILES:-3}"
+
+  camera:
+    profiles: [camera]
+    # Printport camera relay: official go2rtc release binary + ffmpeg on a minimal Alpine (deploy/camera/Dockerfile).
+    image: ${PRINTPORT_CAMERA_IMAGE:-ghcr.io/tinzia-labs/printport-camera:0.9.0-beta.1}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${PRINTPORT_CAMERA_MEMORY_LIMIT:-128m}
+    cpus: ${PRINTPORT_CAMERA_CPU_LIMIT:-0.5}
+    volumes:
+      - ${PRINTPORT_CAMERA_CONFIG:-./go2rtc.yaml}:/config/go2rtc.yaml:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:1984/api]
+      interval: 30s
+      retries: 3
+      start_period: 10s
+      timeout: 5s
+      # No published ports: go2rtc's API is unauthenticated. Printport relays the one
+      # configured stream to signed-in users only.
+
+secrets:
+  db_password:
+    file: ${PRINTPORT_DB_PASSWORD_FILE_HOST:-./secrets/db_password}
+
+volumes:
+  printport-data:
+  postgres-data:
