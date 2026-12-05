@@ -1,5 +1,5 @@
 yamllint==1.37.1
-PyYAML==6.0.1
+PyYAML==6.0.4
 jsonschema==4.26.0
 aiosqlite==0.21.0
 fastapi==0.136.3
