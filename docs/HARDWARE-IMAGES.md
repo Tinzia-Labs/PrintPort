@@ -38,7 +38,10 @@ with a bundled picture or the illustration: it keeps its place until it is set t
 
 After uploading, click the centre of each slot on the photo in the order shown (slot 1, 2, …). Use *Marker size*
 to match the spools and *Reset slot positions* to start again. Slots you do not place are listed under the
-photo, so nothing is hidden. On a printer photo you may place the slots of the first filament unit (for example
+photo, so nothing is hidden. Slots are numbered in physical order (1A before 1B, A2 before A10). Placing is offered
+only while the printer reports every slot of the unit and the unit has its full number of slots. If the slots shown
+do not match the saved positions (a slot missing from the report, for example), the slots are listed under the photo
+rather than drawn on a position that may belong to another slot. On a printer photo you may place the slots of the first filament unit (for example
 an AMS or CFS on top of the printer).
 
 ## Bundled photos

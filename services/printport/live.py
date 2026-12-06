@@ -10,11 +10,36 @@ from services.printport_cfs.telemetry import cfs_environment, temperatures
 from services.printport import slotstate
 
 UNIT_FIELDS = ('kind', 'name', 'unit_index', 'connected', 'reported', 'humidity_pct', 'temperature_c', 'firmware')
+# A spool holder mounted outside an enclosure (the Creality CFS "SP") is unit HOLDER_BASE + its enclosure's index:
+# fixed, whichever other units are reported, so its picture stays with it (printers.js uses the same numbering).
+HOLDER_BASE = 240
+
+
+def slot_order(label: str) -> tuple:
+    """Physical slot order: labels compared in runs of digits (by value) and text (case-insensitive), so 1A < 1B,
+    A2 < A10 and G9 < G10. printers.js orders slots with the same rule."""
+    key, run, digits = [], '', None
+    for ch in label:
+        is_digit = '0' <= ch <= '9'
+        if run and is_digit != digits:
+            key.append((0, int(run), '') if digits else (1, 0, run.lower()))
+            run = ''
+        run, digits = run + ch, is_digit
+    if run:
+        key.append((0, int(run), '') if digits else (1, 0, run.lower()))
+    return tuple(key)
+
+
+def holder_index(source, used: set) -> int:
+    index = HOLDER_BASE + source if isinstance(source, int) and 0 <= source <= 13 else HOLDER_BASE
+    while index in used and index < 253:
+        index += 1
+    return index
 
 
 def feeder_units(feeders: list[dict] | None, fresh: bool) -> tuple[list[dict], list[dict]]:
-    """Units and their slots from the adapter's typed feeder metadata (not from label formats).
-    Slots mounted outside an enclosure (the CFS spool holder) become their own external holder unit."""
+    """Units and their slots from the adapter's typed feeder metadata (not from label formats), each unit's slots in
+    physical order. Slots mounted outside an enclosure (the CFS spool holder) become their own external holder unit."""
     units, slots, external = [], [], []
     for f in feeders or []:
         if not isinstance(f, dict) or not isinstance(f.get('slots'), list):
@@ -30,7 +55,7 @@ def feeder_units(feeders: list[dict] | None, fresh: bool) -> tuple[list[dict], l
             if not unit['connected']:
                 slot['state'] = 'disconnected'     # stale or offline telemetry is never shown as current
             if raw.get('mount') == 'external':
-                external.append((slot, unit['connected']))
+                external.append((slot, unit['connected'], f.get('unit_index')))
                 continue
             if not isinstance(unit.get('unit_index'), int):
                 unit['unit_index'] = len(units)
@@ -39,11 +64,10 @@ def feeder_units(feeders: list[dict] | None, fresh: bool) -> tuple[list[dict], l
             unit['slots'].append(slot['label'])
             slots.append(slot)
         if unit['slots']:
+            unit['slots'].sort(key=slot_order)
             units.append(unit)
-    for slot, connected in external:
-        # an index no enclosure unit uses (their reported indices can have gaps), so photo keys never collide
-        used = {u.get('unit_index') for u in units if isinstance(u.get('unit_index'), int)} | set(range(len(units)))
-        index = max(used, default=-1) + 1
+    for slot, connected, source in external:
+        index = holder_index(source, {u.get('unit_index') for u in units})
         slot['unit_index'], slot['unit_connected'] = index, connected
         units.append({'kind': 'external-holder', 'name': 'Spool holder', 'unit_index': index,
                       'connected': connected, 'reported': True, 'slots': [slot['label']]})
