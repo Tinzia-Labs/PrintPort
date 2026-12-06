@@ -3,8 +3,9 @@
 Sources, in the order a device uses them:
   1. a photo uploaded on this installation (sanitised like every upload: re-encoded JPEG, no EXIF/GPS/XMP), kept in
      the installation's own data and never sent anywhere;
-  2. a bundled photo whose licence allows redistribution (manufacturer photos only with written permission;
-     community photos under CC BY / CC BY-SA / public domain, credited in the catalogue and in the UI);
+  2. a bundled photo whose licence allows redistribution (manufacturer photos with written permission or published
+     by the manufacturer itself under the AGPL; community photos under CC BY / CC BY-SA / public domain), credited in
+     the catalogue and in the UI;
   3. Printport's own illustrations (always available, drawn live from telemetry).
 
 A selection may carry slot anchors (normalised 0..1 positions) so the live filament overlay (colour, remaining
@@ -39,7 +40,10 @@ SOURCES = ('auto', 'illustration', 'bundled', 'upload')
 MAX_ANCHORS = 32
 MAX_TARGETS = 64
 ALLOWED_LICENSES = {'CC0-1.0', 'PDM-1.0', 'CC-BY-2.0', 'CC-BY-3.0', 'CC-BY-4.0', 'CC-BY-SA-2.0', 'CC-BY-SA-3.0',
-                    'CC-BY-SA-4.0', 'manufacturer-permission'}
+                    'CC-BY-SA-4.0', 'manufacturer-permission',
+                    # A manufacturer's own product image, published by that manufacturer under the AGPL in its
+                    # open-source slicer (the source file and commit are recorded in the catalogue and SOURCES.md).
+                    'AGPL-3.0-only'}
 
 
 @lru_cache(maxsize=1)

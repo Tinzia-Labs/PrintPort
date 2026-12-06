@@ -47,7 +47,10 @@ an AMS or CFS on top of the printer).
 ## Bundled photos
 
 Printport bundles only images whose licence allows redistribution: community photos under public domain,
-CC0, CC BY or CC BY-SA licences, and manufacturer photos only with the manufacturer's written permission. The
+CC0, CC BY or CC BY-SA licences, and manufacturer photos with the manufacturer's written permission or when the
+manufacturer publishes them under an open licence itself (Creality's K1 and K2 product images, from its AGPL-3.0
+slicer Creality Print). A printer whose model has a bundled photo shows it automatically; a Creality K2 is told
+apart from a K2 Pro or K2 Plus by the build volume it reports when it is added. The
 credit (author and licence) is shown with the photo and listed in `SOURCES.md`. Bundled images are separate works;
 the AGPL licence of Printport does not apply to them. Product names and logos are trademarks of their owners.
 

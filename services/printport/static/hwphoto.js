@@ -39,7 +39,8 @@ export function pictureFor(target, kind, text) {
   return fromCatalog(lib.catalog.find(e => matches(e, kind, String(text || ''))));
 }
 
-export const creditText = c => c ? `Photo: ${c.author}, ${c.license.replace(/^CC-/, 'CC ').replaceAll('-', ' ').replace(/ (\d)/, ' $1')}` : '';
+const licenceLabel = l => /^AGPL-/.test(l) ? 'AGPL-3.0' : l.replace(/^CC-/, 'CC ').replaceAll('-', ' ');
+export const creditText = c => c ? `Photo: ${c.author}, ${licenceLabel(c.license)}` : '';
 
 /** Overlay a lane (status, colors, fill 0..1|null, active, rfid, warn) on a positioned element. */
 export function dressBay(el, lane) {

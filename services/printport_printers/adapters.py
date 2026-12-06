@@ -168,6 +168,21 @@ async def moonraker_objects(base: str, client: httpx.AsyncClient) -> list[str]:
     return [o for o in objs if isinstance(o, str)]
 
 
+# Creality K2 family by build volume: the printer's own X travel (Klipper stepper_x position_max, mm). Creality builds
+# the K2 at 260 mm, the K2 Pro at 300 mm and the K2 Plus at 350 mm; thresholds sit between them.
+K2_MODELS = ((330.0, 'K2 Plus'), (285.0, 'K2 Pro'), (0.0, 'K2'))
+
+
+async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str:
+    """K2, K2 Pro or K2 Plus from the printer configuration (read-only); 'K2' when it cannot be read."""
+    try:
+        r = await client.get(f'{base}/printer/objects/query', params={'configfile': 'settings'})
+        x = float(r.json()['result']['status']['configfile']['settings']['stepper_x']['position_max'])
+    except Exception:
+        return 'K2'
+    return next(model for limit, model in K2_MODELS if x >= limit)
+
+
 async def detect(base_url: str, client: httpx.AsyncClient) -> dict:
     """Identify a Moonraker printer at `base_url` using read-only queries."""
     mr = MoonrakerClient(base_url, client)
@@ -181,7 +196,7 @@ async def detect(base_url: str, client: httpx.AsyncClient) -> dict:
     return {'adapter': kind, 'transport': 'moonraker', 'feeders': feeders, 'capabilities': caps,
             'support': REGISTRY[kind].support, 'hostname': hostname,
             'manufacturer': 'Creality' if kind == 'creality-k2' else None,
-            'model': 'K2' if kind == 'creality-k2' else None,
+            'model': await creality_k2_model(mr.base_url, client) if kind == 'creality-k2' else None,
             'sensors': sensors_from_objects(objects),
             'firmware': info.get('software_version') if isinstance(info.get('software_version'), str) else None}
 

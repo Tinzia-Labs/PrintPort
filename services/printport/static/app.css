@@ -1375,6 +1375,12 @@ span.pb-bay.pb-anchored{pointer-events:none;min-width:8px;border-width:1.5px}
 .pb-bay.pb-chip .bay-label{font-weight:700;color:#fff;text-shadow:0 1px 2px #000}
 .pb-credit{font-size:11px;color:var(--muted);text-decoration:none;align-self:flex-end}
 .pb-credit:hover{text-decoration:underline}
+/* Small printer thumbnails (Printers list, printer page): the photo keeps the whole frame and its credit sits on one
+   line along the bottom edge; the full credit is in the link's title. */
+.pc-photo.pb-photo,.pd-photo.pb-photo{position:relative;padding:4px}
+.pc-photo .pb-credit,.pd-photo .pb-credit{position:absolute;left:4px;right:4px;bottom:4px;font-size:9px;line-height:1.35;
+  padding:1px 4px;border-radius:5px;background:rgba(8,14,20,.62);color:#e6ecef;text-align:center;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
 .pb-tele{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:8px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-variant-numeric:tabular-nums}
 .printer-photo{position:relative}
 .printer-photo.has-photo{background:var(--inset);padding:4px}

@@ -55,10 +55,21 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(m('printer', 'X1C'), 'community/bambu-x1c-ams')
         self.assertIsNone(m('printer', 'Bambu Lab X1E'))
         self.assertEqual(m('printer', 'Creality K1C'), 'community/creality-k1c')
-        self.assertIsNone(m('printer', 'Creality K1 Max'))
-        self.assertIsNone(m('printer', 'Creality K2 Plus'))                  # no licensed photo: illustration
+        # Creality's own product images (AGPL-3.0, Creality Print): each model gets its own photo, never a sibling's.
+        self.assertEqual(m('printer', 'Creality K1 Max'), 'manufacturer/creality-k1-max')
+        self.assertEqual(m('printer', 'Creality K1'), 'manufacturer/creality-k1')
+        self.assertIsNone(m('printer', 'Creality K1 SE'))
+        self.assertEqual(m('printer', 'Creality K2 Combo K2 Combo'), 'manufacturer/creality-k2')   # name + model
+        self.assertEqual(m('printer', 'Creality K2'), 'manufacturer/creality-k2')
+        self.assertEqual(m('printer', 'Creality K2 Plus Combo'), 'manufacturer/creality-k2-plus')
+        self.assertEqual(m('printer', 'Workshop K2 Plus Combo'), 'manufacturer/creality-k2-plus')
+        self.assertEqual(m('printer', 'Creality K2 Pro Combo'), 'manufacturer/creality-k2-pro')
+        self.assertEqual(m('printer', 'Creality K2 Combo K2 Plus'), 'manufacturer/creality-k2-plus')  # detected model wins
+        self.assertIsNone(m('printer', 'Creality K2 SE'))                    # no photo of the SE: illustration
+        self.assertEqual(m('printer', 'Ender-3 V3 (Klipper)'), 'manufacturer/creality-ender-3-v3')
+        self.assertIsNone(m('printer', 'Creality Ender-3 V3 KE'))           # a different printer
         self.assertEqual(m('printer', 'Original Prusa MK4'), 'community/prusa-mk4')
-        self.assertIsNone(m('unit', 'creality-cfs'))
+        self.assertIsNone(m('unit', 'creality-cfs'))                       # no redistributable CFS photo yet
         self.assertEqual(m('printer', 'Voron 2.4'), 'community/voron-2-4')
         self.assertEqual(m('printer', 'Voron 2.4 Stealthburner'), 'community/voron-2-4')
         self.assertIsNone(m('printer', 'Voron Trident'))                    # not the photographed model
@@ -198,8 +209,8 @@ class ApiTests(ProductEnv):
         self.assertEqual(self.put(self.T, {'source': 'upload'}).status_code, 200)
 
     def test_owner_photos_with_slot_anchors_for_k2_plus_and_cfs(self):
-        # no licensed photo is bundled for these: the owner's own photo and slot anchors are used
-        self.assertIsNone(api_hardware.match('printer', 'Creality K2 Plus'))
+        # the K2 Plus has Creality's bundled photo and the CFS none; an owner's own photo still takes precedence
+        self.assertEqual(api_hardware.match('printer', 'Creality K2 Plus')['id'], 'manufacturer/creality-k2-plus')
         self.assertIsNone(api_hardware.match('unit', 'creality-cfs'))
         self.assertEqual(self.photo(JPEG, target='printer:k2-plus').status_code, 201)
         self.assertEqual(self.photo(JPEG, target='unit:k2-plus:0').status_code, 201)

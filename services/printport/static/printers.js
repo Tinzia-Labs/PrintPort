@@ -263,7 +263,7 @@ export function initPrintersPage(ctx) {
       body2 = h('div', {},
         h('div', {class: 'notice info-line'}, h('span', {html: icon('info')}), h('span', {}, 'Auto Discover checks one network for Klipper/Moonraker (Creality, Voron, Sovol, Elegoo…), Bambu Lab LAN mode and PrusaLink printers, using read-only requests.')),
         h('div', {class: 'field', style: 'margin-top:10px'}, h('label', {for: 'wz-subnet'}, 'Printer network'), subnet),
-        h('ul', {class: 'found-list'}, list.map(f => h('li', {}, h('button', {type: 'button', class: 'found' + (w.picked === f ? ' selected' : ''), disabled: f.already_added, onclick: () => { w.picked = f; w.address = f.address; w.detected = f.needs_credentials ? null : f; renderWizard(); }},
+        h('ul', {class: 'found-list'}, list.map(f => h('li', {}, h('button', {type: 'button', class: 'found' + (w.picked === f ? ' selected' : ''), disabled: f.already_added, onclick: () => { w.picked = f; w.address = f.address; w.detected = f.needs_credentials ? null : f; followDetected(w, w.detected); renderWizard(); }},
           h('span', {class: 'found-ico', html: printerSVG({adapter: f.adapter, name: f.hostname})}),
           h('span', {class: 'grow'}, h('strong', {}, f.hostname || f.manufacturer || adapterLabel(f.adapter)), h('small', {class: 'mono'}, f.address.replace(/^https?:\/\//, '').replace(/:(7125|80|8883)$/, ''))),
           h('span', {class: 'pill ' + (f.already_added ? 'plain' : 'ok')}, f.already_added ? 'Added' : 'Found'),
@@ -374,13 +374,15 @@ export function initPrintersPage(ctx) {
       if (inputs() !== sent) throw new Error('The connection details changed during detection. Detect again.');
       if (d.needs_credentials) throw new Error(adapter === 'prusalink' ? 'PrusaLink asks for the password.' : 'Enter the printer credentials.');
       if (adapter === 'creality-k2' && d.adapter !== 'creality-k2') d.note = 'No CFS detected: added as a Klipper/Moonraker printer.';
-      w.detected = d; w.step = 3;
+      w.detected = d; w.step = 3; followDetected(w, d);
       if (adapter === 'prusalink' && !w.declared.length && (d.feeders || []).includes('prusa-mmu3')) w.declared.push({kind: 'prusa-mmu3', name: 'MMU3', slots: 5});
       if (adapter === 'creality-k2' && w.camera.mode === 'none' && w.relay) w.camera.mode = 'relay';
     } catch (e) { w.error = e.message; }
     w.busy = false; renderWizard();
     if (w.detected) setTimeout(() => { st.wizard.step = 4; renderWizard(); }, 0);
   }
+  // The printer's own build volume names the exact K2 model; the wizard follows it rather than the default choice.
+  function followDetected(w, d) { if (d?.adapter === 'creality-k2' && d.model) w.model = (w.brand?.models || []).find(m => m === `${d.model} Combo`) || w.model; }
   async function add() {
     const w = st.wizard, d = w.detected;
     w.busy = 'add'; w.error = ''; renderWizard();

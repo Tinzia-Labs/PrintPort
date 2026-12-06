@@ -89,6 +89,19 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             found = await adapters.detect('http://192.0.2.11:7125', client)
         self.assertEqual((found['adapter'], found['feeders']), ('moonraker', ['happy-hare']))
 
+    async def test_detect_names_the_exact_k2_model_from_its_build_volume(self):
+        for x, model in ((262.0, 'K2'), (302.0, 'K2 Pro'), (352.0, 'K2 Plus')):
+            def handler(request, x=x):
+                if request.url.path == '/printer/objects/query' and 'configfile' in request.url.params:
+                    return httpx.Response(200, json={'result': {'status': {'configfile': {'settings': {
+                        'stepper_x': {'position_max': x}}}}}})
+                return fake_moonraker(K2_OBJECTS).handle_request(request)
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                found = await adapters.detect('http://192.0.2.10:7125', client)
+            self.assertEqual((found['adapter'], found['model']), ('creality-k2', model))
+        async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS)) as client:   # configuration unreadable
+            self.assertEqual((await adapters.detect('http://192.0.2.10:7125', client))['model'], 'K2')
+
     async def test_creality_observation_and_idempotent_ingestion(self):
         seen = []
         async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS, seen=seen)) as client:
