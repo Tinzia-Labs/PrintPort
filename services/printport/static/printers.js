@@ -44,6 +44,19 @@ function printerPhoto(p, cls, h) {
   return art.el;
 }
 
+/** Slots of one feeder split into internal (in the enclosure) and external (the CFS "SP" spool holder). */
+export function slotCounts(feeder) {
+  const slots = (Array.isArray(feeder?.slots) ? feeder.slots : []).filter(s => s && typeof s.label === 'string');
+  const external = s => s.mount === 'external' || (feeder.kind === 'creality-cfs' && /^SP$/i.test(s.label));
+  const outside = slots.filter(external).length;
+  return {internal: slots.length - outside, external: outside};
+}
+/** List badge: "CFS-1 · 4 internal + 1 external", so the four CFS slots are not confused with the SP holder. */
+export function feederBadge(feeder) {
+  const c = slotCounts(feeder);
+  return `${feeder.name} · ${c.internal} internal${c.external ? ` + ${c.external} external` : ''}`;
+}
+
 /**
  * Filament units of a printer, grouped as the Live dashboard groups them: an enclosure's slots form one unit, and a
  * slot mounted outside an enclosure (the Creality CFS spool holder, "SP") becomes its own holder unit. The live
@@ -124,7 +137,7 @@ export function initPrintersPage(ctx) {
         h('div', {class: 'pc-body'},
           h('div', {class: 'pc-title'}, h('strong', {}, p.name), h('span', {class: 'pill ' + status[0]}, status[1]), expPill(experimental(p.adapter))),
           h('div', {class: 'small muted'}, [p.manufacturer, p.model].filter(Boolean).join(' ') || adapterLabel(p.adapter), p.address ? ` · ${p.address.replace(/^https?:\/\//, '')}` : ''),
-          h('div', {class: 'pc-feeders'}, feeders.length ? feeders.map(f => h('span', {class: 'tag'}, `${f.name} · ${(f.slots || []).length}`)) : h('span', {class: 'small faint'}, 'No filament system reported')),
+          h('div', {class: 'pc-feeders'}, feeders.length ? feeders.map(f => h('span', {class: 'tag'}, feederBadge(f))) : h('span', {class: 'small faint'}, 'No filament system reported')),
           p.adapter !== 'manual' ? h('div', {class: 'pc-temps small'}, h('span', {html: icon('nozzle')}), t('nozzle'), h('span', {html: icon('bed')}), t('bed'), obs?.printer?.print_status ? h('span', {class: 'muted'}, ' · ' + obs.printer.print_status) : null) : null),
         h('span', {class: 'pc-go', html: icon('right')}));
     });
