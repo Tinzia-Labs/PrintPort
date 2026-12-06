@@ -20,8 +20,10 @@ Your own photo is kept for the device whatever you choose: switching to a bundle
 does not remove it, and *Your photo* is listed again whenever you want it back, with its slots as you placed them.
 *Automatic* shows your photo when you have one, otherwise a matching bundled photo, otherwise the illustration.
 
-To remove your photo from a device and free its place in the library (a library holds up to 64 devices with their
-own picture), open the device's picture dialog and choose **Remove your photo**. The file stays on this installation.
+To remove your photo, open the device's picture dialog and choose **Remove your photo**. The file stays on this
+installation. A device whose picture was your photo returns to *Automatic* and frees its place in the library (a
+library holds up to 64 devices with their own picture). A device with a bundled picture or the illustration keeps
+that choice and its place; set it to *Automatic* to free the place.
 
 ## Your own photos
 

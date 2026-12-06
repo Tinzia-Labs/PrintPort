@@ -83,9 +83,10 @@ async function put(target, body) {
   return d;
 }
 
-async function removePhoto(target) {
-  const r = await fetch(`/api/hardware/images/${encodeURIComponent(target)}/photo`, {method: 'DELETE', credentials: 'same-origin',
-    headers: HDR});
+// The photo shown in the dialog is named in the request, so a photo replaced in the meantime is not removed.
+async function removePhoto(target, digest) {
+  const r = await fetch(`/api/hardware/images/${encodeURIComponent(target)}/photo?digest=${encodeURIComponent(digest)}`,
+    {method: 'DELETE', credentials: 'same-origin', headers: HDR});
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : `Could not remove the photo (${r.status})`);
   return d;
@@ -173,7 +174,7 @@ export async function openPictureDialog({target, kind, name, text, slots = [], h
   const removeOwn = async () => {
     if (!confirm('Remove your photo from this device? The file stays on this installation.')) return;
     try {
-      await removePhoto(target);
+      await removePhoto(target, ownPhoto(sel).url.split('/').pop());
       close(); await loadHardwareImages(true); onChange?.();
     } catch (e) { status.textContent = e.message; }
   };

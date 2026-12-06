@@ -47,8 +47,9 @@ still set to *Your photo* shows its photo. A device set to another picture does 
 To restore it, upload the photo again for that device under 0.9.0-beta.1; the stored file is reused. Upgrading to
 0.9.0-beta.2 needs no action: existing photo records are read as they are and are rewritten when you next change
 that device's picture.
-Beta.2 adds **Remove your photo** to the picture dialog, which frees the device's place in the library of 64 devices
-with their own picture. See [HARDWARE-IMAGES](HARDWARE-IMAGES.md).
+Beta.2 adds **Remove your photo** to the picture dialog. A device that returns to *Automatic* frees its place in the
+library of 64 devices with their own picture; a device with a bundled picture or the illustration keeps its place
+until it is set to *Automatic*. See [HARDWARE-IMAGES](HARDWARE-IMAGES.md).
 
 **0.9.0-beta.1 and later: a ChatGPT plan is personal.** A connection made with an earlier version has no
 recorded owner, so it is not used after the upgrade. The person whose plan it is reconnects it once: Settings →

@@ -210,16 +210,20 @@ async def choose_hardware_image(target: str, request: Request):
 
 
 @router.delete('/api/hardware/images/{target}/photo')
-async def remove_hardware_photo(target: str, request: Request):
-    """Remove the owner's photo from one device. This frees its place in the library, which is otherwise kept while
-    the photo is kept. A device whose picture was the photo returns to Automatic; a bundled or illustration choice
-    stays and only loses the photo. The stored file stays on this installation, since other devices or the
-    identification history may use the same file."""
+async def remove_hardware_photo(target: str, request: Request, digest: str | None = None):
+    """Remove the owner's photo from one device. A device whose picture was the photo returns to Automatic and frees
+    its place in the library. A device with a bundled or illustration choice keeps that choice, and its place, until
+    it is set to Automatic; only the photo is removed. The stored file stays on this installation, since other devices
+    or the identification history may use the same file. With `digest`, the removal applies only to that photo, so a
+    request made for a photo that has since been replaced is refused rather than removing the new one."""
     target = _target(target)
     selections = _selections(request)
     sel = selections.get(target)
-    if _photo(sel) is None:
+    photo = _photo(sel)
+    if photo is None:
         raise HTTPException(404, 'This device has no photo')
+    if digest is not None and digest != photo['digest']:
+        raise HTTPException(409, 'The photo changed since it was shown; reload the picture and try again')
     if sel.get('source') in ('auto', 'upload'):
         selections.pop(target, None)
     else:

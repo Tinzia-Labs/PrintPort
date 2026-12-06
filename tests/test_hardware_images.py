@@ -240,6 +240,33 @@ class ApiTests(ProductEnv):
             self.assertEqual(self.c.delete('/api/hardware/images/printer:a/photo', headers=W).status_code, 200)
             self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 201)
 
+    def test_bundled_choice_keeps_its_place_until_automatic(self):
+        # removing the photo from a bundled device removes only the photo: the device keeps its choice and its place
+        with unittest.mock.patch.object(api_hardware, 'MAX_TARGETS', 2):
+            self.assertEqual(self.photo(JPEG, target='printer:a').status_code, 201)
+            self.assertEqual(self.put('printer:a', {'source': 'bundled', 'image_id': 'community/prusa-mk4'}).status_code, 200)
+            self.assertEqual(self.selections()['printer:a']['photo']['url'].startswith('/api/uploads/'), True)  # kept
+            self.assertEqual(self.photo(JPEG, target='printer:b').status_code, 201)
+            self.assertEqual(self.c.delete('/api/hardware/images/printer:a/photo', headers=W).status_code, 200)
+            self.assertEqual(self.selections()['printer:a']['source'], 'bundled')
+            self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 409)     # still full
+            self.assertEqual(self.put('printer:a', {'source': 'auto'}).status_code, 200)  # Automatic frees the place
+            self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 201)
+
+    def test_removal_applies_only_to_the_photo_that_was_shown(self):
+        self.photo(JPEG)
+        shown = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        buf = io.BytesIO()
+        Image.new('RGB', (320, 240), (200, 60, 40)).save(buf, 'JPEG')
+        self.assertEqual(self.photo(buf.getvalue()).status_code, 201)           # another session replaces the photo
+        replaced = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        self.assertNotEqual(shown, replaced)
+        r = self.c.delete(f'/api/hardware/images/{self.T}/photo?digest={shown}', headers=W)
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertEqual(self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1], replaced)   # untouched
+        self.assertEqual(self.c.delete(f'/api/hardware/images/{self.T}/photo?digest={replaced}', headers=W).status_code, 200)
+        self.assertNotIn(self.T, self.selections())
+
 
 if __name__ == '__main__':
     unittest.main()

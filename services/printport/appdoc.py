@@ -215,7 +215,7 @@ OPS: dict[str, tuple[str, str, object]] = {
     'PUT /api/hardware/images/{target}': ('Printers and filament systems', 'Choose the picture for a printer or unit (auto, illustration, bundled or uploaded photo) and its slot anchors', {
         'source': 'upload', 'anchors': [{'x': 0.25, 'y': 0.4, 'r': 0.08}]}),
     'POST /api/hardware/images/{target}/photo': ('Printers and filament systems', 'Upload a photo of your own printer or unit (JPEG, PNG, WebP, HEIC or HEIF; converted to JPEG, metadata removed, kept on this installation)', None),
-    'DELETE /api/hardware/images/{target}/photo': ('Printers and filament systems', 'Remove your photo from a printer or unit, freeing its place in the hardware image library; the stored file stays on this installation', None),
+    'DELETE /api/hardware/images/{target}/photo': ('Printers and filament systems', 'Remove your photo from a printer or unit. A device set to your photo returns to Automatic and frees its place in the hardware image library; a bundled or illustration choice keeps its place until set to Automatic. Optional digest=<photo digest>: refused if the photo has changed. The stored file stays on this installation', None),
     'GET /api/printer/history': ('Printers and filament systems', 'Print history recorded from the printer', None),
     # Camera and lighting
     'GET /api/camera/stream': ('Camera and lighting', 'Camera stream through the local relay', None),
