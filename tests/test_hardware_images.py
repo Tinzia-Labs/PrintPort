@@ -253,6 +253,21 @@ class ApiTests(ProductEnv):
             self.assertEqual(self.put('printer:a', {'source': 'auto'}).status_code, 200)  # Automatic frees the place
             self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 201)
 
+    def test_slots_placed_on_a_replaced_photo_are_not_applied_to_the_new_one(self):
+        self.photo(JPEG)
+        shown = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        buf = io.BytesIO()
+        Image.new('RGB', (320, 240), (200, 60, 40)).save(buf, 'JPEG')
+        self.assertEqual(self.photo(buf.getvalue()).status_code, 201)            # replaced by another session
+        anchors = [{'x': 0.5, 'y': 0.5}]
+        r = self.put(self.T, {'source': 'upload', 'anchors': anchors, 'digest': shown})
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertEqual(self.selections()[self.T]['anchors'], [])                # nothing applied to the new photo
+        new = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        r = self.put(self.T, {'source': 'upload', 'anchors': anchors, 'digest': new})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.selections()[self.T]['anchors'][0]['x'], 0.5)
+
     def test_removal_applies_only_to_the_photo_that_was_shown(self):
         self.photo(JPEG)
         shown = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]

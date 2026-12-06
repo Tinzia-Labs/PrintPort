@@ -197,6 +197,9 @@ async def choose_hardware_image(target: str, request: Request):
         elif source == 'upload':
             if not photo:
                 raise HTTPException(409, 'Upload a photo for this device first')
+            if body.get('digest') is not None and body['digest'] != photo['digest']:
+                # the anchors were placed on another photo: refuse rather than apply them to this one
+                raise HTTPException(409, 'The photo changed since it was shown; reload the picture and try again')
             # the photo's slot anchors are kept when a request does not send them
             anchors = _anchors(body['anchors']) if 'anchors' in body else (photo.get('anchors') or [])
             sel = _record('upload', now, photo={**photo, 'anchors': anchors})

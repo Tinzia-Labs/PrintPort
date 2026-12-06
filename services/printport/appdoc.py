@@ -212,7 +212,7 @@ OPS: dict[str, tuple[str, str, object]] = {
     'DELETE /api/printers/{printer_id}': ('Printers and filament systems', 'Remove a printer (history is kept)', None),
     'GET /api/printer/dashboard': ('Printers and filament systems', 'Live dashboard: printer, filament systems, slots and assignments', None),
     'GET /api/hardware/images': ('Printers and filament systems', 'Hardware image library: bundled photos with credits and the picture chosen for each printer and unit', None),
-    'PUT /api/hardware/images/{target}': ('Printers and filament systems', 'Choose the picture for a printer or unit (auto, illustration, bundled or uploaded photo) and its slot anchors', {
+    'PUT /api/hardware/images/{target}': ('Printers and filament systems', 'Choose the picture for a printer or unit (auto, illustration, bundled or uploaded photo) and its slot anchors. For an uploaded photo, optional digest=<photo digest>: refused with 409 if the photo has changed since it was shown', {
         'source': 'upload', 'anchors': [{'x': 0.25, 'y': 0.4, 'r': 0.08}]}),
     'POST /api/hardware/images/{target}/photo': ('Printers and filament systems', 'Upload a photo of your own printer or unit (JPEG, PNG, WebP, HEIC or HEIF; converted to JPEG, metadata removed, kept on this installation)', None),
     'DELETE /api/hardware/images/{target}/photo': ('Printers and filament systems', 'Remove your photo from a printer or unit. A device set to your photo returns to Automatic and frees its place in the hardware image library; a bundled or illustration choice keeps its place until set to Automatic. Optional digest=<photo digest>: refused if the photo has changed. The stored file stays on this installation', None),

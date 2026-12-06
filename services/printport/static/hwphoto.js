@@ -167,6 +167,8 @@ export async function openPictureDialog({target, kind, name, text, slots = [], h
       const body = {source: current.source};
       if (current.source === 'bundled') body.image_id = current.image_id;
       if (current.source === 'bundled' || current.source === 'upload') body.anchors = anchors;
+      // slots placed on the photo shown are applied only to that photo (see the 409 in the API)
+      if (current.source === 'upload') body.digest = ownPhoto(sel).url.split('/').pop();
       await put(target, body);
       close(); await loadHardwareImages(true); onChange?.();
     } catch (e) { status.textContent = e.message; }
