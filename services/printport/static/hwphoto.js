@@ -54,14 +54,19 @@ export function dressBay(el, lane) {
 
 /**
  * Render a photographed unit (or printer with its first unit's slots).
+ * Slot positions pair with the bays in physical order. They are used when there is one per bay, or, while the printer
+ * reports every slot of the unit (`complete`), for the first bays of a partial placement. Otherwise the pairing is not
+ * certain and every slot is listed under the photo instead of being drawn on a possibly wrong position.
  * @returns {{el: HTMLElement, width: number}} width in the same millimetre scale as the illustration (widthMm)
  */
-export function renderPhoto(pic, {lanes = [], bays = [], h, widthMm = 400, caption = true}) {
+export function renderPhoto(pic, {lanes = [], bays = [], h, widthMm = 400, caption = true, complete = true}) {
   const frame = h('div', {class: 'pb-frame', style: `aspect-ratio:${pic.width || 4}/${pic.height || 3}`},
     h('img', {src: pic.url, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false'}));
   const rest = [];
+  const anchors = Array.isArray(pic.anchors) ? pic.anchors : [];
+  const placed = anchors.length === bays.length || (complete && anchors.length < bays.length);
   bays.forEach((b, i) => {
-    const a = pic.anchors?.[i];
+    const a = placed ? anchors[i] : null;
     if (lanes[i]) dressBay(b, lanes[i]);
     if (!a) { rest.push(b); return; }
     Object.assign(b.style, {left: `${(a.x * 100).toFixed(3)}%`, top: `${(a.y * 100).toFixed(3)}%`, width: `${(a.r * 200).toFixed(3)}%`});
@@ -94,8 +99,11 @@ async function removePhoto(target, digest, attached) {
   return d;
 }
 
-/** Choose and position the picture of one device. slots: slot labels in order (for anchor placement). */
-export async function openPictureDialog({target, kind, name, text, slots = [], h, onChange}) {
+/**
+ * Choose and position the picture of one device. slots: slot labels in physical order (for anchor placement); empty
+ * turns placement off (`note` then says why), keeping any positions already saved.
+ */
+export async function openPictureDialog({target, kind, name, text, slots = [], note = '', h, onChange}) {
   await loadHardwareImages(true);
   const dlg = h('dialog', {class: 'pb-dialog', 'aria-labelledby': 'pb-title'});
   const status = h('p', {class: 'small faint', role: 'status'});
@@ -128,7 +136,7 @@ export async function openPictureDialog({target, kind, name, text, slots = [], h
     const draw = () => {
       frame.querySelectorAll('.pb-pin').forEach(p => p.remove());
       anchors.forEach((a, i) => frame.append(h('span', {class: 'pb-pin', style: `left:${a.x * 100}%;top:${a.y * 100}%;width:${a.r * 200}%`}, slots[i] || String(i + 1))));
-      status.textContent = !slots.length ? '' : anchors.length < slots.length
+      status.textContent = !slots.length ? note : anchors.length < slots.length
         ? `Click the centre of slot ${slots[anchors.length]} (${anchors.length + 1} of ${slots.length}).` : 'All slots placed. Save, or reset to place them again.';
     };
     frame.addEventListener('click', e => {
@@ -160,7 +168,7 @@ export async function openPictureDialog({target, kind, name, text, slots = [], h
         headers: {...HDR, 'Content-Type': f.type || 'application/octet-stream'}, body: f});
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : `Upload failed (${r.status})`);
-      close(); onChange?.(); openPictureDialog({target, kind, name, text, slots, h, onChange});
+      close(); onChange?.(); openPictureDialog({target, kind, name, text, slots, note, h, onChange});
     } catch (e) { status.textContent = e.message; }
   });
 

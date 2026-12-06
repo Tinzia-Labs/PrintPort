@@ -42,7 +42,11 @@ previous image still works.
 **0.9.0-beta.3: the Printers page uses the same pictures as Live.** The printer list, the printer page and each
 filament system show the picture chosen for that device, so a picture chosen on one page appears on every page. A
 Creality CFS draws its four internal spools, and its external spool holder (`SP`) is shown as a separate unit. The
-printer list counts internal and external slots separately. Upgrading needs no action and changes no stored data.
+printer list counts internal and external slots separately. Both pages name each filament system by its stored
+feeder number and list its slots in physical order, also while the printer reports only part of them; pictures can
+now be chosen for declared feeders, the AMS HT and the Bambu external spool. Slot positions on a photo can be placed
+only while the printer reports every slot of that unit. One picture moves: the CFS spool holder (`SP`) now has a fixed
+number, so a picture chosen for it under 0.9.0-beta.2 must be chosen again. No stored data is changed.
 
 **0.9.0-beta.2: your own hardware photos.** A photo you upload for a printer or filament unit is kept with that
 device whatever picture you choose later. Its file and its record stay on this installation, and the record carries

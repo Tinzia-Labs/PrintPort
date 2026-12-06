@@ -37,10 +37,12 @@ const printerText = p => `${p.name || ''} ${p.model || ''}`.trim();
 /** The printer's picture (uploaded or library), else the model illustration. Same selection the dashboard shows. */
 function printerPhoto(p, cls, h) {
   const pic = pictureFor(printerPictureKey(p), 'printer', printerText(p));
-  if (!pic) return h('div', {class: cls, html: printerSVG({adapter: p.adapter, name: p.name, cfs: hasCFS(p) ? [] : null})});
+  const tag = {'data-printer-photo': p.id, 'data-photo-class': cls};
+  if (!pic) return h('div', {class: cls, ...tag, html: printerSVG({adapter: p.adapter, name: p.name, cfs: hasCFS(p) ? [] : null})});
   const art = renderPhoto(pic, {h, caption: false, widthMm: 400});
   art.el.querySelector('.pb-strip')?.remove();
   art.el.classList.add(...cls.split(' ').filter(Boolean));
+  Object.entries(tag).forEach(([k, v]) => art.el.setAttribute(k, v));
   return art.el;
 }
 
@@ -58,10 +60,31 @@ export function feederBadge(feeder) {
 }
 
 /**
- * Filament units of a printer, grouped as the Live dashboard groups them: an enclosure's slots form one unit, and a
- * slot mounted outside an enclosure (the Creality CFS spool holder, "SP") becomes its own holder unit. The live
- * feeders decide the grouping; stored slots supply assignments. Returns [{unit, slots}] with unit = {kind, name,
- * unit_index, connected, environment}.
+ * Physical slot order, the rule the Live dashboard applies on the server (live.py slot_order): labels compared in
+ * runs of digits (by value) and text (case-insensitive), so 1A < 1B, A2 < A10 and G9 < G10.
+ */
+export function compareSlots(a, b) {
+  const key = l => [...String(l).matchAll(/\d+|\D+/g)].map(([r]) => /\d/.test(r[0]) ? [0, Number(r), ''] : [1, 0, r.toLowerCase()]);
+  const ka = key(a), kb = key(b);
+  for (let i = 0; i < Math.min(ka.length, kb.length); i++) {
+    for (let j = 0; j < 3; j++) if (ka[i][j] !== kb[i][j]) return ka[i][j] < kb[i][j] ? -1 : 1;
+  }
+  return ka.length - kb.length;
+}
+// A spool holder outside an enclosure (the CFS "SP") is unit HOLDER_BASE + its enclosure's index, as on Live (live.py).
+const HOLDER_BASE = 240;
+function holderIndex(source, used) {
+  let index = Number.isInteger(source) && source >= 0 && source <= 13 ? HOLDER_BASE + source : HOLDER_BASE;
+  while (used.has(index) && index < 253) index++;
+  return index;
+}
+
+/**
+ * Filament units of a printer, grouped and numbered as the Live dashboard does: an enclosure's slots form one unit
+ * (in physical order), and a slot mounted outside an enclosure (the Creality CFS spool holder, "SP") becomes its own
+ * holder unit. Live feeders and stored slots together decide the units; stored slots supply assignments. Returns
+ * [{unit, slots}] with unit = {kind, name, unit_index, connected, environment, complete}. `complete` is true only when
+ * the printer currently reports every slot of the unit, so slot positions on a photo can be placed reliably.
  */
 export function filamentUnits(p) {
   const stored = Array.isArray(p.slots) ? p.slots : [];
@@ -71,7 +94,10 @@ export function filamentUnits(p) {
   // under their stored feeder. Without live telemetry they are shown as before; otherwise they are not connected.
   const liveLabels = new Set((live || []).flatMap(f => (Array.isArray(f?.slots) ? f.slots : []).map(s => s?.label)));
   const missing = stored.filter(s => !liveLabels.has(s.label));
-  const feeders = (live || []).map(f => ({...f, slots: Array.isArray(f?.slots) ? [...f.slots] : []}));
+  const feeders = (live || []).map(f => {
+    const slots = Array.isArray(f?.slots) ? [...f.slots] : [];
+    return {...f, slots, reported: new Set(slots.map(s => s?.label))};
+  });
   for (const feederId of new Set(missing.map(s => s.feeder_id))) {
     const rows = missing.filter(x => x.feeder_id === feederId);
     const first = rows[0];
@@ -79,26 +105,30 @@ export function filamentUnits(p) {
     // Same enclosure as a live feeder (a partly reported CFS): its missing slots join that feeder, one unit.
     const twin = feeders.find(f => f && f.kind === first.feeder_kind && f.unit_index === first.feeder_index);
     if (twin) twin.slots.push(...slots);
-    else feeders.push({kind: first.feeder_kind, name: first.feeder_name, unit_index: first.feeder_index, connected: !live, slots});
+    else feeders.push({kind: first.feeder_kind, name: first.feeder_name, unit_index: first.feeder_index, connected: !live, slots, reported: new Set()});
   }
   // The Creality CFS "SP" slot is the external spool holder even where the stored row carries no mount flag.
   const isExternal = (f, s) => s.mount === 'external' || (f.kind === 'creality-cfs' && /^SP$/i.test(String(s.label)));
-  const enclosed = [], holders = [];
+  const units = [], holders = [];
   for (const f of feeders) {
     if (!f || typeof f !== 'object') continue;
     const labels = (Array.isArray(f.slots) ? f.slots : []).filter(s => s && typeof s.label === 'string');
-    const inside = labels.filter(s => !isExternal(f, s)).map(s => s.label);
+    const inside = labels.filter(s => !isExternal(f, s)).map(s => s.label).sort(compareSlots);
     const connected = f.connected !== false;
-    if (inside.length) enclosed.push({kind: f.kind, name: f.name, connected, environment: f.environment,
-      unit_index: Number.isInteger(f.unit_index) ? f.unit_index : enclosed.length, slots: inside});
-    for (const s of labels.filter(s => isExternal(f, s))) holders.push({label: s.label, connected});
+    const complete = l => connected && f.reported.has(l);
+    if (inside.length) units.push({unit: {kind: f.kind, name: f.name, connected, environment: f.environment,
+      unit_index: Number.isInteger(f.unit_index) ? f.unit_index : units.length, complete: inside.every(complete)}, slots: inside});
+    for (const s of labels.filter(s => isExternal(f, s))) holders.push({label: s.label, connected, source: f.unit_index, complete: complete(s.label)});
   }
-  // Holder indices continue after every enclosure index, the same numbering the Live dashboard uses.
-  let next = Math.max(-1, ...enclosed.map(u => u.unit_index), enclosed.length - 1) + 1;
-  const units = enclosed.map(u => ({unit: {kind: u.kind, name: u.name, unit_index: u.unit_index, connected: u.connected, environment: u.environment}, slots: u.slots}));
-  for (const hd of holders) units.push({unit: {kind: 'external-holder', name: 'Spool holder', unit_index: next++, connected: hd.connected}, slots: [hd.label]});
-  return units.map(({unit, slots}) => ({unit, slots: slots.map(l => byLabel.get(l)).filter(Boolean)})).filter(u => u.slots.length);
+  for (const hd of holders) {
+    const index = holderIndex(hd.source, new Set(units.map(u => u.unit.unit_index)));
+    units.push({unit: {kind: 'external-holder', name: 'Spool holder', unit_index: index, connected: hd.connected, complete: hd.complete}, slots: [hd.label]});
+  }
+  // a reported slot without a stored row yet is not drawn, so the unit is not complete either
+  return units.map(({unit, slots}) => ({unit: {...unit, complete: unit.complete && slots.every(l => byLabel.has(l))},
+    slots: slots.map(l => byLabel.get(l)).filter(Boolean)})).filter(u => u.slots.length);
 }
+const PLACEMENT_NOTE = 'Slot positions can be placed while the printer reports every slot of this unit.';
 const EXPERIMENTAL_NOTE = 'Experimental: not yet tested with a real printer of this type. Readings may be incomplete or wrong. Printport still only reads from the printer.';
 
 export function initPrintersPage(ctx) {
@@ -123,11 +153,12 @@ export function initPrintersPage(ctx) {
   async function show(rest) {
     clearInterval(st.timer); st.timer = null;
     // Pictures are optional and never delay the page: wait briefly for the library, else draw the illustrations and
-    // draw the pictures again once the library arrives (if the page is still the one shown).
+    // replace only the artwork once the library arrives. The page itself (settings being typed, the add-printer
+    // wizard, a running connection test, the refresh timer) is never drawn again for it.
     const route = location.hash;
     const library = loadHardwareImages().then(() => true, () => true);
     const ready = await Promise.race([library, new Promise(r => setTimeout(() => r(false), 1500))]);
-    if (!ready) library.then(() => { if (location.hash === route) show(rest); });
+    if (!ready) library.then(() => { if (location.hash === route) refreshArtwork(); });
     try { [st.printers, st.adapters] = await Promise.all([json('GET', '/printers'), st.adapters.length ? st.adapters : json('GET', '/adapters')]); }
     catch (e) { root().replaceChildren(h('div', {class: 'card empty'}, h('strong', {}, 'Printers unavailable'), h('p', {}, e.message))); return; }
     document.querySelector('[data-page=printers]').classList.toggle('sub', !!rest[0]);
@@ -394,7 +425,7 @@ export function initPrintersPage(ctx) {
       h('div', {class: 'pd-photo-wrap'}, printerPhoto(p, 'pd-photo', h),
         h('button', {class: 'pb-edit-btn', type: 'button', title: 'Change the picture', 'aria-label': 'Change the printer picture',
           onclick: () => openPictureDialog({target: printerPictureKey(p), kind: 'printer', name: p.name || 'Printer', text: printerText(p),
-            slots: [], h, onChange: () => repaintPictures()}), html: icon('edit')})),
+            slots: [], h, onChange: () => refreshArtwork()}), html: icon('edit')})),
       h('div', {class: 'pd-title'}, h('nav', {class: 'crumb', 'aria-label': 'Breadcrumb'}, h('a', {href: '#/printers', html: icon('left') + 'Printers'})),
         h('h2', {}, p.name, ' ', h('span', {class: 'pill ' + status[0]}, status[1]), ' ', expPill(experimental(p.adapter))),
         experimental(p.adapter) ? h('p', {class: 'small warn-text'}, EXPERIMENTAL_NOTE) : null,
@@ -408,11 +439,29 @@ export function initPrintersPage(ctx) {
     const grid = h('div', {class: 'pd-grid'}, feederCard(p), h('div', {class: 'pd-side'}, diagnosticsCard(p), cameraCard(p, soft), controlsCard(p)), capabilityCard(p), sensorsCard(p), connectionCard(p));
     root().replaceChildren(head, grid);
   }
-  /** A picture changed: redraw the artwork and keep what the user has typed in the connection settings. */
-  function repaintPictures() {
-    const drafts = [...root().querySelectorAll('.pd-conn input, .pd-conn select')].map(el => [el.id, el.value]);
-    renderDetail(true);   // soft: the editing state (and the paused refresh) stays as it was
-    for (const [id, value] of drafts) { const el = root().querySelector(`#${id}`); if (el) el.value = value; }
+  /**
+   * Replace only the artwork (printer pictures, and each filament unit's picture with its slot overlay and picture
+   * button) after the picture library arrives or a picture is changed. Settings being typed, the add-printer wizard,
+   * a connection test and the refresh timer are left as they are.
+   */
+  function refreshArtwork() {
+    const r = root(); if (!r) return;
+    for (const el of r.querySelectorAll('[data-printer-photo]')) {
+      const id = el.getAttribute('data-printer-photo');
+      const p = st.detail?.id === id ? st.detail : st.printers.find(x => x.id === id);
+      if (p) el.replaceWith(printerPhoto(p, el.getAttribute('data-photo-class') || '', h));
+    }
+    const card = r.querySelector('.pd-feeders');
+    if (!card || !st.detail) return;
+    const fresh = feederCard(st.detail);
+    for (const unit of card.querySelectorAll('.unit[data-unit-key]')) {
+      const next = fresh.querySelector(`.unit[data-unit-key="${unit.getAttribute('data-unit-key')}"]`);
+      if (!next) continue;
+      for (const part of ['.feeder-stage', '.pb-unit-btn']) {
+        const old = unit.querySelector(part), now = next.querySelector(part);
+        if (old && now) old.replaceWith(now);
+      }
+    }
   }
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 
@@ -454,10 +503,11 @@ export function initPrintersPage(ctx) {
       });
       const ukey = unitPictureKey(p, u);
       const upic = pictureFor(ukey, 'unit', u.kind);
-      const art = upic ? renderPhoto(upic, {lanes, bays, h, widthMm: unitWidth(u, lanes.length)}) : renderUnit(u, {lanes, bays, h});
+      const art = upic ? renderPhoto(upic, {lanes, bays, h, widthMm: unitWidth(u, lanes.length), complete: u.complete}) : renderUnit(u, {lanes, bays, h});
       const pictureBtn = h('button', {class: 'btn ghost small pb-unit-btn', type: 'button', 'aria-label': `Change the picture of ${u.name || 'this filament system'}`,
         onclick: () => openPictureDialog({target: ukey, kind: 'unit', name: u.name || FEEDER_NAME[u.kind] || 'Filament system', text: u.kind,
-          slots: u.slots.map(s => s.label), h, onChange: () => repaintPictures()})}, upic ? 'Picture' : 'Use a photo');
+          // slot positions are placed only while the printer reports every slot of the unit (else the order is not certain)
+          slots: u.complete ? u.slots.map(s => s.label) : [], note: u.complete ? '' : PLACEMENT_NOTE, h, onChange: () => refreshArtwork()})}, upic ? 'Picture' : 'Use a photo');
       const tiles = u.slots.map(s => {
         const spool = s.spool_id ? inv.get(s.spool_id) : null;
         const o = s.observation || {};
@@ -471,7 +521,7 @@ export function initPrintersPage(ctx) {
             : spool && o.state === 'empty' ? h('span', {class: 'pill warn', title: 'The printer reports this slot as empty'}, 'Slot empty') : null,
           h('span', {class: 'pc-go', html: icon('right')}));
       });
-      return h('div', {class: 'unit'}, h('div', {class: 'unit-head'}, h('strong', {}, u.name), h('span', {class: 'small muted'}, FEEDER_NAME[u.kind] || u.kind), pictureBtn),
+      return h('div', {class: 'unit', 'data-unit-key': ukey}, h('div', {class: 'unit-head'}, h('strong', {}, u.name), h('span', {class: 'small muted'}, FEEDER_NAME[u.kind] || u.kind), pictureBtn),
         h('div', {class: 'feeder-stage pd-stage'}, h('figure', {class: 'hw-unit', 'data-kind': u.kind, style: `width:min(100%,${Math.round(art.width * 1.05)}px)`}, art.el)),
         h('div', {class: 'slot-rows'}, tiles));
     });

@@ -10,12 +10,12 @@ from pathlib import Path
 STATIC = Path(__file__).resolve().parents[1] / 'services' / 'printport' / 'static'
 
 
-def run_printers_module(body: str):
-    """Run `body` with the printers module imported as `m` (Node, ES modules). Returns the JSON it logs."""
+def run_printers_module(body: str, module: str = 'printers.js'):
+    """Run `body` with a page module (default printers.js) imported as `m` (Node, ES modules). Returns the JSON it logs."""
     with tempfile.TemporaryDirectory() as tmp:
         for path in STATIC.glob('*.js'):   # the page's modules, with absolute imports made relative
             Path(tmp, path.name).write_text(path.read_text().replace("'/static/", "'./"))
-        script = ("import('PRINTERS').then(m => {\n" + body + "\n});").replace('PRINTERS', Path(tmp, 'printers.js').as_uri())
+        script = ("import('PRINTERS').then(m => {\n" + body + "\n});").replace('PRINTERS', Path(tmp, module).as_uri())
         Path(tmp, 'run.mjs').write_text(script)
         result = subprocess.run(['node', str(Path(tmp, 'run.mjs'))], capture_output=True, text=True, timeout=20)
     if result.returncode != 0:
@@ -77,7 +77,7 @@ class PrintersFilamentUnitTests(unittest.TestCase):
         out = run_printers_module(STORED + """
   console.log(JSON.stringify(summary(m.filamentUnits({slots: stored, live: null}))));""")
         self.assertEqual([(u['kind'], u['index'], u['labels']) for u in out],
-                         [('creality-cfs', 0, ['1A', '1B', '1C', '1D']), ('external', 254, ['Ext']), ('external-holder', 255, ['SP'])])
+                         [('creality-cfs', 0, ['1A', '1B', '1C', '1D']), ('external', 254, ['Ext']), ('external-holder', 240, ['SP'])])
         self.assertTrue(all(u['connected'] is True for u in out))
 
     def test_stored_feeder_missing_from_live_keeps_its_persisted_index(self):
@@ -111,6 +111,114 @@ class PrintersFilamentUnitTests(unittest.TestCase):
     cfs: m.unitPictureKey({id: 'p-1'}, units[0].unit),
   }));""")
         self.assertEqual(out, {'ext': 'unit:p-1:254', 'printer': 'printer:p-1', 'cfs': 'unit:p-1:0'})
+
+
+# A printer's feeder report (adapter shape) mixing every index range: CFS boxes 0 and 1 (slots out of order, with the
+# SP holder on box 0), a declared holder at 100, an AMS HT at 128 and the Bambu external spool at 254.
+REPORT = [
+    {'kind': 'creality-cfs', 'name': 'CFS-1', 'unit_index': 0, 'connected': True, 'slots': [
+        {'label': '1C', 'mount': 'internal'}, {'label': '1A', 'mount': 'internal'}, {'label': 'SP', 'mount': 'external'},
+        {'label': '1D', 'mount': 'internal'}, {'label': '1B', 'mount': 'internal'}]},
+    {'kind': 'creality-cfs', 'name': 'CFS-2', 'unit_index': 1, 'connected': True,
+     'slots': [{'label': f'2{x}', 'mount': 'internal'} for x in 'DCBA']},
+    {'kind': 'external', 'name': 'Holder', 'unit_index': 100, 'connected': True, 'reported': False, 'slots': [{'label': 'E1'}]},
+    {'kind': 'bambu-ams-ht', 'name': 'AMS HT 1', 'unit_index': 128, 'connected': True, 'slots': [{'label': 'HT1'}]},
+    {'kind': 'external', 'name': 'External spool', 'unit_index': 254, 'connected': True, 'slots': [{'label': 'Ext'}]},
+]
+
+
+def stored_rows(report):
+    return [{'slot_id': f"{f['unit_index']}-{s['label']}", 'label': s['label'], 'feeder_id': f"f{f['unit_index']}",
+             'feeder_kind': f['kind'], 'feeder_name': f['name'], 'feeder_index': f['unit_index'], 'spool_id': None}
+            for f in report for s in f['slots']]
+
+
+def printers_units(observation, stored):
+    out = run_printers_module(f"""
+  const units = m.filamentUnits({{id: 'p-1', slots: {json.dumps(stored)}, live: {{observation: {json.dumps(observation)}}}}});
+  console.log(JSON.stringify(units.map(u => ({{index: u.unit.unit_index, kind: u.unit.kind, complete: u.unit.complete,
+    labels: u.slots.map(s => s.label)}}))));""")
+    return out
+
+
+def live_units(report):
+    from services.printport.live import feeder_units
+    units, _slots = feeder_units(report, fresh=True)
+    return [{'index': u['unit_index'], 'kind': u['kind'], 'labels': u['slots']} for u in units]
+
+
+@unittest.skipUnless(shutil.which('node'), 'node not installed')
+class LiveAndPrintersAgreeTests(unittest.TestCase):
+    """Live (live.py) and Printers (printers.js) name each unit by the same index and list its slots in the same
+    physical order, so one picture and its slot positions fit both pages, with complete or incomplete telemetry."""
+
+    def test_complete_report(self):
+        live = live_units(REPORT)
+        printers = printers_units({'feeders': REPORT}, stored_rows(REPORT))
+        self.assertEqual(sorted((u['index'], u['kind'], u['labels']) for u in live),
+                         sorted((u['index'], u['kind'], u['labels']) for u in printers))
+        by_index = {u['index']: u for u in printers}
+        self.assertEqual(by_index[0]['labels'], ['1A', '1B', '1C', '1D'])          # physical order, not report order
+        self.assertEqual(by_index[1]['labels'], ['2A', '2B', '2C', '2D'])
+        self.assertEqual(by_index[240]['labels'], ['SP'])                             # holder: 240 + its box index
+        self.assertEqual({100, 128, 254} <= set(by_index), True)
+        self.assertTrue(all(u['complete'] for u in printers))
+
+    def test_incomplete_report_keeps_identities(self):
+        partial = [f for f in REPORT if f['unit_index'] != 1]                       # CFS-2 missing from this report
+        partial[0] = {**partial[0], 'slots': [s for s in partial[0]['slots'] if s['label'] != '1B']}   # and slot 1B
+        live = {u['index']: u for u in live_units(partial)}
+        printers = {u['index']: u for u in printers_units({'feeders': partial}, stored_rows(REPORT))}
+        for index, unit in live.items():                                              # every unit Live shows: same name
+            self.assertEqual(printers[index]['kind'], unit['kind'], index)
+        self.assertEqual(live[240]['labels'], ['SP'])                                 # holder number does not move
+        self.assertEqual(printers[240]['labels'], ['SP'])
+        self.assertEqual(live[0]['labels'], ['1A', '1C', '1D'])
+        self.assertEqual(printers[0]['labels'], ['1A', '1B', '1C', '1D'])             # stored 1B kept in its place
+        self.assertFalse(printers[0]['complete'])                                     # so slot placement is off
+        self.assertEqual(printers[1]['labels'], ['2A', '2B', '2C', '2D'])             # stored-only box keeps index 1
+        self.assertFalse(printers[1]['complete'])
+        self.assertTrue(printers[240]['complete'] and printers[254]['complete'])
+
+    def test_paused_monitoring_is_never_complete(self):
+        out = run_printers_module(f"""
+  const units = m.filamentUnits({{id: 'p-1', slots: {json.dumps(stored_rows(REPORT))}, live: null}});
+  console.log(JSON.stringify(units.map(u => [u.unit.unit_index, u.unit.complete])));""")
+        self.assertEqual(sorted(i for i, _ in out), [0, 1, 100, 128, 240, 254])
+        self.assertFalse(any(c for _, c in out))
+
+    def test_slot_order_matches_live(self):
+        from services.printport.live import slot_order
+        labels = ['G10', 'g2', 'G1', '1D', '1a', '1B', 'A10', 'A2', 'SP', '2.1', '10', '9', 'Ext', 'lane10', 'lane9', '']
+        js = run_printers_module(f"console.log(JSON.stringify({json.dumps(labels)}.slice().sort(m.compareSlots)));")
+        self.assertEqual(js, sorted(labels, key=slot_order))
+        self.assertEqual(js[:3], ['', '1a', '1B'])
+
+
+@unittest.skipUnless(shutil.which('node'), 'node not installed')
+class PhotoSlotPositionTests(unittest.TestCase):
+    """Slot positions on a photo pair with the slots only when that pairing is certain."""
+
+    def placed(self, anchors: int, bays: int, complete: bool) -> int:
+        return run_printers_module(f"""
+  const node = () => ({{style: {{setProperty() {{}}}}, dataset: {{}}, classList: {{add() {{}}, toggle() {{}}}}, append() {{}}, children: []}});
+  const h = () => node();
+  const bays = Array.from({{length: {bays}}}, node);
+  const pic = {{url: '/x.jpg', width: 4, height: 3, anchors: Array.from({{length: {anchors}}}, (_, i) => ({{x: 0.1 * (i + 1), y: 0.5, r: 0.05}}))}};
+  m.renderPhoto(pic, {{bays, lanes: [], h, complete: {json.dumps(complete)}}});
+  console.log(JSON.stringify(bays.filter(b => b.style.left !== undefined).length));""", module='hwphoto.js')
+
+    def test_one_position_per_slot_is_used(self):
+        self.assertEqual(self.placed(4, 4, complete=True), 4)
+        self.assertEqual(self.placed(4, 4, complete=False), 4)      # same count as placed, e.g. while monitoring is paused
+
+    def test_a_missing_slot_never_shifts_the_others(self):
+        self.assertEqual(self.placed(4, 3, complete=False), 0)      # Live without 1B: listed under the photo instead
+        self.assertEqual(self.placed(4, 5, complete=False), 0)      # an extra stored slot
+
+    def test_partial_placement_only_with_a_complete_report(self):
+        self.assertEqual(self.placed(2, 4, complete=True), 2)
+        self.assertEqual(self.placed(2, 4, complete=False), 0)
 
 
 if __name__ == '__main__':

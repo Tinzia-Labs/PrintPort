@@ -103,6 +103,20 @@ class ApiTests(ProductEnv):
         self.assertEqual(self.put(self.T, {'source': 'auto'}).status_code, 200)
         self.assertNotIn(self.T, self.selections())
 
+    def test_every_persisted_feeder_index_is_a_device(self):
+        # enclosures 0-3, declared feeders from 100, AMS HT from 128, the CFS spool holder 240, the Bambu external spool 254
+        for index in (0, 3, 100, 107, 128, 240, 254, 255):
+            target = f'unit:test-printer:{index}'
+            self.assertEqual(self.put(target, {'source': 'illustration'}).status_code, 200, target)
+            self.assertEqual(self.selections()[target]['source'], 'illustration')
+            self.assertEqual(self.put(target, {'source': 'auto'}).status_code, 200, target)
+        for target in ('unit:test-printer:256', 'unit:test-printer:007', 'unit:test-printer:1000', 'unit:test-printer:-1'):
+            self.assertEqual(self.put(target, {'source': 'illustration'}).status_code, 400, target)
+        # the Bambu external spool's own photo, with one slot position
+        self.assertEqual(self.photo(JPEG, target='unit:test-printer:254').status_code, 201)
+        self.assertEqual(self.put('unit:test-printer:254', {'source': 'upload', 'anchors': [{'x': 0.5, 'y': 0.5}]}).status_code, 200)
+        self.assertEqual(len(self.selections()['unit:test-printer:254']['anchors']), 1)
+
     def test_invalid_requests(self):
         for target in ('nope', 'printer:', 'printer:a/b', 'unit:x:999', 'printer:' + 'a' * 81):
             self.assertIn(self.put(target, {'source': 'auto'}).status_code, (400, 404), target)
