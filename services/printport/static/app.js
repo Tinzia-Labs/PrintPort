@@ -11,7 +11,7 @@ import {initAIImport} from '/static/aiimport.js';
 import {initSystem} from '/static/settings-system.js';
 import {initSpoolDetail} from '/static/spooldetail.js';
 import {initProfiles} from '/static/profiles.js';
-import {renderUnit, unitWidth} from '/static/hardware.js';
+import {renderUnit, slotMappingReliable, unitWidth} from '/static/hardware.js';
 import {loadHardwareImages, pictureFor, renderPhoto, openPictureDialog, creditText} from '/static/hwphoto.js';
 import {initWelcome} from '/static/welcome.js';
 
@@ -373,7 +373,7 @@ function renderFeeder() {
     const ukey = `unit:${printerSafeId(d.printer || {})}:${unit.unit_index ?? unitList.indexOf(unit)}`;
     const upic = pictureFor(ukey, 'unit', unit.kind);
     // Slot positions pair with the slots in physical order only while the printer reports every slot of a typed unit.
-    const complete = unit.kind !== 'generic' && unit.connected !== false && lanes.length === (unit.slots || []).length;
+    const complete = unit.connected !== false && lanes.length === (unit.slots || []).length && slotMappingReliable(unit, lanes.length);
     const art = upic ? renderPhoto(upic, {lanes: laneData, bays: lanes.map(bay), h, widthMm: unitWidth(unit, lanes.length), complete})
       : renderUnit(unit, {lanes: laneData, bays: lanes.map(bay), h});
     const pictureBtn = d.__error ? null : h('button', {class: 'btn ghost small pb-unit-btn', type: 'button', 'aria-label': `Change the picture of ${unit.name || 'this unit'}`,

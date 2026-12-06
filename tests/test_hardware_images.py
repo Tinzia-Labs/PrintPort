@@ -110,6 +110,11 @@ class ApiTests(ProductEnv):
             self.assertEqual(self.put(target, {'source': 'illustration'}).status_code, 200, target)
             self.assertEqual(self.selections()[target]['source'], 'illustration')
             self.assertEqual(self.put(target, {'source': 'auto'}).status_code, 200, target)
+        # spellings accepted before 0.9.0-beta.3 stay valid (a selection stored under them can be changed and removed)
+        for target in ('unit:test-printer:01', 'unit:test-printer:99', 'printer:test-printer'):
+            self.assertEqual(self.put(target, {'source': 'illustration'}).status_code, 200, target)
+            self.assertEqual(self.put(target, {'source': 'auto'}).status_code, 200, target)
+            self.assertNotIn(target, self.selections())
         for target in ('unit:test-printer:256', 'unit:test-printer:007', 'unit:test-printer:1000', 'unit:test-printer:-1'):
             self.assertEqual(self.put(target, {'source': 'illustration'}).status_code, 400, target)
         # the Bambu external spool's own photo, with one slot position

@@ -30,8 +30,10 @@ router = APIRouter()
 SETTING = 'hardware_images'
 CATALOG_FILE = Path(__file__).parent / 'static' / 'hardware' / 'catalog.json'
 # A unit is named by its printer and its persisted feeder index (0-255): enclosures 0-3, declared feeders from 100,
-# Bambu AMS HT from 128, the Creality spool holder from 240 and the Bambu external spool at 254.
-TARGET_RE = re.compile(r'^(printer|unit):[A-Za-z0-9._-]{1,80}(:(0|[1-9][0-9]{0,2}))?$')
+# Bambu AMS HT from 128, the Creality spool holder from 240 and the Bambu external spool at 254. Every spelling
+# accepted before 0.9.0-beta.3 (one or two digits, also with a leading zero such as 01) stays valid, so selections
+# stored under it can still be changed and removed.
+TARGET_RE = re.compile(r'^(printer|unit):[A-Za-z0-9._-]{1,80}(:([0-9]{1,2}|[1-9][0-9]{2}))?$')
 MAX_UNIT_INDEX = 255
 SOURCES = ('auto', 'illustration', 'bundled', 'upload')
 MAX_ANCHORS = 32

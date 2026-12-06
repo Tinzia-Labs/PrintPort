@@ -49,14 +49,16 @@ class PrintersBadgeTests(unittest.TestCase):
     ...['1A', '1B', '1C', '1D'].map(label => ({label, mount: 'internal'})), {label: 'SP', mount: 'external'}]};
   const ams = {name: 'AMS', kind: 'bambu-ams', slots: ['A1', 'A2', 'A3', 'A4'].map(label => ({label}))};
   const holder = {name: 'Holder', kind: 'external', slots: [{label: 'E1', mount: 'external'}]};
+  const bambuExt = {name: 'External spool', kind: 'external', unit_index: 254, slots: [{label: 'Ext'}]};
   console.log(JSON.stringify({
-    stored: m.feederBadge(cfs), live: m.feederBadge(liveCfs), ams: m.feederBadge(ams), holder: m.feederBadge(holder),
+    stored: m.feederBadge(cfs), live: m.feederBadge(liveCfs), ams: m.feederBadge(ams), holder: m.feederBadge(holder), ext: m.feederBadge(bambuExt),
     counts: m.slotCounts(liveCfs), empty: m.slotCounts({kind: 'x', slots: null}),
   }));""")
         self.assertEqual(out['stored'], 'CFS-1 · 4 internal + 1 external')
         self.assertEqual(out['live'], 'CFS-1 · 4 internal + 1 external')
         self.assertEqual(out['ams'], 'AMS · 4 internal')
         self.assertEqual(out['holder'], 'Holder · 0 internal + 1 external')
+        self.assertEqual(out['ext'], 'External spool · 0 internal + 1 external')   # Bambu external spool: no mount flag
         self.assertEqual(out['counts'], {'internal': 4, 'external': 1})
         self.assertEqual(out['empty'], {'internal': 0, 'external': 0})
 
@@ -219,6 +221,47 @@ class PhotoSlotPositionTests(unittest.TestCase):
     def test_partial_placement_only_with_a_complete_report(self):
         self.assertEqual(self.placed(2, 4, complete=True), 2)
         self.assertEqual(self.placed(2, 4, complete=False), 0)
+
+
+@unittest.skipUnless(shutil.which('node'), 'node not installed')
+class AmbiguousSlotMappingTests(unittest.TestCase):
+    """A unit whose report has gaps never gets slot positions placed, on either page (shared slotMappingReliable)."""
+
+    def test_rule(self):
+        out = run_printers_module("""
+  const r = (kind, n, reported) => m.slotMappingReliable({kind, reported}, n);
+  console.log(JSON.stringify({
+    ams4: r('bambu-ams', 4), ams3: r('bambu-ams', 3), cfs4: r('creality-cfs', 4), cfs3: r('creality-cfs', 3),
+    ace3: r('anycubic-ace', 3), ht: r('bambu-ams-ht', 1), ext: r('external', 1), holder: r('external-holder', 1),
+    declared3: r('external', 3, false), hh9: r('happy-hare', 9), afc: r('afc', 4), unknown: r('mystery', 4),
+    generic: r('generic', 4), none: r('bambu-ams', 0)}));""", module='hardware.js')
+        self.assertEqual(out, {'ams4': True, 'ams3': False, 'cfs4': True, 'cfs3': False, 'ace3': False, 'ht': True,
+                               'ext': True, 'holder': True, 'declared3': True, 'hh9': True, 'afc': False,
+                               'unknown': False, 'generic': False, 'none': False})
+
+    def test_bambu_report_missing_a_tray_is_not_complete_on_printers(self):
+        # trays 0, 2 and 3 reported (A2 missing), and no stored row for A2 either: the list itself looks gap-free
+        ams = {'kind': 'bambu-ams', 'name': 'AMS A', 'unit_index': 0, 'connected': True,
+               'slots': [{'label': 'A1'}, {'label': 'A3'}, {'label': 'A4'}]}
+        out = printers_units({'feeders': [ams]}, stored_rows([ams]))
+        self.assertEqual(out[0]['labels'], ['A1', 'A3', 'A4'])
+        self.assertFalse(out[0]['complete'])
+
+    def test_bundled_printer_picture_keeps_its_credit(self):
+        out = run_printers_module("""
+  const made = [];
+  const h = (tag, attrs = {}, ...kids) => { const n = {tag, attrs, kids, classList: {add() {}}, setAttribute() {},
+    append(...k) { kids.push(...k); }, querySelector() { return null; }, style: {}}; made.push(n); return n; };
+  globalThis.fetch = async () => ({ok: true, json: async () => ({selections: {}, catalog: [{id: 'community/k2', kind: 'printer',
+    match: ['K2'], url: '/static/hardware/k2.jpg', width: 4, height: 3, title: 'K2',
+    credit: {author: 'A. Photographer', license: 'CC-BY-4.0', source: 'https://example.org/k2'}}]})});
+  import('./hwphoto.js').then(async hw => {
+    await hw.loadHardwareImages(true);
+    m.printerPhoto({id: 'p-1', name: 'K2 Plus', adapter: 'creality-k2'}, 'pc-photo', h);
+    const credit = made.find(n => n.attrs.class === 'pb-credit');
+    console.log(JSON.stringify(credit ? {text: credit.kids.join(''), href: credit.attrs.href} : null));
+  });""")
+        self.assertEqual(out, {'text': 'Photo: A. Photographer, CC BY 4.0', 'href': 'https://example.org/k2'})
 
 
 if __name__ == '__main__':

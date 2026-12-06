@@ -41,12 +41,36 @@ previous image still works.
 
 **0.9.0-beta.3: the Printers page uses the same pictures as Live.** The printer list, the printer page and each
 filament system show the picture chosen for that device, so a picture chosen on one page appears on every page. A
-Creality CFS draws its four internal spools, and its external spool holder (`SP`) is shown as a separate unit. The
-printer list counts internal and external slots separately. Both pages name each filament system by its stored
-feeder number and list its slots in physical order, also while the printer reports only part of them; pictures can
-now be chosen for declared feeders, the AMS HT and the Bambu external spool. Slot positions on a photo can be placed
-only while the printer reports every slot of that unit. One picture moves: the CFS spool holder (`SP`) now has a fixed
-number, so a picture chosen for it under 0.9.0-beta.2 must be chosen again. No stored data is changed.
+bundled photo shows its author and licence wherever it appears. A Creality CFS draws its four internal spools, and
+its external spool holder (`SP`) is shown as a separate unit. The printer list counts internal and external slots
+separately. Both pages name each filament system by its stored feeder number and list its slots in physical order,
+also while the printer reports only part of them. Pictures can now be chosen for declared feeders, the AMS HT and the
+Bambu external spool. Upgrading needs no action and changes no stored data, except for the CFS spool holder below.
+
+Slot positions on a photo:
+
+- They can be placed only while the printer reports every slot of the unit and the unit has its full number of
+  slots (for example four for an AMS or a CFS). Happy Hare gates and declared feeders count as complete as listed.
+  For BoxTurtle (AFC) and other units of unknown size, placing positions is not offered.
+- Saved positions are drawn only when there is exactly one per slot shown, or, with a complete report, for the first
+  slots of a partial placement. Otherwise the slots are listed under the photo, so a filament is never drawn on
+  another slot's position.
+
+The CFS spool holder (`SP`) now has a fixed number (240 + its CFS box number) on both pages:
+
+- A bundled picture or the illustration chosen for it under 0.9.0-beta.2 has to be chosen again.
+- An own photo has to be uploaded again, and its slot position placed again. Choosing it again is not enough, because
+  the photo record stays under the old number. Uploading the same file reuses the stored file.
+- The old record stays in the library of 64 devices with their own picture until it is removed.
+  `PUT /api/hardware/images/unit:<printer>:<old number>` with `{"source": "auto"}`, then
+  `DELETE /api/hardware/images/unit:<printer>:<old number>/photo`, frees its place. The old number was the
+  highest enclosure number + 1, usually `1`.
+
+**Rollback from 0.9.0-beta.3 to 0.9.0-beta.2** is image-only (same schema). Pictures chosen under beta.3 for a
+declared feeder, an AMS HT, a CFS spool holder or the Bambu external spool are stored under three-digit numbers.
+0.9.0-beta.2 does not show them and cannot change or remove them, but they still count towards the 64 devices. Before
+rolling back, open each of those devices, choose **Remove your photo** if it has one, then **Automatic**: the record
+is deleted. Pictures of printers and of enclosures 0-99 work under both versions.
 
 **0.9.0-beta.2: your own hardware photos.** A photo you upload for a printer or filament unit is kept with that
 device whatever picture you choose later. Its file and its record stay on this installation, and the record carries

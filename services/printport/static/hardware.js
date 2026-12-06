@@ -288,6 +288,22 @@ function selector(L, style) {
 
 export const RENDERED_KINDS = Object.keys(KINDS).filter(k => k !== 'generic');
 
+// Slots of each fixed-size filament system. A report with fewer has gaps (a Bambu tray or ACE slot missing), so the
+// slots shown cannot be paired with positions on a photo. Happy Hare always lists every gate; a declared unit is known.
+const FIXED_SLOTS = {'creality-cfs': 4, 'bambu-ams': 4, 'bambu-ams-2-pro': 4, 'bambu-ams-lite': 4, 'bambu-ams-ht': 1,
+  'anycubic-ace': 4, 'prusa-mmu3': 5, external: 1, 'external-holder': 1};
+/**
+ * Whether the `count` slots shown for a unit are certainly all of its slots, in physical order, so slot positions on a
+ * photo can be placed for them. Both the Live and Printers pages use this; anything not known is "no".
+ * @param unit {kind, reported} (reported === false: declared by the owner, not reported by the printer)
+ */
+export function slotMappingReliable(unit, count) {
+  if (!unit || !(count > 0)) return false;
+  if (unit.reported === false) return true;
+  if (unit.kind === 'happy-hare') return true;
+  return FIXED_SLOTS[unit.kind] === count;
+}
+
 /**
  * Render one filament unit.
  * @param unit adapter feeder unit ({kind, name, connected})

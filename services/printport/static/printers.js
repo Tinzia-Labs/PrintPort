@@ -4,7 +4,7 @@
 // exception: switching the chamber light where the adapter has a validated command and the owner turned it on.
 // Printport never sends other commands, changes printer settings or programs RFID tags.
 import {baySpoolSVG, printerSVG, safeHex, spoolSVG} from '/static/spool.js';
-import {renderUnit, unitWidth} from '/static/hardware.js';
+import {renderUnit, slotMappingReliable, unitWidth} from '/static/hardware.js';
 import {loadHardwareImages, pictureFor, renderPhoto, openPictureDialog} from '/static/hwphoto.js';
 
 const API = '/api/printport/v1';
@@ -35,11 +35,12 @@ export const printerPictureKey = p => 'printer:' + safeId(p.id);
 export const unitPictureKey = (p, unit) => `unit:${safeId(p.id)}:${unit.unit_index}`;
 const printerText = p => `${p.name || ''} ${p.model || ''}`.trim();
 /** The printer's picture (uploaded or library), else the model illustration. Same selection the dashboard shows. */
-function printerPhoto(p, cls, h) {
+export function printerPhoto(p, cls, h) {
   const pic = pictureFor(printerPictureKey(p), 'printer', printerText(p));
   const tag = {'data-printer-photo': p.id, 'data-photo-class': cls};
   if (!pic) return h('div', {class: cls, ...tag, html: printerSVG({adapter: p.adapter, name: p.name, cfs: hasCFS(p) ? [] : null})});
-  const art = renderPhoto(pic, {h, caption: false, widthMm: 400});
+  // a bundled photo keeps its credit (author and licence) wherever it is shown; own photos have none
+  const art = renderPhoto(pic, {h, caption: true, widthMm: 400});
   art.el.querySelector('.pb-strip')?.remove();
   art.el.classList.add(...cls.split(' ').filter(Boolean));
   Object.entries(tag).forEach(([k, v]) => art.el.setAttribute(k, v));
@@ -49,7 +50,7 @@ function printerPhoto(p, cls, h) {
 /** Slots of one feeder split into internal (in the enclosure) and external (the CFS "SP" spool holder). */
 export function slotCounts(feeder) {
   const slots = (Array.isArray(feeder?.slots) ? feeder.slots : []).filter(s => s && typeof s.label === 'string');
-  const external = s => s.mount === 'external' || (feeder.kind === 'creality-cfs' && /^SP$/i.test(s.label));
+  const external = s => s.mount === 'external' || feeder.kind === 'external' || (feeder.kind === 'creality-cfs' && /^SP$/i.test(s.label));
   const outside = slots.filter(external).length;
   return {internal: slots.length - outside, external: outside};
 }
@@ -84,7 +85,8 @@ function holderIndex(source, used) {
  * (in physical order), and a slot mounted outside an enclosure (the Creality CFS spool holder, "SP") becomes its own
  * holder unit. Live feeders and stored slots together decide the units; stored slots supply assignments. Returns
  * [{unit, slots}] with unit = {kind, name, unit_index, connected, environment, complete}. `complete` is true only when
- * the printer currently reports every slot of the unit, so slot positions on a photo can be placed reliably.
+ * the printer currently reports every slot of the unit and the unit has its full slot count (slotMappingReliable), so
+ * slot positions on a photo can be placed reliably.
  */
 export function filamentUnits(p) {
   const stored = Array.isArray(p.slots) ? p.slots : [];
@@ -96,7 +98,7 @@ export function filamentUnits(p) {
   const missing = stored.filter(s => !liveLabels.has(s.label));
   const feeders = (live || []).map(f => {
     const slots = Array.isArray(f?.slots) ? [...f.slots] : [];
-    return {...f, slots, reported: new Set(slots.map(s => s?.label))};
+    return {...f, slots, seen: new Set(slots.map(s => s?.label))};
   });
   for (const feederId of new Set(missing.map(s => s.feeder_id))) {
     const rows = missing.filter(x => x.feeder_id === feederId);
@@ -105,7 +107,7 @@ export function filamentUnits(p) {
     // Same enclosure as a live feeder (a partly reported CFS): its missing slots join that feeder, one unit.
     const twin = feeders.find(f => f && f.kind === first.feeder_kind && f.unit_index === first.feeder_index);
     if (twin) twin.slots.push(...slots);
-    else feeders.push({kind: first.feeder_kind, name: first.feeder_name, unit_index: first.feeder_index, connected: !live, slots, reported: new Set()});
+    else feeders.push({kind: first.feeder_kind, name: first.feeder_name, unit_index: first.feeder_index, connected: !live, slots, seen: new Set()});
   }
   // The Creality CFS "SP" slot is the external spool holder even where the stored row carries no mount flag.
   const isExternal = (f, s) => s.mount === 'external' || (f.kind === 'creality-cfs' && /^SP$/i.test(String(s.label)));
@@ -115,10 +117,12 @@ export function filamentUnits(p) {
     const labels = (Array.isArray(f.slots) ? f.slots : []).filter(s => s && typeof s.label === 'string');
     const inside = labels.filter(s => !isExternal(f, s)).map(s => s.label).sort(compareSlots);
     const connected = f.connected !== false;
-    const complete = l => connected && f.reported.has(l);
+    const complete = l => connected && f.seen.has(l);
     if (inside.length) units.push({unit: {kind: f.kind, name: f.name, connected, environment: f.environment,
-      unit_index: Number.isInteger(f.unit_index) ? f.unit_index : units.length, complete: inside.every(complete)}, slots: inside});
-    for (const s of labels.filter(s => isExternal(f, s))) holders.push({label: s.label, connected, source: f.unit_index, complete: complete(s.label)});
+      unit_index: Number.isInteger(f.unit_index) ? f.unit_index : units.length,
+      complete: inside.every(complete) && slotMappingReliable({kind: f.kind, reported: f.reported}, inside.length)}, slots: inside});
+    for (const s of labels.filter(s => isExternal(f, s))) holders.push({label: s.label, connected, source: f.unit_index,
+      complete: complete(s.label) && slotMappingReliable({kind: 'external-holder'}, 1)});
   }
   for (const hd of holders) {
     const index = holderIndex(hd.source, new Set(units.map(u => u.unit.unit_index)));
