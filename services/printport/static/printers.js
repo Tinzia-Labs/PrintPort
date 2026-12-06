@@ -31,8 +31,8 @@ const VALIDATED_FEEDERS = new Set(['creality-cfs', 'external']);
 const hasCFS = p => (Array.isArray(p.feeders) ? p.feeders : []).some(f => f?.kind === 'creality-cfs') || p.adapter === 'creality-k2' && /combo/i.test(p.name || '');
 // Picture keys match the Live dashboard, so one picture chosen on either page shows on both.
 const safeId = v => String(v || 'default').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
-const printerPictureKey = p => 'printer:' + safeId(p.id);
-const unitPictureKey = (p, unit) => `unit:${safeId(p.id)}:${unit.unit_index}`;
+export const printerPictureKey = p => 'printer:' + safeId(p.id);
+export const unitPictureKey = (p, unit) => `unit:${safeId(p.id)}:${unit.unit_index}`;
 const printerText = p => `${p.name || ''} ${p.model || ''}`.trim();
 /** The printer's picture (uploaded or library), else the model illustration. Same selection the dashboard shows. */
 function printerPhoto(p, cls, h) {
@@ -63,18 +63,29 @@ export function feederBadge(feeder) {
  * feeders decide the grouping; stored slots supply assignments. Returns [{unit, slots}] with unit = {kind, name,
  * unit_index, connected, environment}.
  */
-function filamentUnits(p) {
+export function filamentUnits(p) {
   const stored = Array.isArray(p.slots) ? p.slots : [];
   const byLabel = new Map(stored.map(s => [s.label, s]));
   const live = Array.isArray(p.live?.observation?.feeders) ? p.live.observation.feeders : null;
-  // Live feeders when present; otherwise the stored feeder rows (one entry per feeder id).
-  const feeders = live || [...new Map(stored.map(s => [s.feeder_id, s])).values()].map(s => ({
-    kind: s.feeder_kind, name: s.feeder_name, connected: true,
-    slots: stored.filter(x => x.feeder_id === s.feeder_id).map(x => ({label: x.label, mount: x.mount}))}));
+  // Stored slots the live report does not show (the feeder is absent, or telemetry is unavailable) keep their place
+  // under their stored feeder. Without live telemetry they are shown as before; otherwise they are not connected.
+  const liveLabels = new Set((live || []).flatMap(f => (Array.isArray(f?.slots) ? f.slots : []).map(s => s?.label)));
+  const missing = stored.filter(s => !liveLabels.has(s.label));
+  const feeders = (live || []).map(f => ({...f, slots: Array.isArray(f?.slots) ? [...f.slots] : []}));
+  for (const feederId of new Set(missing.map(s => s.feeder_id))) {
+    const rows = missing.filter(x => x.feeder_id === feederId);
+    const first = rows[0];
+    const slots = rows.map(x => ({label: x.label, mount: x.mount}));
+    // Same enclosure as a live feeder (a partly reported CFS): its missing slots join that feeder, one unit.
+    const twin = feeders.find(f => f && f.kind === first.feeder_kind && f.unit_index === first.feeder_index);
+    if (twin) twin.slots.push(...slots);
+    else feeders.push({kind: first.feeder_kind, name: first.feeder_name, unit_index: first.feeder_index, connected: !live, slots});
+  }
   // The Creality CFS "SP" slot is the external spool holder even where the stored row carries no mount flag.
   const isExternal = (f, s) => s.mount === 'external' || (f.kind === 'creality-cfs' && /^SP$/i.test(String(s.label)));
   const enclosed = [], holders = [];
   for (const f of feeders) {
+    if (!f || typeof f !== 'object') continue;
     const labels = (Array.isArray(f.slots) ? f.slots : []).filter(s => s && typeof s.label === 'string');
     const inside = labels.filter(s => !isExternal(f, s)).map(s => s.label);
     const connected = f.connected !== false;
@@ -111,8 +122,12 @@ export function initPrintersPage(ctx) {
 
   async function show(rest) {
     clearInterval(st.timer); st.timer = null;
-    // Pictures are optional: if the library cannot load, the illustrations are shown instead.
-    await loadHardwareImages().catch(() => {});
+    // Pictures are optional and never delay the page: wait briefly for the library, else draw the illustrations and
+    // draw the pictures again once the library arrives (if the page is still the one shown).
+    const route = location.hash;
+    const library = loadHardwareImages().then(() => true, () => true);
+    const ready = await Promise.race([library, new Promise(r => setTimeout(() => r(false), 1500))]);
+    if (!ready) library.then(() => { if (location.hash === route) show(rest); });
     try { [st.printers, st.adapters] = await Promise.all([json('GET', '/printers'), st.adapters.length ? st.adapters : json('GET', '/adapters')]); }
     catch (e) { root().replaceChildren(h('div', {class: 'card empty'}, h('strong', {}, 'Printers unavailable'), h('p', {}, e.message))); return; }
     document.querySelector('[data-page=printers]').classList.toggle('sub', !!rest[0]);
@@ -379,7 +394,7 @@ export function initPrintersPage(ctx) {
       h('div', {class: 'pd-photo-wrap'}, printerPhoto(p, 'pd-photo', h),
         h('button', {class: 'pb-edit-btn', type: 'button', title: 'Change the picture', 'aria-label': 'Change the printer picture',
           onclick: () => openPictureDialog({target: printerPictureKey(p), kind: 'printer', name: p.name || 'Printer', text: printerText(p),
-            slots: [], h, onChange: () => renderDetail()}), html: icon('edit')})),
+            slots: [], h, onChange: () => repaintPictures()}), html: icon('edit')})),
       h('div', {class: 'pd-title'}, h('nav', {class: 'crumb', 'aria-label': 'Breadcrumb'}, h('a', {href: '#/printers', html: icon('left') + 'Printers'})),
         h('h2', {}, p.name, ' ', h('span', {class: 'pill ' + status[0]}, status[1]), ' ', expPill(experimental(p.adapter))),
         experimental(p.adapter) ? h('p', {class: 'small warn-text'}, EXPERIMENTAL_NOTE) : null,
@@ -392,6 +407,12 @@ export function initPrintersPage(ctx) {
         h('button', {class: 'btn sm ghost', type: 'button', onclick: async () => { try { await json('PATCH', `/printers/${p.id}`, {enabled: !p.enabled}); st.detail = await json('GET', `/printers/${p.id}`); renderDetail(); } catch (e) { alert(e.message); } }}, p.enabled ? 'Pause monitoring' : 'Resume monitoring')));
     const grid = h('div', {class: 'pd-grid'}, feederCard(p), h('div', {class: 'pd-side'}, diagnosticsCard(p), cameraCard(p, soft), controlsCard(p)), capabilityCard(p), sensorsCard(p), connectionCard(p));
     root().replaceChildren(head, grid);
+  }
+  /** A picture changed: redraw the artwork and keep what the user has typed in the connection settings. */
+  function repaintPictures() {
+    const drafts = [...root().querySelectorAll('.pd-conn input, .pd-conn select')].map(el => [el.id, el.value]);
+    renderDetail(true);   // soft: the editing state (and the paused refresh) stays as it was
+    for (const [id, value] of drafts) { const el = root().querySelector(`#${id}`); if (el) el.value = value; }
   }
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 
@@ -436,7 +457,7 @@ export function initPrintersPage(ctx) {
       const art = upic ? renderPhoto(upic, {lanes, bays, h, widthMm: unitWidth(u, lanes.length)}) : renderUnit(u, {lanes, bays, h});
       const pictureBtn = h('button', {class: 'btn ghost small pb-unit-btn', type: 'button', 'aria-label': `Change the picture of ${u.name || 'this filament system'}`,
         onclick: () => openPictureDialog({target: ukey, kind: 'unit', name: u.name || FEEDER_NAME[u.kind] || 'Filament system', text: u.kind,
-          slots: u.slots.map(s => s.label), h, onChange: () => renderDetail()})}, upic ? 'Picture' : 'Use a photo');
+          slots: u.slots.map(s => s.label), h, onChange: () => repaintPictures()})}, upic ? 'Picture' : 'Use a photo');
       const tiles = u.slots.map(s => {
         const spool = s.spool_id ? inv.get(s.spool_id) : null;
         const o = s.observation || {};

@@ -20,7 +20,7 @@ class SlotError(RuntimeError):
 
 SLOTS_SQL = '''
 SELECT s.id AS slot_id, s.label, s.position, f.id AS feeder_id, f.kind AS feeder_kind, f.name AS feeder_name,
-       st.identity, st.observation, st.observed_at, st.changed_at, st.acknowledged_at,
+       f.unit_index AS feeder_index, st.identity, st.observation, st.observed_at, st.changed_at, st.acknowledged_at,
        a.spool_id, a.assigned_at, a.actor AS assigned_by
 FROM pp_slot s JOIN pp_feeder f ON f.id = s.feeder_id
 LEFT JOIN pp_slot_state st ON st.slot_id = s.id
