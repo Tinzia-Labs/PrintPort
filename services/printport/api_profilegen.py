@@ -18,7 +18,7 @@ from sqlalchemy import text as sql_text
 
 from services.printport_inventory.schema import pp_calibration, pp_printer, pp_profile
 from services.printport import ai, ai_router, products, profilegen, slicer
-from services.printport.api_ai import _cache_hit, _cached, _save, _store, _uploads
+from services.printport.api_ai import _ai_read, _cache_hit, _cached, _save, _store, _uploads
 from services.printport.api_profiles import _audit, _clean_settings, _engine, _get, _profile, _update, _writable
 from services.printport.api_store import actor, write_body
 from services.printport.imaging import ImageRejected
@@ -577,7 +577,7 @@ async def diagnose(profile_id: str, request: Request):
     images = []
     for digest in ids:
         try:
-            data = _uploads(request).read(str(digest))
+            data = _ai_read(request, digest)
         except ImageRejected as exc:
             raise HTTPException(400, 'Invalid image id') from exc
         if data is None:

@@ -268,6 +268,37 @@ class ApiTests(ProductEnv):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(self.selections()[self.T]['anchors'][0]['x'], 0.5)
 
+    def test_hardware_photos_are_never_sent_to_ai(self):
+        self.photo(JPEG)
+        digest = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        r = self.c.post('/api/ai/identify/photo', headers=W, json={'images': [digest]})
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertIn('not sent to AI', r.text)
+        # still refused once the device is bundled: the photo is retained in the library
+        self.assertEqual(self.put(self.T, {'source': 'bundled', 'image_id': 'community/prusa-mk4'}).status_code, 200)
+        r = self.c.post('/api/ai/identify/photo', headers=W, json={'images': [digest]})
+        self.assertEqual(r.status_code, 400, r.text)
+
+    def test_delayed_removal_does_not_hit_a_photo_attached_again(self):
+        def jpeg(colour):
+            buf = io.BytesIO()
+            Image.new('RGB', (320, 240), colour).save(buf, 'JPEG')
+            return buf.getvalue()
+        first, other = jpeg((90, 120, 160)), jpeg((200, 60, 40))
+        with unittest.mock.patch('services.printport.api_hardware.time.time', return_value=1000):
+            self.assertEqual(self.photo(first).status_code, 201)
+        stamp1 = self.selections()[self.T]['photo']['attached']
+        with unittest.mock.patch('services.printport.api_hardware.time.time', return_value=2000):
+            self.assertEqual(self.photo(other).status_code, 201)
+            self.assertEqual(self.photo(first).status_code, 201)           # the same bytes, attached again
+        digest = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        stale = self.c.delete(f'/api/hardware/images/{self.T}/photo?digest={digest}&attached={stamp1}', headers=W)
+        self.assertEqual(stale.status_code, 409, stale.text)
+        self.assertIsNotNone(self.selections()[self.T].get('photo'))         # the new attachment is still there
+        current = self.selections()[self.T]['photo']['attached']
+        ok = self.c.delete(f'/api/hardware/images/{self.T}/photo?digest={digest}&attached={current}', headers=W)
+        self.assertEqual(ok.status_code, 200, ok.text)
+
     def test_removal_applies_only_to_the_photo_that_was_shown(self):
         self.photo(JPEG)
         shown = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]

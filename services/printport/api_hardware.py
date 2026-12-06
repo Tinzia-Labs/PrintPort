@@ -141,6 +141,17 @@ def _record(source: str, now: int, *, photo: dict | None = None, anchors: list |
     return sel
 
 
+def held_photo_digests(request: Request) -> set[str]:
+    """Every photo the library keeps, whether or not its picture is the one chosen now. Identification and other AI
+    calls send only label photos to providers, so these are refused there."""
+    out = set()
+    for sel in _selections(request).values():
+        photo = _photo(sel)
+        if photo:
+            out.add(photo['digest'])
+    return out
+
+
 def _public(sel: dict | None) -> dict:
     """What the browser gets for one selection. An uploaded photo is referenced by URL, never embedded, and stays
     available as 'photo' whatever picture is chosen, so switching never makes it inaccessible."""
@@ -155,7 +166,8 @@ def _public(sel: dict | None) -> dict:
         out['anchors'] = photo.get('anchors') or []
     if photo:
         out['photo'] = {'url': f'/api/uploads/{photo["digest"]}', 'width': photo.get('width'),
-                        'height': photo.get('height'), 'anchors': photo.get('anchors') or []}
+                        'height': photo.get('height'), 'anchors': photo.get('anchors') or [],
+                        'attached': photo.get('attached')}
     if source == 'upload' and photo:      # the chosen picture is the photo: its URL and size, as before
         out.update(url=out['photo']['url'], width=photo.get('width'), height=photo.get('height'))
     return out
@@ -213,7 +225,8 @@ async def choose_hardware_image(target: str, request: Request):
 
 
 @router.delete('/api/hardware/images/{target}/photo')
-async def remove_hardware_photo(target: str, request: Request, digest: str | None = None):
+async def remove_hardware_photo(target: str, request: Request, digest: str | None = None,
+                                attached: int | None = None):
     """Remove the owner's photo from one device. A device whose picture was the photo returns to Automatic and frees
     its place in the library. A device with a bundled or illustration choice keeps that choice, and its place, until
     it is set to Automatic; only the photo is removed. The stored file stays on this installation, since other devices
@@ -227,6 +240,9 @@ async def remove_hardware_photo(target: str, request: Request, digest: str | Non
         raise HTTPException(404, 'This device has no photo')
     if digest is not None and digest != photo['digest']:
         raise HTTPException(409, 'The photo changed since it was shown; reload the picture and try again')
+    if attached is not None and attached != photo.get('attached'):
+        # the same bytes may have been attached again since: remove only the attachment that was shown
+        raise HTTPException(409, 'The photo was attached again since it was shown; reload the picture and try again')
     if sel.get('source') in ('auto', 'upload'):
         selections.pop(target, None)
     else:
@@ -267,8 +283,9 @@ async def upload_hardware_photo(target: str, request: Request):
     selections = _selections(request)
     if target not in selections and len(selections) >= MAX_TARGETS:
         raise HTTPException(409, 'Too many devices with their own picture')
-    selections[target] = _record('upload', int(time.time()),
-                                 photo={'digest': digest, 'width': width, 'height': height, 'anchors': []})
+    now = int(time.time())
+    selections[target] = _record('upload', now,
+                                 photo={'digest': digest, 'width': width, 'height': height, 'anchors': [], 'attached': now})
     _save(request, selections)
     return {'target': target, 'selection': _public(selections[target])}
 

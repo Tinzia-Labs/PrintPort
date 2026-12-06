@@ -21,9 +21,10 @@ does not remove it, and *Your photo* is listed again whenever you want it back, 
 *Automatic* shows your photo when you have one, otherwise a matching bundled photo, otherwise the illustration.
 
 To remove your photo, open the device's picture dialog and choose **Remove your photo**. The file stays on this
-installation. A device whose picture was your photo returns to *Automatic* and frees its place in the library (a
-library holds up to 64 devices with their own picture). A device with a bundled picture or the illustration keeps
-that choice and its place; set it to *Automatic* to free the place.
+installation. A device holds one place in the library (up to 64 devices with their own picture) while it has a picture
+choice other than plain *Automatic*, or while it keeps a photo. Removing the photo frees that place, except for a device
+with a bundled picture or the illustration: it keeps its place until it is set to *Automatic*. A device set to
+*Automatic* keeps its place for as long as its photo stays attached.
 
 ## Your own photos
 
