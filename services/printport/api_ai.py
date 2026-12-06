@@ -327,13 +327,22 @@ async def _matches(request: Request, proposal: dict) -> dict:
                 'status': {'error': type(exc).__name__}}
 
 
+def _ai_read(request: Request, digest) -> bytes | None:
+    """Read an uploaded image for an AI call. Hardware photos stay on this installation: a digest the hardware library
+    keeps (active or retained) is refused here, whatever upload row it shares with other pictures."""
+    from services.printport.api_hardware import held_photo_digests
+    if str(digest) in held_photo_digests(request):
+        raise HTTPException(400, 'This picture is one of your hardware photos and is not sent to AI')
+    return _uploads(request).read(str(digest))
+
+
 def _read_images(request: Request, digests) -> list[bytes]:
     if not isinstance(digests, list) or not 1 <= len(digests) <= MAX_IMAGES:
         raise HTTPException(400, f'Send 1–{MAX_IMAGES} uploaded image ids')
     out = []
     for digest in digests:
         try:
-            data = _uploads(request).read(str(digest))
+            data = _ai_read(request, digest)
         except ImageRejected as exc:
             raise HTTPException(400, 'Invalid image id') from exc
         if data is None:
@@ -366,7 +375,7 @@ async def identify_photo(request: Request):
     images = []
     for digest in body['images']:
         try:
-            data = uploads.read(str(digest))
+            data = _ai_read(request, digest)
         except ImageRejected as exc:
             raise HTTPException(400, 'Invalid image id') from exc
         if data is None:
@@ -503,7 +512,7 @@ async def provider_test(request: Request):
             raise HTTPException(400, 'This provider has no vision model set, so it cannot read photos')
         for digest in body['images']:
             try:
-                data = _uploads(request).read(str(digest))
+                data = _ai_read(request, digest)
             except ImageRejected as exc:
                 raise HTTPException(400, 'Invalid image id') from exc
             if data is None:
@@ -812,7 +821,7 @@ async def _task_input(request: Request, body: dict) -> tuple[str, dict]:
         images = []
         for digest in body['images']:
             try:
-                data = _uploads(request).read(str(digest))
+                data = _ai_read(request, digest)
             except ImageRejected as exc:
                 raise HTTPException(400, 'Invalid image id') from exc
             if data is None:

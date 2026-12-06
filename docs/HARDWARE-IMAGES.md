@@ -14,7 +14,17 @@ For every printer and every unit Printport uses, in this order:
 3. Printport's **illustration**, drawn from live data. It is always available.
 
 Choose a different picture with the pencil button on the printer picture or **Use a photo / Picture** under a
-filament unit: *Automatic*, *Illustration*, any bundled photo for that kind of device, or *Upload a photo…*.
+filament unit: *Automatic*, *Illustration*, any bundled photo for that kind of device, *Your photo* or *Upload a photo…*.
+
+Your own photo is kept for the device whatever you choose: switching to a bundled picture or to the illustration
+does not remove it, and *Your photo* is listed again whenever you want it back, with its slots as you placed them.
+*Automatic* shows your photo when you have one, otherwise a matching bundled photo, otherwise the illustration.
+
+To remove your photo, open the device's picture dialog and choose **Remove your photo**. The file stays on this
+installation. A device holds one place in the library (up to 64 devices with their own picture) while it has a picture
+choice other than plain *Automatic*, or while it keeps a photo. Removing the photo frees that place, except for a device
+with a bundled picture or the illustration: it keeps its place until it is set to *Automatic*. A device set to
+*Automatic* keeps its place for as long as its photo stays attached.
 
 ## Your own photos
 
@@ -38,5 +48,6 @@ CC0, CC BY or CC BY-SA licences, and manufacturer photos only with the manufactu
 credit (author and licence) is shown with the photo and listed in `SOURCES.md`. Bundled images are separate works;
 the AGPL licence of Printport does not apply to them. Product names and logos are trademarks of their owners.
 
-Contributions of suitable photos are welcome: see the rules at the end of `SOURCES.md` (no people, no serial
-numbers or network names, no metadata, a licence from the allow-list).
+Contributions of suitable photos are welcome. The step-by-step guide, with the photo requirements, licences,
+metadata removal and slot anchors, is [HARDWARE-IMAGE-CONTRIBUTION.md](HARDWARE-IMAGE-CONTRIBUTION.md); the rules
+for each file are also at the end of `SOURCES.md`.

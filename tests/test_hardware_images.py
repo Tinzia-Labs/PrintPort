@@ -59,6 +59,12 @@ class CatalogTests(unittest.TestCase):
         self.assertIsNone(m('printer', 'Creality K2 Plus'))                  # no licensed photo: illustration
         self.assertEqual(m('printer', 'Original Prusa MK4'), 'community/prusa-mk4')
         self.assertIsNone(m('unit', 'creality-cfs'))
+        self.assertEqual(m('printer', 'Voron 2.4'), 'community/voron-2-4')
+        self.assertEqual(m('printer', 'Voron 2.4 Stealthburner'), 'community/voron-2-4')
+        self.assertIsNone(m('printer', 'Voron Trident'))                    # not the photographed model
+        self.assertIsNone(m('printer', 'Voron 0.2'))
+        self.assertEqual(m('unit', 'bambu-ams'), 'community/bambu-ams')
+        self.assertIsNone(m('unit', 'bambu-ams-ht'))                        # the HT is a different unit
         self.assertIsNone(m('printer', ''))
 
 
@@ -139,6 +145,173 @@ class ApiTests(ProductEnv):
         from services.printport.app import app
         kinds = {row['kind'] for row in app.state.store.query('SELECT kind FROM uploads')}
         self.assertIn('hardware_photo', kinds)
+
+
+    def test_owner_photo_is_kept_through_every_other_choice(self):
+        self.assertEqual(self.photo(JPEG).status_code, 201)
+        url = self.selections()[self.T]['photo']['url']
+        steps = [{'source': 'bundled', 'image_id': 'community/prusa-mk4'}, {'source': 'illustration'}, {'source': 'auto'},
+                 {'source': 'bundled', 'image_id': 'community/prusa-mk4', 'anchors': [{'x': 0.5, 'y': 0.5}]}]
+        for body in steps:
+            self.assertEqual(self.put(self.T, body).status_code, 200, body)
+            self.assertEqual(self.selections()[self.T]['photo']['url'], url, body)
+        r = self.put(self.T, {'source': 'upload'})                       # chosen again: same photo, same URL
+        self.assertEqual((r.status_code, r.json()['selection']['url']), (200, url))
+
+    def test_anchors_are_kept_per_picture(self):
+        self.photo(JPEG)
+        self.put(self.T, {'source': 'upload', 'anchors': [{'x': 0.1, 'y': 0.2}]})
+        self.put(self.T, {'source': 'bundled', 'image_id': 'community/prusa-mk4', 'anchors': [{'x': 0.9, 'y': 0.9}]})
+        stored = self.selections()[self.T]
+        self.assertEqual((stored['photo']['anchors'][0]['x'], stored['anchors'][0]['x']), (0.1, 0.9))
+        self.put(self.T, {'source': 'upload'})
+        self.assertEqual(self.selections()[self.T]['anchors'][0]['x'], 0.1)
+
+    def test_record_written_before_the_photo_was_kept_separately(self):
+        from services.printport.app import app
+        legacy = {'source': 'upload', 'digest': 'a' * 64, 'width': 800, 'height': 600,
+                  'anchors': [{'x': 0.3, 'y': 0.4, 'r': 0.07}]}
+        app.state.store.put_settings({**app.state.store.get_settings(), 'hardware_images': {self.T: legacy}}, 'test')
+        self.assertEqual(self.selections()[self.T]['photo']['url'], '/api/uploads/' + 'a' * 64)
+        r = self.put(self.T, {'source': 'bundled', 'image_id': 'community/prusa-mk4'})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.selections()[self.T]['photo']['url'], '/api/uploads/' + 'a' * 64)
+        self.assertEqual(self.put(self.T, {'source': 'upload'}).status_code, 200)
+
+    def test_owner_photos_with_slot_anchors_for_k2_plus_and_cfs(self):
+        # no licensed photo is bundled for these: the owner's own photo and slot anchors are used
+        self.assertIsNone(api_hardware.match('printer', 'Creality K2 Plus'))
+        self.assertIsNone(api_hardware.match('unit', 'creality-cfs'))
+        self.assertEqual(self.photo(JPEG, target='printer:k2-plus').status_code, 201)
+        self.assertEqual(self.photo(JPEG, target='unit:k2-plus:0').status_code, 201)
+        slots = [{'x': x, 'y': 0.5, 'r': 0.05} for x in (0.2, 0.4, 0.6, 0.8)]
+        r = self.put('unit:k2-plus:0', {'source': 'upload', 'anchors': slots})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([a['x'] for a in r.json()['selection']['anchors']], [0.2, 0.4, 0.6, 0.8])
+        self.assertEqual(self.put('printer:k2-plus', {'source': 'upload', 'anchors': []}).status_code, 200)
+        self.assertEqual(len(self.selections()['unit:k2-plus:0']['anchors']), 4)
+        self.assertEqual(self.selections()['printer:k2-plus']['anchors'], [])
+        # a bundled picture never applies to the unit it does not photograph, and an unplaced slot is rejected
+        self.assertEqual(self.put('unit:k2-plus:0', {'source': 'bundled', 'image_id': 'community/prusa-mk4'}).status_code, 400)
+        self.assertEqual(self.put('unit:k2-plus:0', {'source': 'upload', 'anchors': [{'x': 1.2, 'y': 0.5}]}).status_code, 400)
+
+    def stored(self):
+        from services.printport.app import app
+        return app.state.store.get_settings()['hardware_images'][self.T]
+
+    def test_record_keeps_the_fields_the_previous_release_reads(self):
+        # the previous release reads a top-level digest, width, height and anchors: an image-only rollback must
+        # still find the owner's photo, whichever picture was chosen last
+        self.photo(JPEG)
+        digest = self.stored()['photo']['digest']
+        self.put(self.T, {'source': 'upload', 'anchors': [{'x': 0.1, 'y': 0.2}]})
+        s = self.stored()
+        self.assertEqual((s['source'], s['digest'], s['anchors'][0]['x']), ('upload', digest, 0.1))
+        self.assertTrue(s['width'] and s['height'])
+        for body in ({'source': 'bundled', 'image_id': 'community/prusa-mk4'}, {'source': 'illustration'}, {'source': 'auto'}):
+            self.assertEqual(self.put(self.T, body).status_code, 200, body)
+            self.assertEqual(self.stored()['digest'], digest, body)
+
+    def test_owner_photo_can_be_removed_and_its_slot_reused(self):
+        self.photo(JPEG)
+        digest = self.stored()['digest']
+        self.put(self.T, {'source': 'bundled', 'image_id': 'community/prusa-mk4'})
+        r = self.c.delete(f'/api/hardware/images/{self.T}/photo', headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()['selection']['source'], 'bundled')         # the bundled choice stays
+        self.assertNotIn('url', r.json()['selection'])
+        self.assertNotIn('photo', self.selections()[self.T])
+        self.assertEqual(self.c.delete(f'/api/hardware/images/{self.T}/photo', headers=W).status_code, 404)
+        # the file stays on this installation: it may be used by another device or the identification history
+        self.assertEqual(self.c.get(f'/api/uploads/{digest}').status_code, 200)
+        # a device whose picture was the photo returns to Automatic
+        self.photo(JPEG)
+        self.put(self.T, {'source': 'upload'})
+        self.assertEqual(self.c.delete(f'/api/hardware/images/{self.T}/photo', headers=W).status_code, 200)
+        self.assertNotIn(self.T, self.selections())
+        self.assertEqual(self.c.delete(f'/api/hardware/images/{self.T}/photo',
+                                       headers={**W, 'Origin': 'https://evil.example'}).status_code, 403)
+
+    def test_full_library_is_freed_by_removing_a_photo(self):
+        with unittest.mock.patch.object(api_hardware, 'MAX_TARGETS', 2):
+            self.assertEqual(self.photo(JPEG, target='printer:a').status_code, 201)
+            self.assertEqual(self.photo(JPEG, target='printer:b').status_code, 201)
+            self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 409)
+            self.assertEqual(self.c.delete('/api/hardware/images/printer:a/photo', headers=W).status_code, 200)
+            self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 201)
+
+    def test_bundled_choice_keeps_its_place_until_automatic(self):
+        # removing the photo from a bundled device removes only the photo: the device keeps its choice and its place
+        with unittest.mock.patch.object(api_hardware, 'MAX_TARGETS', 2):
+            self.assertEqual(self.photo(JPEG, target='printer:a').status_code, 201)
+            self.assertEqual(self.put('printer:a', {'source': 'bundled', 'image_id': 'community/prusa-mk4'}).status_code, 200)
+            self.assertEqual(self.selections()['printer:a']['photo']['url'].startswith('/api/uploads/'), True)  # kept
+            self.assertEqual(self.photo(JPEG, target='printer:b').status_code, 201)
+            self.assertEqual(self.c.delete('/api/hardware/images/printer:a/photo', headers=W).status_code, 200)
+            self.assertEqual(self.selections()['printer:a']['source'], 'bundled')
+            self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 409)     # still full
+            self.assertEqual(self.put('printer:a', {'source': 'auto'}).status_code, 200)  # Automatic frees the place
+            self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 201)
+
+    def test_slots_placed_on_a_replaced_photo_are_not_applied_to_the_new_one(self):
+        self.photo(JPEG)
+        shown = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        buf = io.BytesIO()
+        Image.new('RGB', (320, 240), (200, 60, 40)).save(buf, 'JPEG')
+        self.assertEqual(self.photo(buf.getvalue()).status_code, 201)            # replaced by another session
+        anchors = [{'x': 0.5, 'y': 0.5}]
+        r = self.put(self.T, {'source': 'upload', 'anchors': anchors, 'digest': shown})
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertEqual(self.selections()[self.T]['anchors'], [])                # nothing applied to the new photo
+        new = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        r = self.put(self.T, {'source': 'upload', 'anchors': anchors, 'digest': new})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.selections()[self.T]['anchors'][0]['x'], 0.5)
+
+    def test_hardware_photos_are_never_sent_to_ai(self):
+        self.photo(JPEG)
+        digest = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        r = self.c.post('/api/ai/identify/photo', headers=W, json={'images': [digest]})
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertIn('not sent to AI', r.text)
+        # still refused once the device is bundled: the photo is retained in the library
+        self.assertEqual(self.put(self.T, {'source': 'bundled', 'image_id': 'community/prusa-mk4'}).status_code, 200)
+        r = self.c.post('/api/ai/identify/photo', headers=W, json={'images': [digest]})
+        self.assertEqual(r.status_code, 400, r.text)
+
+    def test_delayed_removal_does_not_hit_a_photo_attached_again(self):
+        def jpeg(colour):
+            buf = io.BytesIO()
+            Image.new('RGB', (320, 240), colour).save(buf, 'JPEG')
+            return buf.getvalue()
+        first, other = jpeg((90, 120, 160)), jpeg((200, 60, 40))
+        with unittest.mock.patch('services.printport.api_hardware.time.time', return_value=1000):
+            self.assertEqual(self.photo(first).status_code, 201)
+        stamp1 = self.selections()[self.T]['photo']['attached']
+        with unittest.mock.patch('services.printport.api_hardware.time.time', return_value=2000):
+            self.assertEqual(self.photo(other).status_code, 201)
+            self.assertEqual(self.photo(first).status_code, 201)           # the same bytes, attached again
+        digest = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        stale = self.c.delete(f'/api/hardware/images/{self.T}/photo?digest={digest}&attached={stamp1}', headers=W)
+        self.assertEqual(stale.status_code, 409, stale.text)
+        self.assertIsNotNone(self.selections()[self.T].get('photo'))         # the new attachment is still there
+        current = self.selections()[self.T]['photo']['attached']
+        ok = self.c.delete(f'/api/hardware/images/{self.T}/photo?digest={digest}&attached={current}', headers=W)
+        self.assertEqual(ok.status_code, 200, ok.text)
+
+    def test_removal_applies_only_to_the_photo_that_was_shown(self):
+        self.photo(JPEG)
+        shown = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        buf = io.BytesIO()
+        Image.new('RGB', (320, 240), (200, 60, 40)).save(buf, 'JPEG')
+        self.assertEqual(self.photo(buf.getvalue()).status_code, 201)           # another session replaces the photo
+        replaced = self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1]
+        self.assertNotEqual(shown, replaced)
+        r = self.c.delete(f'/api/hardware/images/{self.T}/photo?digest={shown}', headers=W)
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertEqual(self.selections()[self.T]['photo']['url'].rsplit('/', 1)[1], replaced)   # untouched
+        self.assertEqual(self.c.delete(f'/api/hardware/images/{self.T}/photo?digest={replaced}', headers=W).status_code, 200)
+        self.assertNotIn(self.T, self.selections())
 
 
 if __name__ == '__main__':

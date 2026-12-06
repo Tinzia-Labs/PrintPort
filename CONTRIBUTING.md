@@ -1,6 +1,10 @@
 # Contributing
 
-Thank you for helping. Before you open a pull request:
+Thank you for helping. This repository is the source of record for Printport: from 0.9.0-beta.2 changes are made
+here and nowhere else, and no code is copied in from another repository. Earlier development happened in a private
+repository, whose history is kept there and is not published. See [docs/REPOSITORY-TRANSITION.md](docs/REPOSITORY-TRANSITION.md).
+
+Before you open a pull request:
 
 1. Open an issue first for larger changes, so we can agree on the approach.
 2. Keep pull requests focused, with tests. Run `python -m unittest discover -s tests -t .`
@@ -15,6 +19,7 @@ Thank you for helping. Before you open a pull request:
    `docs/SECURITY-CRYPTO.md`. Database migrations must upgrade existing SQLite and PostgreSQL data without loss.
 6. Hardware photos: only with a licence from the allow-list and an entry in
    `services/printport/static/hardware/SOURCES.md`; never photos of people or of devices showing serial numbers.
+   See [docs/HARDWARE-IMAGE-CONTRIBUTION.md](docs/HARDWARE-IMAGE-CONTRIBUTION.md).
 7. Pull requests are reviewed by the maintainers and by CodeRabbit; CI (tests on amd64 and arm64, CodeQL,
    Gitleaks, Trivy) must pass. Automated review supports but never replaces maintainer review.
 8. By contributing you agree that your contribution is licensed under the AGPL-3.0-or-later.
