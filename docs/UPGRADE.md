@@ -39,6 +39,11 @@ previous image still works.
 
 ## Version notes
 
+**0.9.0-beta.3: the Printers page uses the same pictures as Live.** The printer list, the printer page and each
+filament system show the picture chosen for that device, so a picture chosen on one page appears on every page. A
+Creality CFS draws its four internal spools, and its external spool holder (`SP`) is shown as a separate unit. The
+printer list counts internal and external slots separately. Upgrading needs no action and changes no stored data.
+
 **0.9.0-beta.2: your own hardware photos.** A photo you upload for a printer or filament unit is kept with that
 device whatever picture you choose later. Its file and its record stay on this installation, and the record carries
 the fields 0.9.0-beta.1 reads. After an image-only rollback to 0.9.0-beta.1 (same schema, see Rollback), a device

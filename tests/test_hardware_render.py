@@ -40,7 +40,8 @@ import('%s').then(m => {
     const lanes = Array.from({length: n}, (_, i) => ({status: states[i %% states.length], colors: i === 5 ? [] : ['#ff0000', '#00ff00'].slice(0, 1 + i %% 2),
       fill: i === 5 ? null : (i + 1) / n, active: i === n - 1}));
     const r = m.renderUnit({kind}, {lanes, bays, h: fakeH});
-    out[kind + ':' + n] = {width: r.width, svg: r.el.attrs.html, rects: bays.map(b => ['left', 'top', 'width', 'height'].map(k => parseFloat(b.style[k])))};
+    // only bays that the unit positions over a spool count (a CFS has four spools; extra slots are not drawn here)
+    out[kind + ':' + n] = {width: r.width, svg: r.el.attrs.html, rects: bays.filter(b => b.style.left !== undefined).map(b => ['left', 'top', 'width', 'height'].map(k => parseFloat(b.style[k])))};
   }
   console.log(JSON.stringify(out));
 });""" % Path(tmp, 'hardware.js').as_uri()
@@ -53,9 +54,11 @@ import('%s').then(m => {
                     self.assertTrue(x + w <= x2 + 1e-6 or x2 + w2 <= x + 1e-6 or y + h <= y2 + 1e-6 or y2 + h2 <= y + 1e-6, key)
             self.assertNotIn('{id}', g['svg'], key)
             self.assertNotIn('NaN', g['svg'], key)
-            if not key.startswith(('generic', 'unknown')):
+            if not key.startswith(('generic', 'unknown', 'creality-cfs:5', 'creality-cfs:8')):
                 self.assertIn('hw-flow', g['svg'], key)                         # active feed drawn
-        self.assertGreater(res['creality-cfs:8']['width'], res['creality-cfs:4']['width'])
+        # The CFS always has four internal spools: more slots never widen the enclosure.
+        self.assertEqual(res['creality-cfs:8']['width'], res['creality-cfs:4']['width'])
+        self.assertEqual(len(res['creality-cfs:8']['rects']), 4)
         self.assertIn('USED UP', res['creality-cfs:4']['svg'])                  # depleted spool differs from an empty position
         self.assertIn('stroke-dasharray="5 5"', res['creality-cfs:4']['svg'])
 
