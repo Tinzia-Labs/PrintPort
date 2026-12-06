@@ -126,6 +126,21 @@ def _photo(sel: dict | None) -> dict | None:
     return None
 
 
+def _record(source: str, now: int, *, photo: dict | None = None, anchors: list | None = None,
+            image_id: str | None = None) -> dict:
+    """One device's selection. The owner's photo is written twice: under 'photo' (this release) and as the top-level
+    digest, width, height that the previous release reads, so an image-only rollback keeps an uploaded photo usable."""
+    if source == 'upload' and photo:
+        anchors = photo.get('anchors') or []
+    sel: dict = {'source': source, 'anchors': anchors or [], 'updated_at': now}
+    if image_id:
+        sel['image_id'] = image_id
+    if photo:
+        sel['photo'] = photo
+        sel.update(digest=photo['digest'], width=photo.get('width'), height=photo.get('height'))
+    return sel
+
+
 def _public(sel: dict | None) -> dict:
     """What the browser gets for one selection. An uploaded photo is referenced by URL, never embedded, and stays
     available as 'photo' whatever picture is chosen, so switching never makes it inaccessible."""
@@ -170,29 +185,46 @@ async def choose_hardware_image(target: str, request: Request):
     now = int(time.time())
     if source == 'auto':
         if photo:
-            selections[target] = {'source': 'auto', 'anchors': [], 'photo': photo, 'updated_at': now}
+            selections[target] = _record('auto', now, photo=photo)
         else:
             selections.pop(target, None)
     else:
-        sel = {'source': source, 'anchors': [], 'updated_at': now}
-        if photo:
-            sel['photo'] = photo
         if source == 'bundled':
             entry = _bundled(str(body.get('image_id') or ''))
             if entry is None or not target.startswith(entry['kind'] + ':'):
                 raise HTTPException(400, 'Unknown bundled image for this device')
-            sel['image_id'] = entry['id']
-            sel['anchors'] = _anchors(body.get('anchors'))
+            sel = _record('bundled', now, photo=photo, anchors=_anchors(body.get('anchors')), image_id=entry['id'])
         elif source == 'upload':
             if not photo:
                 raise HTTPException(409, 'Upload a photo for this device first')
             # the photo's slot anchors are kept when a request does not send them
-            kept = photo.get('anchors') or []
-            sel['photo'] = {**photo, 'anchors': _anchors(body['anchors']) if 'anchors' in body else kept}
-            sel['anchors'] = []
+            anchors = _anchors(body['anchors']) if 'anchors' in body else (photo.get('anchors') or [])
+            sel = _record('upload', now, photo={**photo, 'anchors': anchors})
+        else:
+            sel = _record(source, now, photo=photo)
         if target not in selections and len(selections) >= MAX_TARGETS:
             raise HTTPException(409, 'Too many devices with their own picture')
         selections[target] = sel
+    _save(request, selections)
+    return {'target': target, 'selection': _public(selections.get(target))}
+
+
+@router.delete('/api/hardware/images/{target}/photo')
+async def remove_hardware_photo(target: str, request: Request):
+    """Remove the owner's photo from one device. This frees its place in the library, which is otherwise kept while
+    the photo is kept. A device whose picture was the photo returns to Automatic; a bundled or illustration choice
+    stays and only loses the photo. The stored file stays on this installation, since other devices or the
+    identification history may use the same file."""
+    target = _target(target)
+    selections = _selections(request)
+    sel = selections.get(target)
+    if _photo(sel) is None:
+        raise HTTPException(404, 'This device has no photo')
+    if sel.get('source') in ('auto', 'upload'):
+        selections.pop(target, None)
+    else:
+        selections[target] = _record(sel['source'], int(time.time()), anchors=sel.get('anchors') or [],
+                                     image_id=sel.get('image_id'))
     _save(request, selections)
     return {'target': target, 'selection': _public(selections.get(target))}
 
@@ -228,8 +260,8 @@ async def upload_hardware_photo(target: str, request: Request):
     selections = _selections(request)
     if target not in selections and len(selections) >= MAX_TARGETS:
         raise HTTPException(409, 'Too many devices with their own picture')
-    selections[target] = {'source': 'upload', 'anchors': [], 'updated_at': int(time.time()),
-                          'photo': {'digest': digest, 'width': width, 'height': height, 'anchors': []}}
+    selections[target] = _record('upload', int(time.time()),
+                                 photo={'digest': digest, 'width': width, 'height': height, 'anchors': []})
     _save(request, selections)
     return {'target': target, 'selection': _public(selections[target])}
 

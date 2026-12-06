@@ -20,6 +20,9 @@ Your own photo is kept for the device whatever you choose: switching to a bundle
 does not remove it, and *Your photo* is listed again whenever you want it back, with its slots as you placed them.
 *Automatic* shows your photo when you have one, otherwise a matching bundled photo, otherwise the illustration.
 
+To remove your photo from a device and free its place in the library (a library holds up to 64 devices with their
+own picture), open the device's picture dialog and choose **Remove your photo**. The file stays on this installation.
+
 ## Your own photos
 
 - JPEG, PNG, WebP, HEIC or HEIF (iPhone) up to 12 MB.

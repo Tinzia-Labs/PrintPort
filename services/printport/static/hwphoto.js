@@ -83,6 +83,14 @@ async function put(target, body) {
   return d;
 }
 
+async function removePhoto(target) {
+  const r = await fetch(`/api/hardware/images/${encodeURIComponent(target)}/photo`, {method: 'DELETE', credentials: 'same-origin',
+    headers: HDR});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : `Could not remove the photo (${r.status})`);
+  return d;
+}
+
 /** Choose and position the picture of one device. slots: slot labels in order (for anchor placement). */
 export async function openPictureDialog({target, kind, name, text, slots = [], h, onChange}) {
   await loadHardwareImages(true);
@@ -162,11 +170,19 @@ export async function openPictureDialog({target, kind, name, text, slots = [], h
       close(); await loadHardwareImages(true); onChange?.();
     } catch (e) { status.textContent = e.message; }
   };
+  const removeOwn = async () => {
+    if (!confirm('Remove your photo from this device? The file stays on this installation.')) return;
+    try {
+      await removePhoto(target);
+      close(); await loadHardwareImages(true); onChange?.();
+    } catch (e) { status.textContent = e.message; }
+  };
   dlg.append(h('h2', {id: 'pb-title'}, `Picture: ${name}`),
     h('p', {class: 'small faint'}, 'Photos you upload are converted to JPEG with location and camera data removed, and stay on this Printport installation.'),
     choices, stage, status,
     h('div', {class: 'row-actions'},
       h('button', {class: 'btn', type: 'button', onclick: () => file.click()}, 'Upload a photo…'), file,
+      ...(ownPhoto(sel) ? [h('button', {class: 'btn ghost', type: 'button', onclick: removeOwn}, 'Remove your photo')] : []),
       h('span', {class: 'grow'}),
       h('button', {class: 'btn ghost', type: 'button', onclick: close}, 'Cancel'),
       h('button', {class: 'btn primary', type: 'button', onclick: save}, 'Save')));

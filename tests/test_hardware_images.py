@@ -195,6 +195,51 @@ class ApiTests(ProductEnv):
         self.assertEqual(self.put('unit:k2-plus:0', {'source': 'bundled', 'image_id': 'community/prusa-mk4'}).status_code, 400)
         self.assertEqual(self.put('unit:k2-plus:0', {'source': 'upload', 'anchors': [{'x': 1.2, 'y': 0.5}]}).status_code, 400)
 
+    def stored(self):
+        from services.printport.app import app
+        return app.state.store.get_settings()['hardware_images'][self.T]
+
+    def test_record_keeps_the_fields_the_previous_release_reads(self):
+        # the previous release reads a top-level digest, width, height and anchors: an image-only rollback must
+        # still find the owner's photo, whichever picture was chosen last
+        self.photo(JPEG)
+        digest = self.stored()['photo']['digest']
+        self.put(self.T, {'source': 'upload', 'anchors': [{'x': 0.1, 'y': 0.2}]})
+        s = self.stored()
+        self.assertEqual((s['source'], s['digest'], s['anchors'][0]['x']), ('upload', digest, 0.1))
+        self.assertTrue(s['width'] and s['height'])
+        for body in ({'source': 'bundled', 'image_id': 'community/prusa-mk4'}, {'source': 'illustration'}, {'source': 'auto'}):
+            self.assertEqual(self.put(self.T, body).status_code, 200, body)
+            self.assertEqual(self.stored()['digest'], digest, body)
+
+    def test_owner_photo_can_be_removed_and_its_slot_reused(self):
+        self.photo(JPEG)
+        digest = self.stored()['digest']
+        self.put(self.T, {'source': 'bundled', 'image_id': 'community/prusa-mk4'})
+        r = self.c.delete(f'/api/hardware/images/{self.T}/photo', headers=W)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()['selection']['source'], 'bundled')         # the bundled choice stays
+        self.assertNotIn('url', r.json()['selection'])
+        self.assertNotIn('photo', self.selections()[self.T])
+        self.assertEqual(self.c.delete(f'/api/hardware/images/{self.T}/photo', headers=W).status_code, 404)
+        # the file stays on this installation: it may be used by another device or the identification history
+        self.assertEqual(self.c.get(f'/api/uploads/{digest}').status_code, 200)
+        # a device whose picture was the photo returns to Automatic
+        self.photo(JPEG)
+        self.put(self.T, {'source': 'upload'})
+        self.assertEqual(self.c.delete(f'/api/hardware/images/{self.T}/photo', headers=W).status_code, 200)
+        self.assertNotIn(self.T, self.selections())
+        self.assertEqual(self.c.delete(f'/api/hardware/images/{self.T}/photo',
+                                       headers={**W, 'Origin': 'https://evil.example'}).status_code, 403)
+
+    def test_full_library_is_freed_by_removing_a_photo(self):
+        with unittest.mock.patch.object(api_hardware, 'MAX_TARGETS', 2):
+            self.assertEqual(self.photo(JPEG, target='printer:a').status_code, 201)
+            self.assertEqual(self.photo(JPEG, target='printer:b').status_code, 201)
+            self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 409)
+            self.assertEqual(self.c.delete('/api/hardware/images/printer:a/photo', headers=W).status_code, 200)
+            self.assertEqual(self.photo(JPEG, target='printer:c').status_code, 201)
+
 
 if __name__ == '__main__':
     unittest.main()

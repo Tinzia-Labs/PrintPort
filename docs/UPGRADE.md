@@ -39,6 +39,17 @@ previous image still works.
 
 ## Version notes
 
+**0.9.0-beta.2: your own hardware photos.** A photo you upload for a printer or filament unit is kept with that
+device whatever picture you choose later. Its file and its record stay on this installation, and the record carries
+the fields 0.9.0-beta.1 reads. After an image-only rollback to 0.9.0-beta.1 (same schema, see Rollback), a device
+still set to *Your photo* shows its photo. A device set to another picture does not show the photo under
+0.9.0-beta.1, and choosing *Automatic*, a bundled picture or the illustration there removes the photo reference.
+To restore it, upload the photo again for that device under 0.9.0-beta.1; the stored file is reused. Upgrading to
+0.9.0-beta.2 needs no action: existing photo records are read as they are and are rewritten when you next change
+that device's picture.
+Beta.2 adds **Remove your photo** to the picture dialog, which frees the device's place in the library of 64 devices
+with their own picture. See [HARDWARE-IMAGES](HARDWARE-IMAGES.md).
+
 **0.9.0-beta.1 and later: a ChatGPT plan is personal.** A connection made with an earlier version has no
 recorded owner, so it is not used after the upgrade. The person whose plan it is reconnects it once: Settings →
 AI providers → Continue with ChatGPT. In no-login mode they first choose **Sign in as yourself**, which needs a
