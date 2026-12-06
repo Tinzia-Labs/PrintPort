@@ -67,7 +67,11 @@ const PITCH = 84;           // lane pitch for side-by-side 1 kg spools (64 mm wo
 const KINDS = {
   // Creality CFS (≈ 397 × 251 mm front): a low black base with lane wells and a large smoked, rounded lid.
   'creality-cfs'(L, opt = {}) {
-    const n = L.length, W = Math.max(397, n * PITCH + 61), H = 251, side = (W - n * PITCH) / 2;
+    // The CFS has exactly four physical internal spools. A fifth slot ("SP", the external holder) is drawn as its
+    // own unit by the caller, never as a lane of this enclosure.
+    // Missing slots (not yet reported) are drawn as unknown spools so the enclosure keeps its four spools.
+    L = Array.from({length: 4}, (_, i) => L[i] || {status: 'unknown', colors: []});
+    const n = 4, W = 397, H = 251, side = (W - n * PITCH) / 2;
     const xs = laneXs(n, side, PITCH), baseY = 150, cy = 128;
     const lid = `M10 ${baseY + 4}V74C10 32 34 9 76 9H${W - 76}C${W - 34} 9 ${W - 10} 32 ${W - 10} 74V${baseY + 4}Z`;
     return {W, H, lanes: xs.map(cx => ({cx, cy})), hit: xs.map(cx => ({x: cx - PITCH / 2 + 2, y: 18, w: PITCH - 4, h: 196})),
@@ -295,7 +299,10 @@ export function renderUnit(unit, {lanes, bays, h}) {
   const kind = KINDS[unit.kind] ? unit.kind : 'generic';
   const id = 'hw' + (++uid);
   const g = KINDS[kind](lanes, {env: unit.environment});
-  const spools = g.lanes.map((p, i) => p.face ? faceSpool(lanes[i], p.cx, p.cy, i, p.r) : bandSpool(lanes[i], p.cx, p.cy, i)).join('');
+  const spools = g.lanes.map((p, i) => {
+    const lane = lanes[i] || {status: 'unknown', colors: []};   // enclosure positions without a reported slot
+    return p.face ? faceSpool(lane, p.cx, p.cy, i, p.r) : bandSpool(lane, p.cx, p.cy, i);
+  }).join('');
   const body = (g.back.includes('<defs>') ? '' : defs()) + g.back + `<g class="hw-spools">${spools}</g>` + g.front;
   const svg = `<svg class="hw-svg" viewBox="0 0 ${f1(g.W)} ${f1(g.H)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">${body.replaceAll('{id}', id)}</svg>`;
   const pct = (v, of) => `${(v / of * 100).toFixed(3)}%`;
