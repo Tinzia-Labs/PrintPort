@@ -195,10 +195,12 @@ async def detect(base_url: str, client: httpx.AsyncClient) -> dict:
     caps = dict(REGISTRY[kind].capabilities)
     caps['chamber_sensor'] = 'temperature_sensor chamber_temp' in objects
     hostname = info.get('hostname') if isinstance(info.get('hostname'), str) else None
+    variant = await creality_k2_model(mr.base_url, client) if kind == 'creality-k2' else None
     return {'adapter': kind, 'transport': 'moonraker', 'feeders': feeders, 'capabilities': caps,
             'support': REGISTRY[kind].support, 'hostname': hostname,
             'manufacturer': 'Creality' if kind == 'creality-k2' else None,
-            'model': (await creality_k2_model(mr.base_url, client) or 'K2') if kind == 'creality-k2' else None,
+            # 'K2' is the family label when the variant cannot be read; model_verified says the build volume named it
+            'model': (variant or 'K2') if kind == 'creality-k2' else None, 'model_verified': variant is not None,
             'sensors': sensors_from_objects(objects),
             'firmware': info.get('software_version') if isinstance(info.get('software_version'), str) else None}
 

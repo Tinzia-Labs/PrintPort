@@ -301,12 +301,16 @@ class AmbiguousSlotMappingTests(unittest.TestCase):
   const brand = {models: ['K2 Combo', 'K2 Pro Combo', 'K2 Plus Combo']};
   const after = (d, model = 'K2 Combo') => { const w = {brand, model}; m.followDetected(w, d); return w.model; };
   console.log(JSON.stringify({
-    plus: after({adapter: 'creality-k2', model: 'K2 Plus'}),            // direct detection
-    pro: after({adapter: 'creality-k2', model: 'K2 Pro'}),              // picked from discovery
-    unlisted: after({adapter: 'creality-k2', model: 'K2 SE'}, 'K2 Pro Combo'),
-    other: after({adapter: 'moonraker', model: 'K2 Plus'}, 'K2 Pro Combo'),
+    plus: after({adapter: 'creality-k2', model: 'K2 Plus', model_verified: true}),     // direct detection
+    pro: after({adapter: 'creality-k2', model: 'K2 Pro', model_verified: true}),       // picked from discovery
+    base: after({adapter: 'creality-k2', model: 'K2', model_verified: true}, 'K2 Plus Combo'),
+    // build volume unreadable: "K2" is only the family label, so the operator's Plus stays selected
+    unverified: after({adapter: 'creality-k2', model: 'K2', model_verified: false}, 'K2 Plus Combo'),
+    unlisted: after({adapter: 'creality-k2', model: 'K2 SE', model_verified: true}, 'K2 Pro Combo'),
+    other: after({adapter: 'moonraker', model: 'K2 Plus', model_verified: true}, 'K2 Pro Combo'),
     none: after(null, 'K2 Pro Combo')}));""")
-        self.assertEqual(out, {'plus': 'K2 Plus Combo', 'pro': 'K2 Pro Combo', 'unlisted': 'K2 Pro Combo',
+        self.assertEqual(out, {'plus': 'K2 Plus Combo', 'pro': 'K2 Pro Combo', 'base': 'K2 Combo',
+                               'unverified': 'K2 Plus Combo', 'unlisted': 'K2 Pro Combo',
                                'other': 'K2 Pro Combo', 'none': 'K2 Pro Combo'})
 
 

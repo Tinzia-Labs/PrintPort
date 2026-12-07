@@ -36,8 +36,9 @@ export const unitPictureKey = (p, unit) => `unit:${safeId(p.id)}:${unit.unit_ind
 // The model the printer reports (live) first, then the stored name and model: printers added before detection match,
 // and a stale stored model never overrides what the printer reports.
 const printerText = p => [p.detected_model || p.live?.observation?.printer?.detected_model, `${p.name || ''} ${p.model || ''}`];
-/** The printer's own build volume names the exact K2 model; the wizard follows it when the brand lists that Combo. */
-export function followDetected(w, d) { if (d?.adapter === 'creality-k2' && d.model) w.model = (w.brand?.models || []).find(m => m === `${d.model} Combo`) || w.model; }
+/** The printer's own build volume names the exact K2 model; the wizard follows it when the brand lists that Combo.
+ *  Only a verified model replaces the operator's choice: an unreadable build volume is the family label "K2", not a K2. */
+export function followDetected(w, d) { if (d?.adapter === 'creality-k2' && d.model_verified && d.model) w.model = (w.brand?.models || []).find(m => m === `${d.model} Combo`) || w.model; }
 /** The printer's picture (uploaded or library), else the model illustration. Same selection the dashboard shows. */
 export function printerPhoto(p, cls, h) {
   const pic = pictureFor(printerPictureKey(p), 'printer', printerText(p));

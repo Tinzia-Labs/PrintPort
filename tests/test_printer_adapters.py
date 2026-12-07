@@ -98,9 +98,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 return fake_moonraker(K2_OBJECTS).handle_request(request)
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
                 found = await adapters.detect('http://192.0.2.10:7125', client)
-            self.assertEqual((found['adapter'], found['model']), ('creality-k2', model))
+            self.assertEqual((found['adapter'], found['model'], found['model_verified']), ('creality-k2', model, True))
         async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS)) as client:   # configuration unreadable
-            self.assertEqual((await adapters.detect('http://192.0.2.10:7125', client))['model'], 'K2')
+            found = await adapters.detect('http://192.0.2.10:7125', client)
+            self.assertEqual((found['model'], found['model_verified']), ('K2', False))   # family label, not a verdict
 
     async def test_printers_added_earlier_report_their_exact_model_on_every_observation(self):
         # A K2 Plus registered under the wizard's old default "K2 Combo": its live data still names it a K2 Plus.
@@ -124,7 +125,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                         'stepper_x': {'position_max': bad}}}}}})
                 return fake_moonraker(K2_OBJECTS).handle_request(request)
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-                self.assertEqual((await adapters.detect('http://192.0.2.10:7125', client))['model'], 'K2', bad)
+                found = await adapters.detect('http://192.0.2.10:7125', client)
+                self.assertEqual((found['model'], found['model_verified']), ('K2', False), bad)
                 adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'p1')
                 observed = await adapter.observe()        # telemetry still arrives
                 self.assertIsNone(observed['printer']['detected_model'], bad)

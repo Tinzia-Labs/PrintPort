@@ -70,13 +70,14 @@ class CatalogTests(unittest.TestCase):
         bad = {'images': good['images'] + [
             agpl(id='x/community-agpl', file='community/creality-k2.webp'),                       # not the manufacturer's
             agpl(id='x/unpinned', credit={'source': 'https://github.com/CrealityOfficial/CrealityPrint/blob/main/x.png'}),
-            agpl(id='x/elsewhere', credit={'source': 'https://example.com/k2.png'})]}
+            agpl(id='x/elsewhere', credit={'source': 'https://example.com/k2.png'}),
+            agpl(id='x/third-party', credit={'source': 'https://github.com/someone/CrealityPrint/blob/' + 'a' * 40 + '/x.png'})]}
         with unittest.mock.patch.object(Path, 'read_text', return_value=json.dumps(bad)):
             api_hardware.catalog.cache_clear()
             ids = [e['id'] for e in api_hardware.catalog()]
         api_hardware.catalog.cache_clear()
         self.assertIn('manufacturer/creality-k2', ids)
-        self.assertFalse({'x/community-agpl', 'x/unpinned', 'x/elsewhere'} & set(ids))
+        self.assertFalse({'x/community-agpl', 'x/unpinned', 'x/elsewhere', 'x/third-party'} & set(ids))
         # and every AGPL entry shipped has its original and provenance record, whatever its path
         tools = Path('tools/hardware-images')
         recorded = {e['bundled'] for e in json.loads((tools / 'sources.json').read_text())['images']}
