@@ -266,9 +266,6 @@ function renderPrinter() {
     const dots = pic.anchors?.length ? lanes.map(sl => { const v = slotView(sl); return {el: h('span', {'aria-hidden': 'true'}), lane: {status: v.status, colors: v.colors, fill: v.fill, active: sl.label === d.active_filament_slot}}; }) : [];
     const art = renderPhoto(pic, {lanes: dots.map(x => x.lane), bays: dots.map(x => x.el), h, caption: false});
     art.el.querySelector('.pb-strip')?.remove();                    // the slot list is shown under the filament units
-    const t = d.temperatures || {}, nozzle = t.nozzle?.actual, prog = p.progress;
-    const tele = [isNum(nozzle) ? `${Math.round(nozzle)}°` : null, p.print_status === 'printing' && isNum(prog) ? `${Math.round(prog)}%` : null].filter(Boolean);
-    if (tele.length) art.el.querySelector('.pb-frame').append(h('span', {class: 'pb-tele', 'aria-hidden': 'true'}, tele.join(' · ')));
     photoBox.replaceChildren(art.el);
     photoBox.title = pic.source === 'upload' ? 'Your photo of this printer' : `${pic.title} (photo of the model, not of your printer). ${creditText(pic.credit)}`;
   } else {

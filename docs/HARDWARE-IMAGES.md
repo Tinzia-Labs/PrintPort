@@ -1,8 +1,8 @@
 # Printer and filament-unit pictures
 
 The Live page shows each printer and filament unit (CFS, AMS, ACE, MMU, spool holder) with live data on top:
-spool colour, remaining filament, the slot that is feeding, RFID tags, warnings, and for printers the nozzle
-temperature and print progress.
+spool colour, remaining filament, the slot that is feeding, RFID tags and warnings. A printer's temperatures and
+print progress are shown beside its picture, not on it.
 
 ## Where the picture comes from
 
