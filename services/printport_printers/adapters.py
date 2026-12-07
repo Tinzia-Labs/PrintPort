@@ -312,10 +312,11 @@ class CrealityK2Adapter:
         self.printer_id = printer_id
         self.config = config or {}
         self.detected_model: str | None = None   # read once from the printer configuration, for printers added earlier too
+        self.model_lookup = True   # off for a one-off inspection whose caller already looked the model up
 
     async def observe(self) -> dict:
         obs = await self.moonraker.observation()
-        if self.detected_model is None:
+        if self.detected_model is None and self.model_lookup:
             self.detected_model = await creality_k2_model(self.moonraker.base_url, self.moonraker.client)
         jobs = await self.moonraker.history(limit=50)
         creality, creality_error, creality_at = {}, None, None

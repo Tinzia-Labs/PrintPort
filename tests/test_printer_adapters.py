@@ -132,6 +132,15 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS)) as client:   # unreadable: no guess
             adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'p1')
             self.assertIsNone((await adapter.observe())['printer']['detected_model'])
+        seen = []
+        def counting(request):
+            seen.append(request.url.params.get('configfile'))
+            return handler(request)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(counting)) as client:   # one-off unit inspection
+            adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'detect')
+            adapter.model_lookup = False
+            await adapter.observe()
+        self.assertEqual(seen.count('settings'), 0)                                         # no second lookup
 
     async def test_a_build_volume_that_names_no_model_is_not_guessed_and_does_not_break_detection(self):
         for bad in ('-1', 'nan', 'inf', 0, 'not a number', 100.0, 280.0, 330.0, 500.0):   # incl. between and outside the bands

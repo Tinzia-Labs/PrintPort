@@ -36,10 +36,6 @@ export const unitPictureKey = (p, unit) => `unit:${safeId(p.id)}:${unit.unit_ind
 // The model the printer reports (live) first, then the stored name and model: printers added before detection match,
 // and a stale stored model never overrides what the printer reports.
 const printerText = p => [p.detected_model || p.live?.observation?.printer?.detected_model, `${p.name || ''} ${p.model || ''}`];
-/** The printer's own build volume names the exact K2 model; the wizard follows it when the brand lists that Combo.
- *  Only a verified model fills it in, and never over a model the operator picked from the list (w.modelChosen):
- *  re-detecting, picking a discovered printer again or a late answer all keep the operator's choice. */
-export function followDetected(w, d) { if (d?.adapter === 'creality-k2' && d.model_verified && d.model && !w.modelChosen) w.model = (w.brand?.models || []).find(m => m === `${d.model} Combo`) || w.model; }
 /** The printer's picture (uploaded or library), else the model illustration. Same selection the dashboard shows. */
 export function printerPhoto(p, cls, h) {
   const pic = pictureFor(printerPictureKey(p), 'printer', printerText(p));
@@ -245,10 +241,10 @@ export function initPrintersPage(ctx) {
 
     // 1. manufacturer and model
     const brands = h('div', {class: 'mfr-grid', role: 'radiogroup', 'aria-label': 'Manufacturer'}, BRANDS.map(b => h('button', {type: 'button', role: 'radio', class: 'mfr', 'aria-checked': String(w.brand?.id === b.id),
-      onclick: () => { w.brand = b; w.model = b.models[0]; w.modelChosen = false; w.mode = b.id === 'other' && /manual/i.test(w.model) ? 'manual' : 'discover'; w.detected = null; w.picked = null; w.step = Math.max(w.step, 2); renderWizard(); }},
+      onclick: () => { w.brand = b; w.model = b.models[0]; w.mode = b.id === 'other' && /manual/i.test(w.model) ? 'manual' : 'discover'; w.detected = null; w.picked = null; w.step = Math.max(w.step, 2); renderWizard(); }},
       h('span', {class: 'mfr-mark mfr-' + b.id}, b.mark), h('span', {}, b.name), experimental(b.adapter) ? h('span', {class: 'mfr-exp', title: EXPERIMENTAL_NOTE, 'aria-label': 'Experimental'}, 'Exp') : null)));
     const brandLegend = h('p', {class: 'small faint', style: 'margin-top:6px'}, h('span', {class: 'mfr-exp inline'}, 'Exp'), ' Experimental: not yet tested with a real printer of that make.');
-    const model = h('select', {class: 'input', id: 'wz-model', disabled: !w.brand, onchange: e => { w.model = e.target.value; w.modelChosen = true; w.detected = null; if (/No connection/.test(w.model)) w.mode = 'manual'; renderWizard(); }},
+    const model = h('select', {class: 'input', id: 'wz-model', disabled: !w.brand, onchange: e => { w.model = e.target.value; w.detected = null; if (/No connection/.test(w.model)) w.mode = 'manual'; renderWizard(); }},
       (w.brand?.models || ['Choose a manufacturer']).map(m => h('option', {value: m, selected: m === w.model}, m)));
     const info = adapter ? st.adapters.find(a => a.kind === adapter) : null;
     const c1 = col(1, 'Select Manufacturer & Model', 'Choose your printer brand and model.', brands, brandLegend,
@@ -270,7 +266,7 @@ export function initPrintersPage(ctx) {
       body2 = h('div', {},
         h('div', {class: 'notice info-line'}, h('span', {html: icon('info')}), h('span', {}, 'Auto Discover checks one network for Klipper/Moonraker (Creality, Voron, Sovol, Elegoo…), Bambu Lab LAN mode and PrusaLink printers, using read-only requests.')),
         h('div', {class: 'field', style: 'margin-top:10px'}, h('label', {for: 'wz-subnet'}, 'Printer network'), subnet),
-        h('ul', {class: 'found-list'}, list.map(f => h('li', {}, h('button', {type: 'button', class: 'found' + (w.picked === f ? ' selected' : ''), disabled: f.already_added, onclick: () => { w.picked = f; w.address = f.address; w.detected = f.needs_credentials ? null : f; followDetected(w, w.detected); renderWizard(); }},
+        h('ul', {class: 'found-list'}, list.map(f => h('li', {}, h('button', {type: 'button', class: 'found' + (w.picked === f ? ' selected' : ''), disabled: f.already_added, onclick: () => { w.picked = f; w.address = f.address; w.detected = f.needs_credentials ? null : f; renderWizard(); }},
           h('span', {class: 'found-ico', html: printerSVG({adapter: f.adapter, name: f.hostname})}),
           h('span', {class: 'grow'}, h('strong', {}, f.hostname || f.manufacturer || adapterLabel(f.adapter)), h('small', {class: 'mono'}, f.address.replace(/^https?:\/\//, '').replace(/:(7125|80|8883)$/, ''))),
           h('span', {class: 'pill ' + (f.already_added ? 'plain' : 'ok')}, f.already_added ? 'Added' : 'Found'),
@@ -381,7 +377,7 @@ export function initPrintersPage(ctx) {
       if (inputs() !== sent) throw new Error('The connection details changed during detection. Detect again.');
       if (d.needs_credentials) throw new Error(adapter === 'prusalink' ? 'PrusaLink asks for the password.' : 'Enter the printer credentials.');
       if (adapter === 'creality-k2' && d.adapter !== 'creality-k2') d.note = 'No CFS detected: added as a Klipper/Moonraker printer.';
-      w.detected = d; w.step = 3; followDetected(w, d);
+      w.detected = d; w.step = 3;
       if (adapter === 'prusalink' && !w.declared.length && (d.feeders || []).includes('prusa-mmu3')) w.declared.push({kind: 'prusa-mmu3', name: 'MMU3', slots: 5});
       if (adapter === 'creality-k2' && w.camera.mode === 'none' && w.relay) w.camera.mode = 'relay';
     } catch (e) { w.error = e.message; }

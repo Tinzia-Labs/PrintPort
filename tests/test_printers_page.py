@@ -296,28 +296,6 @@ class AmbiguousSlotMappingTests(unittest.TestCase):
                                'fallback': '/static/hardware/manufacturer/creality-k1-max.webp', 'none': None})
         self.assertIn('Photo: Creality, AGPL-3.0', tooltip)    # the full credit, also when the thumbnail truncates it
 
-    def test_the_wizard_follows_the_k2_model_the_printer_reports(self):
-        out = run_printers_module("""
-  const brand = {models: ['K2 Combo', 'K2 Pro Combo', 'K2 Plus Combo']};
-  const after = (d, model = 'K2 Combo') => { const w = {brand, model}; m.followDetected(w, d); return w.model; };
-  console.log(JSON.stringify({
-    plus: after({adapter: 'creality-k2', model: 'K2 Plus', model_verified: true}),     // direct detection
-    pro: after({adapter: 'creality-k2', model: 'K2 Pro', model_verified: true}),       // picked from discovery
-    base: after({adapter: 'creality-k2', model: 'K2', model_verified: true}, 'K2 Plus Combo'),
-    // build volume unreadable: "K2" is only the family label, so the operator's Plus stays selected
-    unverified: after({adapter: 'creality-k2', model: 'K2', model_verified: false}, 'K2 Plus Combo'),
-    unlisted: after({adapter: 'creality-k2', model: 'K2 SE', model_verified: true}, 'K2 Pro Combo'),
-    other: after({adapter: 'moonraker', model: 'K2 Plus', model_verified: true}, 'K2 Pro Combo'),
-    // the operator picked K2 Pro Combo from the list (before, during or after detection): detection never replaces it
-    chosen: (() => { const w = {brand, model: 'K2 Pro Combo', modelChosen: true}; m.followDetected(w, {adapter: 'creality-k2', model: 'K2 Plus', model_verified: true}); return w.model; })(),
-    // discovery reports the family only: nothing to follow
-    discovered: after({adapter: 'creality-k2', model: 'K2', model_verified: false}, 'K2 Pro Combo'),
-    none: after(null, 'K2 Pro Combo')}));""")
-        self.assertEqual(out, {'plus': 'K2 Plus Combo', 'pro': 'K2 Pro Combo', 'base': 'K2 Combo',
-                               'unverified': 'K2 Plus Combo', 'unlisted': 'K2 Pro Combo',
-                               'chosen': 'K2 Pro Combo', 'discovered': 'K2 Pro Combo',
-                               'other': 'K2 Pro Combo', 'none': 'K2 Pro Combo'})
-
 
 if __name__ == '__main__':
     unittest.main()
