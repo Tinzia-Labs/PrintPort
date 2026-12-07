@@ -141,7 +141,7 @@ async def detect_printer(body: DetectIn, request: Request) -> dict:
         found = await adapters.detect(address, client)
         try:
             adapter = adapters.make_adapter(found['adapter'], address, client, found.get('hostname') or 'detect')
-            if hasattr(adapter, 'model_lookup'):   # the model was just looked up: the unit inspection does not repeat it
+            if hasattr(adapter, 'model_lookup'):   # the unit inspection does not need the model: no settings read
                 adapter.model_lookup = False
             obs = await asyncio.wait_for(adapter.observe(), 20)
             found['units'] = _unit_summary(obs.get('feeders') or [])

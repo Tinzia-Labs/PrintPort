@@ -90,34 +90,29 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             found = await adapters.detect('http://192.0.2.11:7125', client)
         self.assertEqual((found['adapter'], found['feeders']), ('moonraker', ['happy-hare']))
 
-    async def test_detect_names_the_exact_k2_model_from_its_build_volume(self):
-        for x, model in ((262.0, 'K2'), (302.0, 'K2 Pro'), (352.0, 'K2 Plus')):
-            def handler(request, x=x):
+    async def test_the_k2_model_comes_from_its_build_volume_band(self):
+        def settings(x):
+            def handler(request):
                 if request.url.path == '/printer/objects/query' and 'configfile' in request.url.params:
                     return httpx.Response(200, json={'result': {'status': {'configfile': {'settings': {
                         'stepper_x': {'position_max': x}}}}}})
                 return fake_moonraker(K2_OBJECTS).handle_request(request)
-            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-                found = await adapters.detect('http://192.0.2.10:7125', client)
-            self.assertEqual((found['adapter'], found['model'], found['model_verified']), ('creality-k2', model, True))
+            return httpx.MockTransport(handler)
+        for x, model in ((262.0, 'K2'), (302.0, 'K2 Pro'), (352.0, 'K2 Plus')):
+            async with httpx.AsyncClient(transport=settings(x)) as client:
+                self.assertEqual(await adapters.creality_k2_model('http://192.0.2.10:7125', client), model)
+        async def slow(request):
+            await asyncio.sleep(30)
+        with unittest.mock.patch.object(adapters, 'K2_MODEL_TIMEOUT', 0.05):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(slow)) as client:     # slow settings: bounded
+                self.assertIsNone(await adapters.creality_k2_model('http://192.0.2.10:7125', client))
         seen = []
         def counting(request):
             seen.append(request.url.params.get('configfile'))
-            return handler(request)
-        async with httpx.AsyncClient(transport=httpx.MockTransport(counting)) as client:   # discovery: family only
-            found = await adapters.detect('http://192.0.2.10:7125', client, variant=False)
-        self.assertEqual((found['model'], found['model_verified'], seen.count('settings')), ('K2', False, 0))
-        async def slow(request):
-            if request.url.path == '/printer/objects/query' and 'configfile' in request.url.params:
-                await asyncio.sleep(30)
-            return fake_moonraker(K2_OBJECTS).handle_request(request)
-        with unittest.mock.patch.object(adapters, 'K2_MODEL_TIMEOUT', 0.05):
-            async with httpx.AsyncClient(transport=httpx.MockTransport(slow)) as client:     # slow settings: bounded
-                found = await adapters.detect('http://192.0.2.10:7125', client)
-        self.assertEqual((found['model'], found['model_verified']), ('K2', False))
-        async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS)) as client:   # configuration unreadable
+            return settings(352.0).handle_request(request)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(counting)) as client:   # detection: family only
             found = await adapters.detect('http://192.0.2.10:7125', client)
-            self.assertEqual((found['model'], found['model_verified']), ('K2', False))   # family label, not a verdict
+        self.assertEqual((found['adapter'], found['model'], seen.count('settings')), ('creality-k2', 'K2', 0))
 
     @unittest.mock.patch.object(adapters.CrealityStatusClient, 'observation', new=unittest.mock.AsyncMock(side_effect=OSError('no status socket in tests')))
     async def test_printers_added_earlier_report_their_exact_model_on_every_observation(self):
@@ -141,10 +136,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'detect')
             adapter.model_lookup = False
             await adapter.observe()
-        self.assertEqual(seen.count('settings'), 0)                                         # no second lookup
+        self.assertEqual(seen.count('settings'), 0)                                         # no settings read
 
     @unittest.mock.patch.object(adapters.CrealityStatusClient, 'observation', new=unittest.mock.AsyncMock(side_effect=OSError('no status socket in tests')))
-    async def test_a_build_volume_that_names_no_model_is_not_guessed_and_does_not_break_detection(self):
+    async def test_a_build_volume_that_names_no_model_is_not_guessed_and_keeps_telemetry(self):
         for bad in ('-1', 'nan', 'inf', 0, 'not a number', 100.0, 280.0, 330.0, 500.0):   # incl. between and outside the bands
             def handler(request, bad=bad):
                 if request.url.path == '/printer/objects/query' and 'configfile' in request.url.params:
@@ -152,8 +147,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                         'stepper_x': {'position_max': bad}}}}}})
                 return fake_moonraker(K2_OBJECTS).handle_request(request)
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-                found = await adapters.detect('http://192.0.2.10:7125', client)
-                self.assertEqual((found['model'], found['model_verified']), ('K2', False), bad)
+                self.assertIsNone(await adapters.creality_k2_model('http://192.0.2.10:7125', client), bad)
                 adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'p1')
                 observed = await adapter.observe()        # telemetry still arrives
                 self.assertIsNone(observed['printer']['detected_model'], bad)

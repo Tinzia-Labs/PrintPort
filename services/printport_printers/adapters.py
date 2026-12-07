@@ -169,9 +169,7 @@ async def moonraker_objects(base: str, client: httpx.AsyncClient) -> list[str]:
     return [o for o in objs if isinstance(o, str)]
 
 
-# Creality K2 family by build volume: the printer's own X travel (Klipper stepper_x position_max, mm). Creality builds
-# the K2 at 260 mm, the K2 Pro at 300 mm and the K2 Plus at 350 mm; thresholds sit between them.
-# X travel (stepper_x position_max, mm) of each K2 model: 260, 300 and 350 mm build volumes plus a few mm of
+# Creality K2 model from the printer's own X travel (stepper_x position_max, mm) of each K2 model: 260, 300 and 350 mm build volumes plus a few mm of
 # overtravel. A value outside every band names no model and is left unknown rather than rounded to the nearest one.
 K2_MODEL_TIMEOUT = 3.0   # seconds for the optional model lookup
 K2_MODELS = ((255.0, 275.0, 'K2'), (295.0, 315.0, 'K2 Pro'), (345.0, 365.0, 'K2 Plus'))
@@ -179,7 +177,7 @@ K2_MODELS = ((255.0, 275.0, 'K2'), (295.0, 315.0, 'K2 Pro'), (345.0, 365.0, 'K2 
 
 async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str | None:
     """K2, K2 Pro or K2 Plus from the printer configuration (read-only); None when it cannot be read."""
-    try:   # optional enrichment: bounded, so a slow settings answer never holds up detection or telemetry
+    try:   # optional enrichment: bounded, so a slow settings answer never holds up telemetry
         r = await asyncio.wait_for(client.get(f'{base}/printer/objects/query', params={'configfile': 'settings'}), K2_MODEL_TIMEOUT)
         x = float(r.json()['result']['status']['configfile']['settings']['stepper_x']['position_max'])
     except Exception:
@@ -189,9 +187,8 @@ async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str | None:
     return next((model for low, high, model in K2_MODELS if low <= x <= high), None)
 
 
-async def detect(base_url: str, client: httpx.AsyncClient, variant: bool = True) -> dict:
-    """Identify a Moonraker printer at `base_url` using read-only queries. variant=False skips the K2 model lookup
-    (network discovery: the family is enough there, and the printer reports its model once it is added)."""
+async def detect(base_url: str, client: httpx.AsyncClient) -> dict:
+    """Identify a Moonraker printer at `base_url` using read-only queries."""
     mr = MoonrakerClient(base_url, client)
     info = (await client.get(f'{mr.base_url}/printer/info')).json().get('result', {})
     objects = await moonraker_objects(mr.base_url, client)
@@ -200,12 +197,10 @@ async def detect(base_url: str, client: httpx.AsyncClient, variant: bool = True)
     caps = dict(REGISTRY[kind].capabilities)
     caps['chamber_sensor'] = 'temperature_sensor chamber_temp' in objects
     hostname = info.get('hostname') if isinstance(info.get('hostname'), str) else None
-    model = await creality_k2_model(mr.base_url, client) if kind == 'creality-k2' and variant else None
     return {'adapter': kind, 'transport': 'moonraker', 'feeders': feeders, 'capabilities': caps,
             'support': REGISTRY[kind].support, 'hostname': hostname,
             'manufacturer': 'Creality' if kind == 'creality-k2' else None,
-            # 'K2' is the family label when the variant cannot be read; model_verified says the build volume named it
-            'model': (model or 'K2') if kind == 'creality-k2' else None, 'model_verified': model is not None,
+            'model': 'K2' if kind == 'creality-k2' else None,
             'sensors': sensors_from_objects(objects),
             'firmware': info.get('software_version') if isinstance(info.get('software_version'), str) else None}
 
@@ -312,7 +307,7 @@ class CrealityK2Adapter:
         self.printer_id = printer_id
         self.config = config or {}
         self.detected_model: str | None = None   # read once from the printer configuration, for printers added earlier too
-        self.model_lookup = True   # off for a one-off inspection whose caller already looked the model up
+        self.model_lookup = True   # off for a one-off inspection that does not need the model
 
     async def observe(self) -> dict:
         obs = await self.moonraker.observation()
