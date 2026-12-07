@@ -44,6 +44,19 @@ ALLOWED_LICENSES = {'CC0-1.0', 'PDM-1.0', 'CC-BY-2.0', 'CC-BY-3.0', 'CC-BY-4.0',
                     # A manufacturer's own product image, published by that manufacturer under the AGPL in its
                     # open-source slicer (the source file and commit are recorded in the catalogue and SOURCES.md).
                     'AGPL-3.0-only'}
+# Licences accepted only for a manufacturer's own publication: the file sits under manufacturer/ and the credit links
+# the manufacturer's source file at a pinned commit. A community image under such a licence is never offered.
+MANUFACTURER_ONLY_LICENSES = {'AGPL-3.0-only'}
+PINNED_SOURCE = re.compile(r'https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/blob/[0-9a-f]{40}/\S+')
+
+
+def _licensed(e: dict) -> bool:
+    credit = e.get('credit') or {}
+    if credit.get('license') not in ALLOWED_LICENSES:      # never ship an image without a redistributable licence
+        return False
+    if credit.get('license') in MANUFACTURER_ONLY_LICENSES:
+        return str(e.get('file', '')).startswith('manufacturer/') and bool(PINNED_SOURCE.fullmatch(str(credit.get('source', ''))))
+    return True
 
 
 @lru_cache(maxsize=1)
@@ -56,10 +69,8 @@ def catalog() -> tuple[dict, ...]:
         return ()
     out = []
     for e in entries:
-        credit = e.get('credit') or {}
-        if credit.get('license') not in ALLOWED_LICENSES:      # never ship an image without a redistributable licence
-            continue
-        out.append(e)
+        if _licensed(e):
+            out.append(e)
     return tuple(out)
 
 

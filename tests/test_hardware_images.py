@@ -63,6 +63,27 @@ class CatalogTests(unittest.TestCase):
             self.assertNotIn('x/unlicensed', [e['id'] for e in api_hardware.catalog()])
         api_hardware.catalog.cache_clear()
 
+    def test_agpl_is_accepted_only_for_a_manufacturers_own_pinned_publication(self):
+        good = json.loads((STATIC / 'catalog.json').read_text())
+        k2 = next(e for e in good['images'] if e['id'] == 'manufacturer/creality-k2')
+        agpl = lambda **kw: {**k2, **kw, 'credit': {**k2['credit'], **kw.pop('credit', {})}}
+        bad = {'images': good['images'] + [
+            agpl(id='x/community-agpl', file='community/creality-k2.webp'),                       # not the manufacturer's
+            agpl(id='x/unpinned', credit={'source': 'https://github.com/CrealityOfficial/CrealityPrint/blob/main/x.png'}),
+            agpl(id='x/elsewhere', credit={'source': 'https://example.com/k2.png'})]}
+        with unittest.mock.patch.object(Path, 'read_text', return_value=json.dumps(bad)):
+            api_hardware.catalog.cache_clear()
+            ids = [e['id'] for e in api_hardware.catalog()]
+        api_hardware.catalog.cache_clear()
+        self.assertIn('manufacturer/creality-k2', ids)
+        self.assertFalse({'x/community-agpl', 'x/unpinned', 'x/elsewhere'} & set(ids))
+        # and every AGPL entry shipped has its original and provenance record, whatever its path
+        tools = Path('tools/hardware-images')
+        recorded = {e['bundled'] for e in json.loads((tools / 'sources.json').read_text())['images']}
+        for e in good['images']:
+            if e['credit']['license'] in api_hardware.MANUFACTURER_ONLY_LICENSES:
+                self.assertIn(e['file'], recorded, e['id'])
+
     def test_model_matching(self):
         m = lambda kind, text: (api_hardware.match(kind, text) or {}).get('id')
         self.assertEqual(m('printer', 'Bambu Lab X1 Carbon'), 'community/bambu-x1c-ams')
