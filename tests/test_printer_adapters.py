@@ -119,6 +119,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             found = await adapters.detect('http://192.0.2.10:7125', client)
             self.assertEqual((found['model'], found['model_verified']), ('K2', False))   # family label, not a verdict
 
+    @unittest.mock.patch.object(adapters.CrealityStatusClient, 'observation', new=unittest.mock.AsyncMock(side_effect=OSError('no status socket in tests')))
     async def test_printers_added_earlier_report_their_exact_model_on_every_observation(self):
         # A K2 Plus registered under the wizard's old default "K2 Combo": its live data still names it a K2 Plus.
         def handler(request):
@@ -142,6 +143,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             await adapter.observe()
         self.assertEqual(seen.count('settings'), 0)                                         # no second lookup
 
+    @unittest.mock.patch.object(adapters.CrealityStatusClient, 'observation', new=unittest.mock.AsyncMock(side_effect=OSError('no status socket in tests')))
     async def test_a_build_volume_that_names_no_model_is_not_guessed_and_does_not_break_detection(self):
         for bad in ('-1', 'nan', 'inf', 0, 'not a number', 100.0, 280.0, 330.0, 500.0):   # incl. between and outside the bands
             def handler(request, bad=bad):
