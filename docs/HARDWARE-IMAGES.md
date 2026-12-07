@@ -48,11 +48,14 @@ an AMS or CFS on top of the printer).
 
 Printport bundles only images whose licence allows redistribution: community photos under public domain,
 CC0, CC BY or CC BY-SA licences, and manufacturer photos with the manufacturer's written permission or when the
-manufacturer publishes them under an open licence itself (Creality's K1 and K2 product images, from its AGPL-3.0
-slicer Creality Print). A printer whose model has a bundled photo shows it automatically; a Creality K2 is told
-apart from a K2 Pro or K2 Plus by the build volume it reports when it is added. The
-credit (author and licence) is shown with the photo and listed in `SOURCES.md`. Bundled images are separate works;
-the AGPL licence of Printport does not apply to them. Product names and logos are trademarks of their owners.
+manufacturer publishes them under an open licence itself: Creality's product images from its AGPL-3.0 slicer
+Creality Print and Bambu Lab's from its AGPL-3.0 slicer Bambu Studio. The original files, their pinned source
+commits and the conversion are kept in `tools/hardware-images`. A printer whose model has a bundled photo shows it
+automatically, also a printer added before this release: a Creality K2 is told apart from a K2 Pro or K2 Plus by the
+build volume it reports on every connection. Models without a suitably licensed photo (for example the Creality
+CFS, the Prusa CORE One or Anycubic printers) keep the illustration. The
+credit (author and licence) is shown with the photo and listed in `SOURCES.md`. Bundled images are separate works,
+each under its own licence (also where that licence is the AGPL). Product names and logos are trademarks of their owners.
 
 Contributions of suitable photos are welcome. The step-by-step guide, with the photo requirements, licences,
 metadata removal and slot anchors, is [HARDWARE-IMAGE-CONTRIBUTION.md](HARDWARE-IMAGE-CONTRIBUTION.md); the rules

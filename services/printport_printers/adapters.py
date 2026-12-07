@@ -173,13 +173,13 @@ async def moonraker_objects(base: str, client: httpx.AsyncClient) -> list[str]:
 K2_MODELS = ((330.0, 'K2 Plus'), (285.0, 'K2 Pro'), (0.0, 'K2'))
 
 
-async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str:
-    """K2, K2 Pro or K2 Plus from the printer configuration (read-only); 'K2' when it cannot be read."""
+async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str | None:
+    """K2, K2 Pro or K2 Plus from the printer configuration (read-only); None when it cannot be read."""
     try:
         r = await client.get(f'{base}/printer/objects/query', params={'configfile': 'settings'})
         x = float(r.json()['result']['status']['configfile']['settings']['stepper_x']['position_max'])
     except Exception:
-        return 'K2'
+        return None
     return next(model for limit, model in K2_MODELS if x >= limit)
 
 
@@ -196,7 +196,7 @@ async def detect(base_url: str, client: httpx.AsyncClient) -> dict:
     return {'adapter': kind, 'transport': 'moonraker', 'feeders': feeders, 'capabilities': caps,
             'support': REGISTRY[kind].support, 'hostname': hostname,
             'manufacturer': 'Creality' if kind == 'creality-k2' else None,
-            'model': await creality_k2_model(mr.base_url, client) if kind == 'creality-k2' else None,
+            'model': (await creality_k2_model(mr.base_url, client) or 'K2') if kind == 'creality-k2' else None,
             'sensors': sensors_from_objects(objects),
             'firmware': info.get('software_version') if isinstance(info.get('software_version'), str) else None}
 
@@ -302,9 +302,12 @@ class CrealityK2Adapter:
         self.status = CrealityStatusClient(base_url)
         self.printer_id = printer_id
         self.config = config or {}
+        self.detected_model: str | None = None   # read once from the printer configuration, for printers added earlier too
 
     async def observe(self) -> dict:
         obs = await self.moonraker.observation()
+        if self.detected_model is None:
+            self.detected_model = await creality_k2_model(self.moonraker.base_url, self.moonraker.client)
         jobs = await self.moonraker.history(limit=50)
         creality, creality_error, creality_at = {}, None, None
         try:
@@ -322,6 +325,7 @@ class CrealityK2Adapter:
             'printer': {'state': (obs.get('info') or {}).get('state'), 'print_status': stats.get('state'),
                         'job': stats.get('filename') or None, 'progress': _num(display.get('progress')),
                         'firmware': creality.get('firmware_version'), 'model_code': creality.get('model_code'),
+                        'detected_model': self.detected_model,
                         'hostname': hostname, 'creality_error': creality_error},
             'temperatures': obs.get('temperatures') or cfs_temperatures({}),
             'feeders': (cu := feeders.creality_units(box, self.printer_id) if box else []) + declared_units(self.config, taken=cu),

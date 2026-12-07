@@ -584,6 +584,9 @@ async def _native_dashboard(printer_id: str | None = None) -> dict | None:
                             {r['label'] for r in rows if r['reassignment_needed']})
     data['printer']['light'] = svc.light_info(printer)
     data['printer']['display_name'] = printer.get('name')
+    # The model the printer reports about itself (a K2, K2 Pro or K2 Plus from its build volume) picks the stock photo
+    # also for printers registered before detection could tell them apart.
+    data['printer']['detected_model'] = ((obs or {}).get('printer') or {}).get('detected_model')
     data['printer']['adapter'] = printer.get('adapter')
     # Filament-unit environment per unit (status, last update, alerts); the chamber stays in `temperatures`.
     await svc.environment.load()

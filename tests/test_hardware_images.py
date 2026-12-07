@@ -40,6 +40,20 @@ class CatalogTests(unittest.TestCase):
         on_disk = {str(p.relative_to(STATIC)) for p in STATIC.rglob('*') if p.suffix in ('.webp', '.jpg', '.png')}
         self.assertEqual(on_disk, {e['file'] for e in raw}, 'no image file without a catalogue entry and licence')
 
+    def test_manufacturer_images_keep_their_original_and_provenance(self):
+        import hashlib
+        tools = Path('tools/hardware-images')
+        sources = {e['bundled']: e for e in json.loads((tools / 'sources.json').read_text())['images']}
+        raw = json.loads((STATIC / 'catalog.json').read_text())['images']
+        for e in raw:
+            if not e['file'].startswith('manufacturer/') and e['id'] != 'community/prusa-mini-plus':
+                continue
+            s = sources[e['file']]
+            self.assertEqual(s['licence'], e['credit']['license'], e['id'])
+            self.assertIn(s['commit'] or 'commons.wikimedia.org', e['credit']['source'], 'credit links the pinned source')
+            if s['original']:      # stored byte-for-byte, so the conversion can be repeated and checked
+                self.assertEqual(hashlib.sha256((tools / s['original']).read_bytes()).hexdigest(), s['sha256'], e['id'])
+
     def test_unlicensed_entries_are_never_served(self):
         api_hardware.catalog.cache_clear()
         good = json.loads((STATIC / 'catalog.json').read_text())
@@ -53,7 +67,6 @@ class CatalogTests(unittest.TestCase):
         m = lambda kind, text: (api_hardware.match(kind, text) or {}).get('id')
         self.assertEqual(m('printer', 'Bambu Lab X1 Carbon'), 'community/bambu-x1c-ams')
         self.assertEqual(m('printer', 'X1C'), 'community/bambu-x1c-ams')
-        self.assertIsNone(m('printer', 'Bambu Lab X1E'))
         self.assertEqual(m('printer', 'Creality K1C'), 'community/creality-k1c')
         # Creality's own product images (AGPL-3.0, Creality Print): each model gets its own photo, never a sibling's.
         self.assertEqual(m('printer', 'Creality K1 Max'), 'manufacturer/creality-k1-max')
@@ -68,6 +81,15 @@ class CatalogTests(unittest.TestCase):
         self.assertIsNone(m('printer', 'Creality K2 SE'))                    # no photo of the SE: illustration
         self.assertEqual(m('printer', 'Ender-3 V3 (Klipper)'), 'manufacturer/creality-ender-3-v3')
         self.assertIsNone(m('printer', 'Creality Ender-3 V3 KE'))           # a different printer
+        self.assertEqual(m('printer', 'Bambu Lab P1S'), 'manufacturer/bambu-p1s')
+        self.assertEqual(m('printer', 'Bambu Lab A1 mini'), 'manufacturer/bambu-a1-mini')
+        self.assertEqual(m('printer', 'Bambu Lab A1'), 'manufacturer/bambu-a1')
+        self.assertEqual(m('printer', 'Bambu Lab X1E'), 'manufacturer/bambu-x1e')
+        self.assertEqual(m('printer', 'Bambu Lab H2D'), 'manufacturer/bambu-h2d')
+        self.assertIsNone(m('printer', 'Bambu Lab H2D Pro'))                # not the photographed model
+        self.assertEqual(m('unit', 'bambu-ams-ht'), 'manufacturer/bambu-ams-ht')
+        self.assertEqual(m('printer', 'Prusa MINI+'), 'community/prusa-mini-plus')
+        self.assertIsNone(m('printer', 'Prusa CORE One'))                   # no suitable licensed photo yet
         self.assertEqual(m('printer', 'Original Prusa MK4'), 'community/prusa-mk4')
         self.assertIsNone(m('unit', 'creality-cfs'))                       # no redistributable CFS photo yet
         self.assertEqual(m('printer', 'Voron 2.4'), 'community/voron-2-4')
@@ -75,7 +97,7 @@ class CatalogTests(unittest.TestCase):
         self.assertIsNone(m('printer', 'Voron Trident'))                    # not the photographed model
         self.assertIsNone(m('printer', 'Voron 0.2'))
         self.assertEqual(m('unit', 'bambu-ams'), 'community/bambu-ams')
-        self.assertIsNone(m('unit', 'bambu-ams-ht'))                        # the HT is a different unit
+        self.assertNotEqual(m('unit', 'bambu-ams-ht'), 'community/bambu-ams')  # the HT is a different unit
         self.assertIsNone(m('printer', ''))
 
 

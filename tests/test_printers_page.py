@@ -264,5 +264,28 @@ class AmbiguousSlotMappingTests(unittest.TestCase):
         self.assertEqual(out, {'text': 'Photo: A. Photographer, CC BY 4.0', 'href': 'https://example.org/k2'})
 
 
+    def test_existing_printer_gets_the_photo_of_the_model_it_reports(self):
+        catalog = Path('services/printport/static/hardware/catalog.json').read_text()
+        out = run_printers_module("""
+  const made = [];
+  const h = (tag, attrs = {}, ...kids) => { const n = {tag, attrs, kids, classList: {add() {}}, setAttribute() {},
+    append(...k) { kids.push(...k); }, querySelector() { return null; }, style: {}}; made.push(n); return n; };
+  const cat = JSON.parse(%s).images.map(e => ({...e, url: '/static/hardware/' + e.file}));
+  globalThis.fetch = async () => ({ok: true, json: async () => ({selections: {}, catalog: cat})});
+  import('./hwphoto.js').then(async hw => {
+    await hw.loadHardwareImages(true);
+    const src = p => { made.length = 0; m.printerPhoto(p, 'pc-photo', h); return made.find(n => n.tag === 'img')?.attrs.src || null; };
+    console.log(JSON.stringify({
+      stored: src({id: 'a', name: 'K2-E0B2', model: 'K2 Combo', adapter: 'creality-k2'}),
+      reported: src({id: 'b', name: 'K2-0001', model: 'K2 Combo', adapter: 'creality-k2', detected_model: 'K2 Plus'}),
+      detail: src({id: 'c', name: 'K2-0002', model: 'K2 Combo', adapter: 'creality-k2',
+                   live: {observation: {printer: {detected_model: 'K2 Pro'}}}}),
+      none: src({id: 'd', name: 'Shop printer', model: null, adapter: 'moonraker'})}));
+  });""" % json.dumps(catalog))
+        self.assertEqual(out, {'stored': '/static/hardware/manufacturer/creality-k2.webp',
+                               'reported': '/static/hardware/manufacturer/creality-k2-plus.webp',
+                               'detail': '/static/hardware/manufacturer/creality-k2-pro.webp', 'none': None})
+
+
 if __name__ == '__main__':
     unittest.main()

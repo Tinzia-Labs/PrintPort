@@ -102,6 +102,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS)) as client:   # configuration unreadable
             self.assertEqual((await adapters.detect('http://192.0.2.10:7125', client))['model'], 'K2')
 
+    async def test_printers_added_earlier_report_their_exact_model_on_every_observation(self):
+        # A K2 Plus registered under the wizard's old default "K2 Combo": its live data still names it a K2 Plus.
+        def handler(request):
+            if request.url.path == '/printer/objects/query' and 'configfile' in request.url.params:
+                return httpx.Response(200, json={'result': {'status': {'configfile': {'settings': {
+                    'stepper_x': {'position_max': 352.0}}}}}})
+            return fake_moonraker(K2_OBJECTS).handle_request(request)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'p1')
+            self.assertEqual((await adapter.observe())['printer']['detected_model'], 'K2 Plus')
+        async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS)) as client:   # unreadable: no guess
+            adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'p1')
+            self.assertIsNone((await adapter.observe())['printer']['detected_model'])
+
     async def test_creality_observation_and_idempotent_ingestion(self):
         seen = []
         async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS, seen=seen)) as client:
