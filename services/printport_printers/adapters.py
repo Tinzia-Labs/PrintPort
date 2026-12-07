@@ -180,7 +180,9 @@ async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str | None:
         x = float(r.json()['result']['status']['configfile']['settings']['stepper_x']['position_max'])
     except Exception:
         return None
-    return next(model for limit, model in K2_MODELS if x >= limit)
+    if not math.isfinite(x) or x <= 0:   # a value that names no build volume ("-1", "nan", "inf")
+        return None
+    return next((model for limit, model in K2_MODELS if x >= limit), None)
 
 
 async def detect(base_url: str, client: httpx.AsyncClient) -> dict:

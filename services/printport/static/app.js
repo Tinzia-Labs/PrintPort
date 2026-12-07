@@ -256,7 +256,7 @@ function renderPrinter() {
   const cfsUnit = (d.units || []).find(u => u.kind === 'creality-cfs');
   const cfsColors = cfsUnit ? (cfsUnit.slots || []).map(l => (d.slots || []).find(s => s.label === l)).map(s => s && s.view?.status !== 'unloaded' ? safeHex(s.color) : null) : null;
   const activeSlot = (d.slots || []).find(s => s.label === d.active_filament_slot);
-  const pkey = printerKey(p), ptext = `${p.display_name || ''} ${p.model || ''} ${p.detected_model || ''}`.trim();
+  const pkey = printerKey(p), ptext = [p.detected_model, `${p.display_name || ''} ${p.model || ''}`];   // the reported model decides first
   const pic = pictureFor(pkey, 'printer', ptext);
   const photoBox = $('printer-photo');
   photoBox.classList.toggle('has-photo', !!pic);

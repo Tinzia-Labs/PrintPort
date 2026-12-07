@@ -102,6 +102,48 @@ class CatalogTests(unittest.TestCase):
 
 
 
+class ConvertTests(unittest.TestCase):
+    """tools/hardware-images/convert.py: trims to the product, keeps pixels only, never upscales."""
+
+    @staticmethod
+    def convert(src, out, *args):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('hw_convert', Path('tools/hardware-images/convert.py'))
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        return mod.convert(src, out, *args)
+
+    def source(self, tmp):
+        from PIL import ImageCms
+        im = Image.new('RGBA', (100, 80), (0, 0, 0, 0))
+        im.paste((200, 30, 30, 255), (20, 10, 50, 40))          # the product: 30 x 30 at (20, 10)
+        im.putpixel((90, 70), (255, 255, 255, 5))                 # faint haze below the alpha threshold
+        exif = Image.Exif(); exif[0x010F] = 'Camera maker'; exif[0x0131] = 'Editor'
+        src = Path(tmp, 'src.png')
+        im.save(src, icc_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes(), exif=exif)
+        return src
+
+    def test_trims_to_the_product_plus_padding_and_keeps_pixels_only(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = self.source(tmp), Path(tmp, 'out.webp')
+            self.assertIn('icc_profile', Image.open(src).info)       # the source really carries metadata
+            self.assertEqual(self.convert(str(src), str(out), 6, 92), (42, 42))   # haze ignored, 6 px each side
+            res = Image.open(out)
+            self.assertEqual((res.format, res.size, res.mode), ('WEBP', (42, 42), 'RGBA'))
+            for key in ('exif', 'icc_profile', 'xmp'):
+                self.assertNotIn(key, res.info)
+            self.assertEqual(res.getpixel((0, 0))[3], 0)             # padding stays transparent
+            self.assertGreater(res.getpixel((21, 21))[3], 250)       # the product stays opaque
+
+    def test_padding_is_clamped_to_the_source_and_never_upscales(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = self.source(tmp), Path(tmp, 'out.webp')
+            self.assertEqual(self.convert(str(src), str(out), 40), (90, 80))    # (0, 0)-(90, 80): clamped at three edges
+            w, h = Image.open(out).size
+            self.assertLessEqual((w, h), (100, 80))
+
+
 class ApiTests(ProductEnv):
     T = 'printer:test-printer'
 

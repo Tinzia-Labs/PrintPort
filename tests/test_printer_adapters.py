@@ -116,6 +116,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'p1')
             self.assertIsNone((await adapter.observe())['printer']['detected_model'])
 
+    async def test_a_build_volume_that_names_no_model_is_not_guessed_and_does_not_break_detection(self):
+        for bad in ('-1', 'nan', 'inf', 0, 'not a number'):
+            def handler(request, bad=bad):
+                if request.url.path == '/printer/objects/query' and 'configfile' in request.url.params:
+                    return httpx.Response(200, json={'result': {'status': {'configfile': {'settings': {
+                        'stepper_x': {'position_max': bad}}}}}})
+                return fake_moonraker(K2_OBJECTS).handle_request(request)
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                self.assertEqual((await adapters.detect('http://192.0.2.10:7125', client))['model'], 'K2', bad)
+                adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'p1')
+                observed = await adapter.observe()        # telemetry still arrives
+                self.assertIsNone(observed['printer']['detected_model'], bad)
+                self.assertIn('state', observed['printer'])
+
     async def test_creality_observation_and_idempotent_ingestion(self):
         seen = []
         async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS, seen=seen)) as client:

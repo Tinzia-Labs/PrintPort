@@ -33,8 +33,11 @@ const hasCFS = p => (Array.isArray(p.feeders) ? p.feeders : []).some(f => f?.kin
 const safeId = v => String(v || 'default').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
 export const printerPictureKey = p => 'printer:' + safeId(p.id);
 export const unitPictureKey = (p, unit) => `unit:${safeId(p.id)}:${unit.unit_index}`;
-// Name, stored model and the model the printer reports (live), so printers added before detection match too.
-const printerText = p => `${p.name || ''} ${p.model || ''} ${p.detected_model || p.live?.observation?.printer?.detected_model || ''}`.trim();
+// The model the printer reports (live) first, then the stored name and model: printers added before detection match,
+// and a stale stored model never overrides what the printer reports.
+const printerText = p => [p.detected_model || p.live?.observation?.printer?.detected_model, `${p.name || ''} ${p.model || ''}`];
+/** The printer's own build volume names the exact K2 model; the wizard follows it when the brand lists that Combo. */
+export function followDetected(w, d) { if (d?.adapter === 'creality-k2' && d.model) w.model = (w.brand?.models || []).find(m => m === `${d.model} Combo`) || w.model; }
 /** The printer's picture (uploaded or library), else the model illustration. Same selection the dashboard shows. */
 export function printerPhoto(p, cls, h) {
   const pic = pictureFor(printerPictureKey(p), 'printer', printerText(p));
@@ -383,8 +386,6 @@ export function initPrintersPage(ctx) {
     w.busy = false; renderWizard();
     if (w.detected) setTimeout(() => { st.wizard.step = 4; renderWizard(); }, 0);
   }
-  // The printer's own build volume names the exact K2 model; the wizard follows it rather than the default choice.
-  function followDetected(w, d) { if (d?.adapter === 'creality-k2' && d.model) w.model = (w.brand?.models || []).find(m => m === `${d.model} Combo`) || w.model; }
   async function add() {
     const w = st.wizard, d = w.detected;
     w.busy = 'add'; w.error = ''; renderWizard();

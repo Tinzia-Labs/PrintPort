@@ -280,11 +280,34 @@ class AmbiguousSlotMappingTests(unittest.TestCase):
       reported: src({id: 'b', name: 'K2-0001', model: 'K2 Combo', adapter: 'creality-k2', detected_model: 'K2 Plus'}),
       detail: src({id: 'c', name: 'K2-0002', model: 'K2 Combo', adapter: 'creality-k2',
                    live: {observation: {printer: {detected_model: 'K2 Pro'}}}}),
-      none: src({id: 'd', name: 'Shop printer', model: null, adapter: 'moonraker'})}));
+      // stored as a K2 Plus Combo but the printer reports a K2: what the printer reports decides
+      stale: src({id: 'e', name: 'K2-0003', model: 'K2 Plus Combo', adapter: 'creality-k2', detected_model: 'K2'}),
+      // a reported model with no photo falls back to the stored name and model
+      fallback: src({id: 'f', name: 'Bench', model: 'K1 Max', adapter: 'moonraker', detected_model: 'Unknown 9'}),
+      none: src({id: 'd', name: 'Shop printer', model: null, adapter: 'moonraker'}),
+      credit_tooltip: (made.length = 0, m.printerPhoto({id: 'g', model: 'K2 Combo'}, 'pc-photo', h),
+                       made.find(n => n.tag === 'a')?.attrs.title || '')}));
   });""" % json.dumps(catalog))
+        tooltip = out.pop('credit_tooltip')
         self.assertEqual(out, {'stored': '/static/hardware/manufacturer/creality-k2.webp',
                                'reported': '/static/hardware/manufacturer/creality-k2-plus.webp',
-                               'detail': '/static/hardware/manufacturer/creality-k2-pro.webp', 'none': None})
+                               'detail': '/static/hardware/manufacturer/creality-k2-pro.webp',
+                               'stale': '/static/hardware/manufacturer/creality-k2.webp',
+                               'fallback': '/static/hardware/manufacturer/creality-k1-max.webp', 'none': None})
+        self.assertIn('Photo: Creality, AGPL-3.0', tooltip)    # the full credit, also when the thumbnail truncates it
+
+    def test_the_wizard_follows_the_k2_model_the_printer_reports(self):
+        out = run_printers_module("""
+  const brand = {models: ['K2 Combo', 'K2 Pro Combo', 'K2 Plus Combo']};
+  const after = (d, model = 'K2 Combo') => { const w = {brand, model}; m.followDetected(w, d); return w.model; };
+  console.log(JSON.stringify({
+    plus: after({adapter: 'creality-k2', model: 'K2 Plus'}),            // direct detection
+    pro: after({adapter: 'creality-k2', model: 'K2 Pro'}),              // picked from discovery
+    unlisted: after({adapter: 'creality-k2', model: 'K2 SE'}, 'K2 Pro Combo'),
+    other: after({adapter: 'moonraker', model: 'K2 Plus'}, 'K2 Pro Combo'),
+    none: after(null, 'K2 Pro Combo')}));""")
+        self.assertEqual(out, {'plus': 'K2 Plus Combo', 'pro': 'K2 Pro Combo', 'unlisted': 'K2 Pro Combo',
+                               'other': 'K2 Pro Combo', 'none': 'K2 Pro Combo'})
 
 
 if __name__ == '__main__':
