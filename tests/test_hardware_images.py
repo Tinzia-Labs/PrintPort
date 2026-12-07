@@ -124,6 +124,14 @@ class CatalogTests(unittest.TestCase):
 
 
 
+class LivePhotoTests(unittest.TestCase):
+    def test_the_live_printer_photo_carries_no_telemetry_badge(self):
+        # Temperatures and progress are shown beside the picture (Nozzle/Bed/Chamber and the job bar), not over it.
+        static = STATIC.parent
+        for name in ('app.js', 'app.css'):
+            self.assertNotIn('pb-tele', (static / name).read_text(), name)
+
+
 class ConvertTests(unittest.TestCase):
     """tools/hardware-images/convert.py: trims to the product, keeps pixels only, never upscales."""
 
