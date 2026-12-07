@@ -21,7 +21,9 @@ Each capability carries a support level (see LEVELS) so the UI never overstates 
 """
 from __future__ import annotations
 
+import asyncio
 import math
+import time
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Any
@@ -168,6 +170,25 @@ async def moonraker_objects(base: str, client: httpx.AsyncClient) -> list[str]:
     return [o for o in objs if isinstance(o, str)]
 
 
+# Creality K2 model from the printer's own X travel (stepper_x position_max, mm) of each K2 model: 260, 300 and 350 mm build volumes plus a few mm of
+# overtravel. A value outside every band names no model and is left unknown rather than rounded to the nearest one.
+K2_MODEL_TIMEOUT = 3.0   # seconds for the optional model lookup
+K2_MODEL_RETRY = 3600.0  # seconds before an unsuccessful lookup is tried again
+K2_MODELS = ((255.0, 275.0, 'K2'), (295.0, 315.0, 'K2 Pro'), (345.0, 365.0, 'K2 Plus'))
+
+
+async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str | None:
+    """K2, K2 Pro or K2 Plus from the printer configuration (read-only); None when it cannot be read."""
+    try:   # optional enrichment: bounded, so a slow settings answer never holds up telemetry
+        r = await asyncio.wait_for(client.get(f'{base}/printer/objects/query', params={'configfile': 'settings'}), K2_MODEL_TIMEOUT)
+        x = float(r.json()['result']['status']['configfile']['settings']['stepper_x']['position_max'])
+    except Exception:
+        return None
+    if not math.isfinite(x):             # "nan", "inf"
+        return None
+    return next((model for low, high, model in K2_MODELS if low <= x <= high), None)
+
+
 async def detect(base_url: str, client: httpx.AsyncClient) -> dict:
     """Identify a Moonraker printer at `base_url` using read-only queries."""
     mr = MoonrakerClient(base_url, client)
@@ -287,9 +308,15 @@ class CrealityK2Adapter:
         self.status = CrealityStatusClient(base_url)
         self.printer_id = printer_id
         self.config = config or {}
+        self.detected_model: str | None = None   # read once from the printer configuration, for printers added earlier too
+        self.model_lookup = True   # off for a one-off inspection that does not need the model
+        self.model_retry_at = 0.0  # an unsuccessful lookup waits K2_MODEL_RETRY, so polls are not delayed
 
     async def observe(self) -> dict:
         obs = await self.moonraker.observation()
+        if self.detected_model is None and self.model_lookup and time.monotonic() >= self.model_retry_at:
+            self.detected_model = await creality_k2_model(self.moonraker.base_url, self.moonraker.client)
+            self.model_retry_at = time.monotonic() + K2_MODEL_RETRY
         jobs = await self.moonraker.history(limit=50)
         creality, creality_error, creality_at = {}, None, None
         try:
@@ -307,6 +334,7 @@ class CrealityK2Adapter:
             'printer': {'state': (obs.get('info') or {}).get('state'), 'print_status': stats.get('state'),
                         'job': stats.get('filename') or None, 'progress': _num(display.get('progress')),
                         'firmware': creality.get('firmware_version'), 'model_code': creality.get('model_code'),
+                        'detected_model': self.detected_model,
                         'hostname': hostname, 'creality_error': creality_error},
             'temperatures': obs.get('temperatures') or cfs_temperatures({}),
             'feeders': (cu := feeders.creality_units(box, self.printer_id) if box else []) + declared_units(self.config, taken=cu),

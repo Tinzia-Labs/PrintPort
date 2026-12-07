@@ -33,7 +33,9 @@ const hasCFS = p => (Array.isArray(p.feeders) ? p.feeders : []).some(f => f?.kin
 const safeId = v => String(v || 'default').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
 export const printerPictureKey = p => 'printer:' + safeId(p.id);
 export const unitPictureKey = (p, unit) => `unit:${safeId(p.id)}:${unit.unit_index}`;
-const printerText = p => `${p.name || ''} ${p.model || ''}`.trim();
+// The model the printer reports (live) first, then the stored name and model: printers added before detection match,
+// and a stale stored model never overrides what the printer reports.
+const printerText = p => [p.detected_model || p.live?.observation?.printer?.detected_model, `${p.name || ''} ${p.model || ''}`];
 /** The printer's picture (uploaded or library), else the model illustration. Same selection the dashboard shows. */
 export function printerPhoto(p, cls, h) {
   const pic = pictureFor(printerPictureKey(p), 'printer', printerText(p));
@@ -178,6 +180,7 @@ export function initPrintersPage(ctx) {
     try { live = (await json('GET', '/status')).printers || {}; } catch { /* status optional */ }
     const cards = st.printers.map(p => {
       const obs = live[p.id]?.observation, err = live[p.id]?.error;
+      if (obs?.printer?.detected_model) p.detected_model = obs.printer.detected_model;
       const status = !p.enabled ? ['plain', 'Paused'] : p.adapter === 'manual' ? ['plain', 'Manual'] : err ? ['bad', 'Offline'] : obs ? ['ok', 'Online'] : ['', 'Connecting'];
       const feeders = obs?.feeders || [];
       const temps = obs?.temperatures || {};

@@ -21,12 +21,21 @@ export function loadHardwareImages(force = false) {
 const fromCatalog = e => e && {source: 'bundled', id: e.id, url: e.url, width: e.width, height: e.height, title: e.title,
   anchors: e.anchors || [], credit: e.credit};
 const matches = (e, kind, text) => e.kind === kind && (e.match || []).some(rx => { try { return new RegExp(rx, 'i').test(text); } catch { return false; } });
+// text may list candidates in priority order (the model the printer reports before the stored name and model):
+// the first candidate that matches a catalogue entry decides, so a stale stored model never overrides the report.
+const catalogMatch = (kind, text) => {
+  for (const t of (Array.isArray(text) ? text : [text]).map(v => String(v || '').trim()).filter(Boolean)) {
+    const e = lib.catalog.find(c => matches(c, kind, t));
+    if (e) return e;
+  }
+  return null;
+};
 
 // The owner's own photo for a device, kept whatever picture is chosen (the server sends it as sel.photo).
 const ownPhoto = sel => sel.photo?.url ? {source: 'upload', url: sel.photo.url, width: sel.photo.width, height: sel.photo.height,
   anchors: sel.photo.anchors || [], title: 'Your photo'} : null;
 
-/** The picture for a device, or null for the illustration. kind: 'printer' | 'unit'; text: name/model or unit kind. */
+/** The picture for a device, or null for the illustration. kind: 'printer' | 'unit'; text: name/model or unit kind, or a list of them in priority order. */
 export function pictureFor(target, kind, text) {
   const sel = lib.selections[target] || {source: 'auto'};
   if (sel.source === 'illustration') return null;
@@ -36,10 +45,11 @@ export function pictureFor(target, kind, text) {
     if (e) return {...fromCatalog(e), anchors: sel.anchors?.length ? sel.anchors : e.anchors || []};
   }
   if (sel.source === 'auto' && ownPhoto(sel)) return ownPhoto(sel);
-  return fromCatalog(lib.catalog.find(e => matches(e, kind, String(text || ''))));
+  return fromCatalog(catalogMatch(kind, text));
 }
 
-export const creditText = c => c ? `Photo: ${c.author}, ${c.license.replace(/^CC-/, 'CC ').replaceAll('-', ' ').replace(/ (\d)/, ' $1')}` : '';
+const licenceLabel = l => /^AGPL-/.test(l) ? 'AGPL-3.0' : l.replace(/^CC-/, 'CC ').replaceAll('-', ' ');
+export const creditText = c => c ? `Photo: ${c.author}, ${licenceLabel(c.license)}` : '';
 
 /** Overlay a lane (status, colors, fill 0..1|null, active, rfid, warn) on a positioned element. */
 export function dressBay(el, lane) {
@@ -75,7 +85,7 @@ export function renderPhoto(pic, {lanes = [], bays = [], h, widthMm = 400, capti
   });
   const wrap = h('div', {class: 'pb-photo' + (pic.source === 'upload' ? ' own' : '')}, frame);
   if (rest.length) wrap.append(h('div', {class: 'pb-strip', role: 'group', 'aria-label': 'Slots not placed on the photo'}, ...rest.map(b => { b.classList.add('pb-chip'); return b; })));
-  if (caption && pic.credit) wrap.append(h('a', {class: 'pb-credit', href: pic.credit.source, target: '_blank', rel: 'noopener noreferrer', title: `${pic.title}. ${pic.credit.changes || ''}`}, creditText(pic.credit)));
+  if (caption && pic.credit) wrap.append(h('a', {class: 'pb-credit', href: pic.credit.source, target: '_blank', rel: 'noopener noreferrer', title: `${pic.title}. ${creditText(pic.credit)}. ${pic.credit.changes || ''}`.trim()}, creditText(pic.credit)));
   return {el: wrap, width: widthMm};
 }
 
@@ -123,7 +133,7 @@ export async function openPictureDialog({target, kind, name, text, slots = [], n
     current = o;
     const pic = o.source === 'upload' ? ownPhoto(sel)
       : o.source === 'bundled' ? fromCatalog(lib.catalog.find(e => e.id === o.image_id))
-        : o.source === 'auto' ? (ownPhoto(sel) || fromCatalog(lib.catalog.find(e => matches(e, kind, String(text || '')))))
+        : o.source === 'auto' ? (ownPhoto(sel) || fromCatalog(catalogMatch(kind, text)))
           : null;
     anchors = pic ? [...(o.source === sel.source && sel.anchors?.length ? sel.anchors : pic.anchors || [])] : [];
     stage.replaceChildren();

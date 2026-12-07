@@ -264,5 +264,38 @@ class AmbiguousSlotMappingTests(unittest.TestCase):
         self.assertEqual(out, {'text': 'Photo: A. Photographer, CC BY 4.0', 'href': 'https://example.org/k2'})
 
 
+    def test_existing_printer_gets_the_photo_of_the_model_it_reports(self):
+        catalog = Path('services/printport/static/hardware/catalog.json').read_text()
+        out = run_printers_module("""
+  const made = [];
+  const h = (tag, attrs = {}, ...kids) => { const n = {tag, attrs, kids, classList: {add() {}}, setAttribute() {},
+    append(...k) { kids.push(...k); }, querySelector() { return null; }, style: {}}; made.push(n); return n; };
+  const cat = JSON.parse(%s).images.map(e => ({...e, url: '/static/hardware/' + e.file}));
+  globalThis.fetch = async () => ({ok: true, json: async () => ({selections: {}, catalog: cat})});
+  import('./hwphoto.js').then(async hw => {
+    await hw.loadHardwareImages(true);
+    const src = p => { made.length = 0; m.printerPhoto(p, 'pc-photo', h); return made.find(n => n.tag === 'img')?.attrs.src || null; };
+    console.log(JSON.stringify({
+      stored: src({id: 'a', name: 'K2-E0B2', model: 'K2 Combo', adapter: 'creality-k2'}),
+      reported: src({id: 'b', name: 'K2-0001', model: 'K2 Combo', adapter: 'creality-k2', detected_model: 'K2 Plus'}),
+      detail: src({id: 'c', name: 'K2-0002', model: 'K2 Combo', adapter: 'creality-k2',
+                   live: {observation: {printer: {detected_model: 'K2 Pro'}}}}),
+      // stored as a K2 Plus Combo but the printer reports a K2: what the printer reports decides
+      stale: src({id: 'e', name: 'K2-0003', model: 'K2 Plus Combo', adapter: 'creality-k2', detected_model: 'K2'}),
+      // a reported model with no photo falls back to the stored name and model
+      fallback: src({id: 'f', name: 'Bench', model: 'K1 Max', adapter: 'moonraker', detected_model: 'Unknown 9'}),
+      none: src({id: 'd', name: 'Shop printer', model: null, adapter: 'moonraker'}),
+      credit_tooltip: (made.length = 0, m.printerPhoto({id: 'g', model: 'K2 Combo'}, 'pc-photo', h),
+                       made.find(n => n.tag === 'a')?.attrs.title || '')}));
+  });""" % json.dumps(catalog))
+        tooltip = out.pop('credit_tooltip')
+        self.assertEqual(out, {'stored': '/static/hardware/manufacturer/creality-k2.webp',
+                               'reported': '/static/hardware/manufacturer/creality-k2-plus.webp',
+                               'detail': '/static/hardware/manufacturer/creality-k2-pro.webp',
+                               'stale': '/static/hardware/manufacturer/creality-k2.webp',
+                               'fallback': '/static/hardware/manufacturer/creality-k1-max.webp', 'none': None})
+        self.assertIn('Photo: Creality, AGPL-3.0', tooltip)    # the full credit, also when the thumbnail truncates it
+
+
 if __name__ == '__main__':
     unittest.main()

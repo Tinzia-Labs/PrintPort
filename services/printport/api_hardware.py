@@ -3,8 +3,9 @@
 Sources, in the order a device uses them:
   1. a photo uploaded on this installation (sanitised like every upload: re-encoded JPEG, no EXIF/GPS/XMP), kept in
      the installation's own data and never sent anywhere;
-  2. a bundled photo whose licence allows redistribution (manufacturer photos only with written permission;
-     community photos under CC BY / CC BY-SA / public domain, credited in the catalogue and in the UI);
+  2. a bundled photo whose licence allows redistribution (manufacturer photos with written permission or published
+     by the manufacturer itself under the AGPL; community photos under CC BY / CC BY-SA / public domain), credited in
+     the catalogue and in the UI;
   3. Printport's own illustrations (always available, drawn live from telemetry).
 
 A selection may carry slot anchors (normalised 0..1 positions) so the live filament overlay (colour, remaining
@@ -39,7 +40,26 @@ SOURCES = ('auto', 'illustration', 'bundled', 'upload')
 MAX_ANCHORS = 32
 MAX_TARGETS = 64
 ALLOWED_LICENSES = {'CC0-1.0', 'PDM-1.0', 'CC-BY-2.0', 'CC-BY-3.0', 'CC-BY-4.0', 'CC-BY-SA-2.0', 'CC-BY-SA-3.0',
-                    'CC-BY-SA-4.0', 'manufacturer-permission'}
+                    'CC-BY-SA-4.0', 'manufacturer-permission',
+                    # A manufacturer's own product image, published by that manufacturer under the AGPL in its
+                    # open-source slicer (the source file and commit are recorded in the catalogue and SOURCES.md).
+                    'AGPL-3.0-only'}
+# Licences accepted only for a manufacturer's own publication: the file sits under manufacturer/ and the credit links
+# a file at a pinned commit in one of the manufacturers' own repositories below. Anything else is never offered.
+MANUFACTURER_ONLY_LICENSES = {'AGPL-3.0-only'}
+MANUFACTURER_REPOSITORIES = {'CrealityOfficial/CrealityPrint',   # Creality's slicer, committed from creality.com
+                             'bambulab/BambuStudio'}             # Bambu Lab's slicer, committed from bambulab.com
+PINNED_SOURCE = re.compile(r'https://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/blob/[0-9a-f]{40}/\S+')
+
+
+def _licensed(e: dict) -> bool:
+    credit = e.get('credit') or {}
+    if credit.get('license') not in ALLOWED_LICENSES:      # never ship an image without a redistributable licence
+        return False
+    if credit.get('license') in MANUFACTURER_ONLY_LICENSES:
+        pinned = PINNED_SOURCE.fullmatch(str(credit.get('source', '')))
+        return str(e.get('file', '')).startswith('manufacturer/') and bool(pinned) and pinned.group(1) in MANUFACTURER_REPOSITORIES
+    return True
 
 
 @lru_cache(maxsize=1)
@@ -52,10 +72,8 @@ def catalog() -> tuple[dict, ...]:
         return ()
     out = []
     for e in entries:
-        credit = e.get('credit') or {}
-        if credit.get('license') not in ALLOWED_LICENSES:      # never ship an image without a redistributable licence
-            continue
-        out.append(e)
+        if _licensed(e):
+            out.append(e)
     return tuple(out)
 
 

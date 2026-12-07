@@ -40,6 +40,20 @@ class CatalogTests(unittest.TestCase):
         on_disk = {str(p.relative_to(STATIC)) for p in STATIC.rglob('*') if p.suffix in ('.webp', '.jpg', '.png')}
         self.assertEqual(on_disk, {e['file'] for e in raw}, 'no image file without a catalogue entry and licence')
 
+    def test_manufacturer_images_keep_their_original_and_provenance(self):
+        import hashlib
+        tools = Path('tools/hardware-images')
+        sources = {e['bundled']: e for e in json.loads((tools / 'sources.json').read_text())['images']}
+        raw = json.loads((STATIC / 'catalog.json').read_text())['images']
+        for e in raw:
+            if not e['file'].startswith('manufacturer/') and e['id'] != 'community/prusa-mini-plus':
+                continue
+            s = sources[e['file']]
+            self.assertEqual(s['licence'], e['credit']['license'], e['id'])
+            self.assertIn(s['commit'] or 'commons.wikimedia.org', e['credit']['source'], 'credit links the pinned source')
+            if s['original']:      # stored byte-for-byte, so the conversion can be repeated and checked
+                self.assertEqual(hashlib.sha256((tools / s['original']).read_bytes()).hexdigest(), s['sha256'], e['id'])
+
     def test_unlicensed_entries_are_never_served(self):
         api_hardware.catalog.cache_clear()
         good = json.loads((STATIC / 'catalog.json').read_text())
@@ -49,24 +63,107 @@ class CatalogTests(unittest.TestCase):
             self.assertNotIn('x/unlicensed', [e['id'] for e in api_hardware.catalog()])
         api_hardware.catalog.cache_clear()
 
+    def test_agpl_is_accepted_only_for_a_manufacturers_own_pinned_publication(self):
+        good = json.loads((STATIC / 'catalog.json').read_text())
+        k2 = next(e for e in good['images'] if e['id'] == 'manufacturer/creality-k2')
+        agpl = lambda **kw: {**k2, **kw, 'credit': {**k2['credit'], **kw.pop('credit', {})}}
+        bad = {'images': good['images'] + [
+            agpl(id='x/community-agpl', file='community/creality-k2.webp'),                       # not the manufacturer's
+            agpl(id='x/unpinned', credit={'source': 'https://github.com/CrealityOfficial/CrealityPrint/blob/main/x.png'}),
+            agpl(id='x/elsewhere', credit={'source': 'https://example.com/k2.png'}),
+            agpl(id='x/third-party', credit={'source': 'https://github.com/someone/CrealityPrint/blob/' + 'a' * 40 + '/x.png'})]}
+        with unittest.mock.patch.object(Path, 'read_text', return_value=json.dumps(bad)):
+            api_hardware.catalog.cache_clear()
+            ids = [e['id'] for e in api_hardware.catalog()]
+        api_hardware.catalog.cache_clear()
+        self.assertIn('manufacturer/creality-k2', ids)
+        self.assertFalse({'x/community-agpl', 'x/unpinned', 'x/elsewhere', 'x/third-party'} & set(ids))
+        # and every AGPL entry shipped has its original and provenance record, whatever its path
+        tools = Path('tools/hardware-images')
+        recorded = {e['bundled'] for e in json.loads((tools / 'sources.json').read_text())['images']}
+        for e in good['images']:
+            if e['credit']['license'] in api_hardware.MANUFACTURER_ONLY_LICENSES:
+                self.assertIn(e['file'], recorded, e['id'])
+
     def test_model_matching(self):
         m = lambda kind, text: (api_hardware.match(kind, text) or {}).get('id')
         self.assertEqual(m('printer', 'Bambu Lab X1 Carbon'), 'community/bambu-x1c-ams')
         self.assertEqual(m('printer', 'X1C'), 'community/bambu-x1c-ams')
-        self.assertIsNone(m('printer', 'Bambu Lab X1E'))
         self.assertEqual(m('printer', 'Creality K1C'), 'community/creality-k1c')
-        self.assertIsNone(m('printer', 'Creality K1 Max'))
-        self.assertIsNone(m('printer', 'Creality K2 Plus'))                  # no licensed photo: illustration
+        # Creality's own product images (AGPL-3.0, Creality Print): each model gets its own photo, never a sibling's.
+        self.assertEqual(m('printer', 'Creality K1 Max'), 'manufacturer/creality-k1-max')
+        self.assertEqual(m('printer', 'Creality K1'), 'manufacturer/creality-k1')
+        self.assertIsNone(m('printer', 'Creality K1 SE'))
+        self.assertEqual(m('printer', 'Creality K2 Combo K2 Combo'), 'manufacturer/creality-k2')   # name + model
+        self.assertEqual(m('printer', 'Creality K2'), 'manufacturer/creality-k2')
+        self.assertEqual(m('printer', 'Creality K2 Plus Combo'), 'manufacturer/creality-k2-plus')
+        self.assertEqual(m('printer', 'Workshop K2 Plus Combo'), 'manufacturer/creality-k2-plus')
+        self.assertEqual(m('printer', 'Creality K2 Pro Combo'), 'manufacturer/creality-k2-pro')
+        self.assertEqual(m('printer', 'Creality K2 Combo K2 Plus'), 'manufacturer/creality-k2-plus')  # detected model wins
+        self.assertIsNone(m('printer', 'Creality K2 SE'))                    # no photo of the SE: illustration
+        self.assertEqual(m('printer', 'Ender-3 V3 (Klipper)'), 'manufacturer/creality-ender-3-v3')
+        self.assertIsNone(m('printer', 'Creality Ender-3 V3 KE'))           # a different printer
+        self.assertEqual(m('printer', 'Bambu Lab P1S'), 'manufacturer/bambu-p1s')
+        self.assertEqual(m('printer', 'Bambu Lab A1 mini'), 'manufacturer/bambu-a1-mini')
+        self.assertEqual(m('printer', 'Bambu Lab A1'), 'manufacturer/bambu-a1')
+        self.assertEqual(m('printer', 'Bambu Lab X1E'), 'manufacturer/bambu-x1e')
+        self.assertEqual(m('printer', 'Bambu Lab H2D'), 'manufacturer/bambu-h2d')
+        self.assertIsNone(m('printer', 'Bambu Lab H2D Pro'))                # not the photographed model
+        self.assertEqual(m('unit', 'bambu-ams-ht'), 'manufacturer/bambu-ams-ht')
+        self.assertEqual(m('printer', 'Prusa MINI+'), 'community/prusa-mini-plus')
+        self.assertIsNone(m('printer', 'Prusa CORE One'))                   # no suitable licensed photo yet
         self.assertEqual(m('printer', 'Original Prusa MK4'), 'community/prusa-mk4')
-        self.assertIsNone(m('unit', 'creality-cfs'))
+        self.assertIsNone(m('unit', 'creality-cfs'))                       # no redistributable CFS photo yet
         self.assertEqual(m('printer', 'Voron 2.4'), 'community/voron-2-4')
         self.assertEqual(m('printer', 'Voron 2.4 Stealthburner'), 'community/voron-2-4')
         self.assertIsNone(m('printer', 'Voron Trident'))                    # not the photographed model
         self.assertIsNone(m('printer', 'Voron 0.2'))
         self.assertEqual(m('unit', 'bambu-ams'), 'community/bambu-ams')
-        self.assertIsNone(m('unit', 'bambu-ams-ht'))                        # the HT is a different unit
+        self.assertNotEqual(m('unit', 'bambu-ams-ht'), 'community/bambu-ams')  # the HT is a different unit
         self.assertIsNone(m('printer', ''))
 
+
+
+class ConvertTests(unittest.TestCase):
+    """tools/hardware-images/convert.py: trims to the product, keeps pixels only, never upscales."""
+
+    @staticmethod
+    def convert(src, out, *args):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('hw_convert', Path('tools/hardware-images/convert.py'))
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        return mod.convert(src, out, *args)
+
+    def source(self, tmp):
+        from PIL import ImageCms
+        im = Image.new('RGBA', (100, 80), (0, 0, 0, 0))
+        im.paste((200, 30, 30, 255), (20, 10, 50, 40))          # the product: 30 x 30 at (20, 10)
+        im.putpixel((90, 70), (255, 255, 255, 5))                 # faint haze below the alpha threshold
+        exif = Image.Exif(); exif[0x010F] = 'Camera maker'; exif[0x0131] = 'Editor'
+        src = Path(tmp, 'src.png')
+        im.save(src, icc_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes(), exif=exif)
+        return src
+
+    def test_trims_to_the_product_plus_padding_and_keeps_pixels_only(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = self.source(tmp), Path(tmp, 'out.webp')
+            self.assertIn('icc_profile', Image.open(src).info)       # the source really carries metadata
+            self.assertEqual(self.convert(str(src), str(out), 6, 92), (42, 42))   # haze ignored, 6 px each side
+            res = Image.open(out)
+            self.assertEqual((res.format, res.size, res.mode), ('WEBP', (42, 42), 'RGBA'))
+            for key in ('exif', 'icc_profile', 'xmp'):
+                self.assertNotIn(key, res.info)
+            self.assertEqual(res.getpixel((0, 0))[3], 0)             # padding stays transparent
+            self.assertGreater(res.getpixel((21, 21))[3], 250)       # the product stays opaque
+
+    def test_padding_is_clamped_to_the_source_and_never_upscales(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = self.source(tmp), Path(tmp, 'out.webp')
+            self.assertEqual(self.convert(str(src), str(out), 40), (90, 80))    # (0, 0)-(90, 80): clamped at three edges
+            w, h = Image.open(out).size
+            self.assertLessEqual((w, h), (100, 80))
 
 
 class ApiTests(ProductEnv):
@@ -198,8 +295,8 @@ class ApiTests(ProductEnv):
         self.assertEqual(self.put(self.T, {'source': 'upload'}).status_code, 200)
 
     def test_owner_photos_with_slot_anchors_for_k2_plus_and_cfs(self):
-        # no licensed photo is bundled for these: the owner's own photo and slot anchors are used
-        self.assertIsNone(api_hardware.match('printer', 'Creality K2 Plus'))
+        # the K2 Plus has Creality's bundled photo and the CFS none; an owner's own photo still takes precedence
+        self.assertEqual(api_hardware.match('printer', 'Creality K2 Plus')['id'], 'manufacturer/creality-k2-plus')
         self.assertIsNone(api_hardware.match('unit', 'creality-cfs'))
         self.assertEqual(self.photo(JPEG, target='printer:k2-plus').status_code, 201)
         self.assertEqual(self.photo(JPEG, target='unit:k2-plus:0').status_code, 201)
