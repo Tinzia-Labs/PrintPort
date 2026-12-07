@@ -55,7 +55,7 @@ async def _identify(host: str, ports: set[int], client: httpx.AsyncClient) -> li
     found = []
     if 7125 in ports:
         try:
-            d = await adapters.detect(f'http://{host}:7125', client)
+            d = await adapters.detect(f'http://{host}:7125', client, variant=False)   # family only: keeps the scan fast
             found.append({'address': f'http://{host}:7125', **d})
         except Exception:
             found.append({'address': f'http://{host}:7125', 'adapter': 'moonraker', 'transport': 'moonraker',

@@ -21,6 +21,7 @@ Each capability carries a support level (see LEVELS) so the UI never overstates 
 """
 from __future__ import annotations
 
+import asyncio
 import math
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
@@ -172,13 +173,14 @@ async def moonraker_objects(base: str, client: httpx.AsyncClient) -> list[str]:
 # the K2 at 260 mm, the K2 Pro at 300 mm and the K2 Plus at 350 mm; thresholds sit between them.
 # X travel (stepper_x position_max, mm) of each K2 model: 260, 300 and 350 mm build volumes plus a few mm of
 # overtravel. A value outside every band names no model and is left unknown rather than rounded to the nearest one.
+K2_MODEL_TIMEOUT = 3.0   # seconds for the optional model lookup
 K2_MODELS = ((255.0, 275.0, 'K2'), (295.0, 315.0, 'K2 Pro'), (345.0, 365.0, 'K2 Plus'))
 
 
 async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str | None:
     """K2, K2 Pro or K2 Plus from the printer configuration (read-only); None when it cannot be read."""
-    try:
-        r = await client.get(f'{base}/printer/objects/query', params={'configfile': 'settings'})
+    try:   # optional enrichment: bounded, so a slow settings answer never holds up detection or telemetry
+        r = await asyncio.wait_for(client.get(f'{base}/printer/objects/query', params={'configfile': 'settings'}), K2_MODEL_TIMEOUT)
         x = float(r.json()['result']['status']['configfile']['settings']['stepper_x']['position_max'])
     except Exception:
         return None
@@ -187,8 +189,9 @@ async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str | None:
     return next((model for low, high, model in K2_MODELS if low <= x <= high), None)
 
 
-async def detect(base_url: str, client: httpx.AsyncClient) -> dict:
-    """Identify a Moonraker printer at `base_url` using read-only queries."""
+async def detect(base_url: str, client: httpx.AsyncClient, variant: bool = True) -> dict:
+    """Identify a Moonraker printer at `base_url` using read-only queries. variant=False skips the K2 model lookup
+    (network discovery: the family is enough there, and the printer reports its model once it is added)."""
     mr = MoonrakerClient(base_url, client)
     info = (await client.get(f'{mr.base_url}/printer/info')).json().get('result', {})
     objects = await moonraker_objects(mr.base_url, client)
@@ -197,12 +200,12 @@ async def detect(base_url: str, client: httpx.AsyncClient) -> dict:
     caps = dict(REGISTRY[kind].capabilities)
     caps['chamber_sensor'] = 'temperature_sensor chamber_temp' in objects
     hostname = info.get('hostname') if isinstance(info.get('hostname'), str) else None
-    variant = await creality_k2_model(mr.base_url, client) if kind == 'creality-k2' else None
+    model = await creality_k2_model(mr.base_url, client) if kind == 'creality-k2' and variant else None
     return {'adapter': kind, 'transport': 'moonraker', 'feeders': feeders, 'capabilities': caps,
             'support': REGISTRY[kind].support, 'hostname': hostname,
             'manufacturer': 'Creality' if kind == 'creality-k2' else None,
             # 'K2' is the family label when the variant cannot be read; model_verified says the build volume named it
-            'model': (variant or 'K2') if kind == 'creality-k2' else None, 'model_verified': variant is not None,
+            'model': (model or 'K2') if kind == 'creality-k2' else None, 'model_verified': model is not None,
             'sensors': sensors_from_objects(objects),
             'firmware': info.get('software_version') if isinstance(info.get('software_version'), str) else None}
 

@@ -3,6 +3,7 @@ import asyncio
 import json
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import httpx
@@ -99,6 +100,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
                 found = await adapters.detect('http://192.0.2.10:7125', client)
             self.assertEqual((found['adapter'], found['model'], found['model_verified']), ('creality-k2', model, True))
+        seen = []
+        def counting(request):
+            seen.append(request.url.params.get('configfile'))
+            return handler(request)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(counting)) as client:   # discovery: family only
+            found = await adapters.detect('http://192.0.2.10:7125', client, variant=False)
+        self.assertEqual((found['model'], found['model_verified'], seen.count('settings')), ('K2', False, 0))
+        async def slow(request):
+            if request.url.path == '/printer/objects/query' and 'configfile' in request.url.params:
+                await asyncio.sleep(30)
+            return fake_moonraker(K2_OBJECTS).handle_request(request)
+        with unittest.mock.patch.object(adapters, 'K2_MODEL_TIMEOUT', 0.05):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(slow)) as client:     # slow settings: bounded
+                found = await adapters.detect('http://192.0.2.10:7125', client)
+        self.assertEqual((found['model'], found['model_verified']), ('K2', False))
         async with httpx.AsyncClient(transport=fake_moonraker(K2_OBJECTS)) as client:   # configuration unreadable
             found = await adapters.detect('http://192.0.2.10:7125', client)
             self.assertEqual((found['model'], found['model_verified']), ('K2', False))   # family label, not a verdict

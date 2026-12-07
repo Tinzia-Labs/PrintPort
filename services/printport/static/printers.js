@@ -37,9 +37,9 @@ export const unitPictureKey = (p, unit) => `unit:${safeId(p.id)}:${unit.unit_ind
 // and a stale stored model never overrides what the printer reports.
 const printerText = p => [p.detected_model || p.live?.observation?.printer?.detected_model, `${p.name || ''} ${p.model || ''}`];
 /** The printer's own build volume names the exact K2 model; the wizard follows it when the brand lists that Combo.
- *  Only a verified model replaces the operator's choice: an unreadable build volume is the family label "K2", not a K2.
- *  `chosen` is the model selected when detection started: a model the operator picked while it ran is kept. */
-export function followDetected(w, d, chosen = w.model) { if (d?.adapter === 'creality-k2' && d.model_verified && d.model && w.model === chosen) w.model = (w.brand?.models || []).find(m => m === `${d.model} Combo`) || w.model; }
+ *  Only a verified model fills it in, and never over a model the operator picked from the list (w.modelChosen):
+ *  re-detecting, picking a discovered printer again or a late answer all keep the operator's choice. */
+export function followDetected(w, d) { if (d?.adapter === 'creality-k2' && d.model_verified && d.model && !w.modelChosen) w.model = (w.brand?.models || []).find(m => m === `${d.model} Combo`) || w.model; }
 /** The printer's picture (uploaded or library), else the model illustration. Same selection the dashboard shows. */
 export function printerPhoto(p, cls, h) {
   const pic = pictureFor(printerPictureKey(p), 'printer', printerText(p));
@@ -245,10 +245,10 @@ export function initPrintersPage(ctx) {
 
     // 1. manufacturer and model
     const brands = h('div', {class: 'mfr-grid', role: 'radiogroup', 'aria-label': 'Manufacturer'}, BRANDS.map(b => h('button', {type: 'button', role: 'radio', class: 'mfr', 'aria-checked': String(w.brand?.id === b.id),
-      onclick: () => { w.brand = b; w.model = b.models[0]; w.mode = b.id === 'other' && /manual/i.test(w.model) ? 'manual' : 'discover'; w.detected = null; w.picked = null; w.step = Math.max(w.step, 2); renderWizard(); }},
+      onclick: () => { w.brand = b; w.model = b.models[0]; w.modelChosen = false; w.mode = b.id === 'other' && /manual/i.test(w.model) ? 'manual' : 'discover'; w.detected = null; w.picked = null; w.step = Math.max(w.step, 2); renderWizard(); }},
       h('span', {class: 'mfr-mark mfr-' + b.id}, b.mark), h('span', {}, b.name), experimental(b.adapter) ? h('span', {class: 'mfr-exp', title: EXPERIMENTAL_NOTE, 'aria-label': 'Experimental'}, 'Exp') : null)));
     const brandLegend = h('p', {class: 'small faint', style: 'margin-top:6px'}, h('span', {class: 'mfr-exp inline'}, 'Exp'), ' Experimental: not yet tested with a real printer of that make.');
-    const model = h('select', {class: 'input', id: 'wz-model', disabled: !w.brand, onchange: e => { w.model = e.target.value; w.detected = null; if (/No connection/.test(w.model)) w.mode = 'manual'; renderWizard(); }},
+    const model = h('select', {class: 'input', id: 'wz-model', disabled: !w.brand, onchange: e => { w.model = e.target.value; w.modelChosen = true; w.detected = null; if (/No connection/.test(w.model)) w.mode = 'manual'; renderWizard(); }},
       (w.brand?.models || ['Choose a manufacturer']).map(m => h('option', {value: m, selected: m === w.model}, m)));
     const info = adapter ? st.adapters.find(a => a.kind === adapter) : null;
     const c1 = col(1, 'Select Manufacturer & Model', 'Choose your printer brand and model.', brands, brandLegend,
@@ -374,14 +374,14 @@ export function initPrintersPage(ctx) {
     w.busy = 'detect'; renderWizard();
     // the answer belongs to the connection inputs that were sent: if they change while detection runs, it is dropped
     const inputs = () => JSON.stringify([w.mode, w.mode === 'discover' ? w.picked?.address : w.address.trim(), adapterFor(w), w.serial || null, w.secret || null, w.username || null]);
-    const sent = inputs(), chosen = w.model;
+    const sent = inputs();
     try {
       const address = w.mode === 'discover' ? w.picked.address : w.address.trim();
       const d = await json('POST', '/printers/detect', {address, adapter: adapter === 'creality-k2' ? null : adapter, serial: w.serial || null, secret: w.secret || null, username: w.username || null});
       if (inputs() !== sent) throw new Error('The connection details changed during detection. Detect again.');
       if (d.needs_credentials) throw new Error(adapter === 'prusalink' ? 'PrusaLink asks for the password.' : 'Enter the printer credentials.');
       if (adapter === 'creality-k2' && d.adapter !== 'creality-k2') d.note = 'No CFS detected: added as a Klipper/Moonraker printer.';
-      w.detected = d; w.step = 3; followDetected(w, d, chosen);
+      w.detected = d; w.step = 3; followDetected(w, d);
       if (adapter === 'prusalink' && !w.declared.length && (d.feeders || []).includes('prusa-mmu3')) w.declared.push({kind: 'prusa-mmu3', name: 'MMU3', slots: 5});
       if (adapter === 'creality-k2' && w.camera.mode === 'none' && w.relay) w.camera.mode = 'relay';
     } catch (e) { w.error = e.message; }
