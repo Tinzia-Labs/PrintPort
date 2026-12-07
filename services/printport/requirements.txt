@@ -1,22 +1,22 @@
 # Printport application image (complete list; pinned)
-aiosqlite==0.21.0
+aiosqlite==0.22.1
 fastapi==0.136.3          # last release before FastAPI 0.137 nested include_router (appdoc/route tests walk app.routes)
 starlette==1.10.0         # explicit: security fixes (CVE-2026-48818, CVE-2026-54283)
-httpx==0.28.1
+httpx==0.29.0
 # Anthropic API (Claude) provider: official SDK, pinned (brings httpx2)
-anthropic==2.16.0
+anthropic==2.17.0
 PyJWT[crypto]==2.15.1     # security fixes (2.14.0+)
 websockets==17.4
-uvicorn[standard]==0.38.0
+uvicorn[standard]==0.55.0
 pillow==13.0.0
 pi-heif==1.4.0             # decode-only HEIC/HEIF (libheif + libde265, LGPL-3); no encoder shipped
 # Native inventory engine (adapted from Spoolman v0.27.1; versions from its uv lock)
-sqlalchemy[asyncio]==2.0.54
+sqlalchemy[asyncio]==2.1.9
 asyncpg==0.32.0
 alembic==1.20.1
 cbor2==5.9.0
 hishel==0.1.5
 scheduler==0.8.11
 prometheus-client==0.26.0
-platformdirs==4.14.0
+platformdirs==4.14.9
 psycopg[binary]==3.3.9
