@@ -118,7 +118,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone((await adapter.observe())['printer']['detected_model'])
 
     async def test_a_build_volume_that_names_no_model_is_not_guessed_and_does_not_break_detection(self):
-        for bad in ('-1', 'nan', 'inf', 0, 'not a number'):
+        for bad in ('-1', 'nan', 'inf', 0, 'not a number', 100.0, 280.0, 330.0, 500.0):   # incl. between and outside the bands
             def handler(request, bad=bad):
                 if request.url.path == '/printer/objects/query' and 'configfile' in request.url.params:
                     return httpx.Response(200, json={'result': {'status': {'configfile': {'settings': {

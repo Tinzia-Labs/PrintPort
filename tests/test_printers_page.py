@@ -308,9 +308,13 @@ class AmbiguousSlotMappingTests(unittest.TestCase):
     unverified: after({adapter: 'creality-k2', model: 'K2', model_verified: false}, 'K2 Plus Combo'),
     unlisted: after({adapter: 'creality-k2', model: 'K2 SE', model_verified: true}, 'K2 Pro Combo'),
     other: after({adapter: 'moonraker', model: 'K2 Plus', model_verified: true}, 'K2 Pro Combo'),
+    // the operator picked K2 Pro Combo while detection (started on K2 Combo) was running: their newer choice stays
+    edited: (() => { const w = {brand, model: 'K2 Pro Combo'}; m.followDetected(w, {adapter: 'creality-k2', model: 'K2 Plus', model_verified: true}, 'K2 Combo'); return w.model; })(),
+    unchanged: (() => { const w = {brand, model: 'K2 Combo'}; m.followDetected(w, {adapter: 'creality-k2', model: 'K2 Plus', model_verified: true}, 'K2 Combo'); return w.model; })(),
     none: after(null, 'K2 Pro Combo')}));""")
         self.assertEqual(out, {'plus': 'K2 Plus Combo', 'pro': 'K2 Pro Combo', 'base': 'K2 Combo',
                                'unverified': 'K2 Plus Combo', 'unlisted': 'K2 Pro Combo',
+                               'edited': 'K2 Pro Combo', 'unchanged': 'K2 Plus Combo',
                                'other': 'K2 Pro Combo', 'none': 'K2 Pro Combo'})
 
 

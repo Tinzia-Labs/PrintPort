@@ -170,7 +170,9 @@ async def moonraker_objects(base: str, client: httpx.AsyncClient) -> list[str]:
 
 # Creality K2 family by build volume: the printer's own X travel (Klipper stepper_x position_max, mm). Creality builds
 # the K2 at 260 mm, the K2 Pro at 300 mm and the K2 Plus at 350 mm; thresholds sit between them.
-K2_MODELS = ((330.0, 'K2 Plus'), (285.0, 'K2 Pro'), (0.0, 'K2'))
+# X travel (stepper_x position_max, mm) of each K2 model: 260, 300 and 350 mm build volumes plus a few mm of
+# overtravel. A value outside every band names no model and is left unknown rather than rounded to the nearest one.
+K2_MODELS = ((255.0, 275.0, 'K2'), (295.0, 315.0, 'K2 Pro'), (345.0, 365.0, 'K2 Plus'))
 
 
 async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str | None:
@@ -180,9 +182,9 @@ async def creality_k2_model(base: str, client: httpx.AsyncClient) -> str | None:
         x = float(r.json()['result']['status']['configfile']['settings']['stepper_x']['position_max'])
     except Exception:
         return None
-    if not math.isfinite(x) or x <= 0:   # a value that names no build volume ("-1", "nan", "inf")
+    if not math.isfinite(x):             # "nan", "inf"
         return None
-    return next((model for limit, model in K2_MODELS if x >= limit), None)
+    return next((model for low, high, model in K2_MODELS if low <= x <= high), None)
 
 
 async def detect(base_url: str, client: httpx.AsyncClient) -> dict:
