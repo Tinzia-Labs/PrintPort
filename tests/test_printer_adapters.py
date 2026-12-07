@@ -137,6 +137,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             adapter.model_lookup = False
             await adapter.observe()
         self.assertEqual(seen.count('settings'), 0)                                         # no settings read
+        seen.clear()
+        def unknown(request):
+            seen.append(request.url.params.get('configfile'))
+            if request.url.path == '/printer/objects/query' and 'configfile' in request.url.params:
+                return httpx.Response(200, json={'result': {'status': {'configfile': {'settings': {'stepper_x': {'position_max': 500}}}}}})
+            return fake_moonraker(K2_OBJECTS).handle_request(request)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(unknown)) as client:     # unsuccessful lookup
+            adapter = adapters.make_adapter('creality-k2', 'http://192.0.2.10:7125', client, 'p1')
+            for _ in range(3):                                                              # three polls
+                self.assertIsNone((await adapter.observe())['printer']['detected_model'])
+            self.assertEqual(seen.count('settings'), 1)                                     # looked up once
+            adapter.model_retry_at = 0.0                                                    # the retry interval passed
+            await adapter.observe()
+            self.assertEqual(seen.count('settings'), 2)
 
     @unittest.mock.patch.object(adapters.CrealityStatusClient, 'observation', new=unittest.mock.AsyncMock(side_effect=OSError('no status socket in tests')))
     async def test_a_build_volume_that_names_no_model_is_not_guessed_and_keeps_telemetry(self):
