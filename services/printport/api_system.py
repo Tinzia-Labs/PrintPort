@@ -57,7 +57,7 @@ async def readyz(request: Request):
         except Exception:
             checks['database'] = False
     # a startup that failed part-way is not ready, even if the database answers (the engine can exist already)
-    failed = bool(getattr(request.app.state, 'startup_error', None))
+    failed = getattr(request.app.state, 'startup_error', None) is not None
     ready = checks['database'] and not failed
     monitor = getattr(request.app.state, 'camera_relay', None)
     # Informational only: the camera is optional, so it never changes readiness.

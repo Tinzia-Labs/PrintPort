@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from services.printport.app import app
+from services.printport import legacy
+from services.printport.app import app, native
 from tests.test_inventory_migrate import SEED, upstream_only
 from services.printport_inventory import migrate
 
@@ -19,6 +20,7 @@ ENV = {'PRINT_SPOOLMAN_URL': 'http://spool.fixture', 'PRINT_CFS_URL': 'http://cf
        'PRINT_AUTHENTIK_SESSION_URL': 'https://auth.example/outpost.goauthentik.io/auth/traefik',
        'PRINT_ADMIN_GROUP': 'admins'}
 WRITE = {'Origin': ORIGIN, 'X-Printport-Request': '1'}
+UNAVAILABLE = (503, {'message': 'Native inventory is unavailable'})
 
 
 class NativeIntegrationTests(unittest.TestCase):
@@ -131,6 +133,49 @@ class NativeIntegrationTests(unittest.TestCase):
                 os.environ.pop(name, None)
             with self.session(), TestClient(app) as c:
                 self.assertIn(c.get('/api/v1/spool').status_code, (404, 503))
+
+    def bearer_answers(self, token='ppt_unknown'):
+        """(status, body) for a bearer token on both token APIs and through the old Spoolman address."""
+        headers = {'Authorization': 'Bearer ' + token}
+        answers = []
+        with TestClient(app) as c:
+            self.readiness_status = c.get('/readyz').status_code
+            for client, path in ((c, '/api/v1/spool'), (c, '/api/printport/v1/status'),
+                                 (TestClient(legacy.build(app)), '/api/v1/spool')):
+                r = client.get(path, headers=headers)
+                answers.append((r.status_code, r.json()))
+            self.startup_error, self.engine = app.state.startup_error, native.engine
+        return answers
+
+    def test_unknown_token_on_a_healthy_app(self):
+        with self.env():
+            answers = self.bearer_answers()
+        self.assertIsNone(self.startup_error)
+        self.assertEqual(self.readiness_status, 200)
+        self.assertEqual(answers, [(401, {'message': 'Invalid token or missing scope'})] * 3)
+
+    def test_bearer_requests_get_503_when_the_engine_did_not_start(self):
+        with self.env(), patch('services.printport_inventory.engine.upgrade', side_effect=RuntimeError('synthetic detail')), \
+                self.assertLogs('printport', 'ERROR'):
+            answers = self.bearer_answers()
+        self.assertEqual((self.startup_error, self.engine), ('synthetic detail', None))
+        self.assertEqual(answers, [UNAVAILABLE] * 3)    # the fixed message only, never the error text
+
+    def test_bearer_requests_get_503_when_a_later_startup_step_failed(self):
+        with self.env(), self.session(), TestClient(app) as c:
+            valid = c.post('/api/tokens', json={'name': 't', 'scopes': ['inventory:read', 'printers:read']},
+                           headers=WRITE).json()['token']
+        # TimeoutError() has no message, so the recorded startup error is an empty string
+        for error in (RuntimeError('synthetic detail'), TimeoutError()):
+            for token in ('ppt_unknown', valid):
+                with self.subTest(error=repr(error), valid=token == valid), self.env(), \
+                        patch.object(native, 'bootstrap_new_installation', side_effect=error), \
+                        self.assertLogs('printport', 'ERROR'):
+                    answers = self.bearer_answers(token)
+                    self.assertEqual(self.startup_error, str(error))
+                    self.assertIsNotNone(self.engine, 'the engine itself had started')
+                    self.assertEqual(self.readiness_status, 503)
+                    self.assertEqual(answers, [UNAVAILABLE] * 3)
 
 
 if __name__ == '__main__':
