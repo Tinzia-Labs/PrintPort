@@ -321,6 +321,10 @@ async def require_administrator(request: Request, call_next):
     bearer = request.headers.get('authorization')
     if bearer and _is_inventory_api(request.url.path):
         # Scoped API token for an authorized external application (no cookies, so no CSRF).
+        # After a failed startup no token can be judged: say so instead of answering like a healthy app would to an
+        # unknown token. Compared with None because an exception without a message leaves an empty string.
+        if getattr(app.state, 'startup_error', None) is not None:
+            return JSONResponse({'message': 'Native inventory is unavailable'}, status_code=503)
         principal = await native.check_token(bearer, request.method, request.url.path)
         if principal is None:
             return JSONResponse({'message': 'Invalid token or missing scope'}, status_code=401)
