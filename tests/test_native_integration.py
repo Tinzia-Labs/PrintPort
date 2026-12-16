@@ -139,6 +139,7 @@ class NativeIntegrationTests(unittest.TestCase):
         headers = {'Authorization': 'Bearer ' + token}
         answers = []
         with TestClient(app) as c:
+            self.readiness_status = c.get('/readyz').status_code
             for client, path in ((c, '/api/v1/spool'), (c, '/api/printport/v1/status'),
                                  (TestClient(legacy.build(app)), '/api/v1/spool')):
                 r = client.get(path, headers=headers)
@@ -150,6 +151,7 @@ class NativeIntegrationTests(unittest.TestCase):
         with self.env():
             answers = self.bearer_answers()
         self.assertIsNone(self.startup_error)
+        self.assertEqual(self.readiness_status, 200)
         self.assertEqual(answers, [(401, {'message': 'Invalid token or missing scope'})] * 3)
 
     def test_bearer_requests_get_503_when_the_engine_did_not_start(self):
@@ -172,6 +174,7 @@ class NativeIntegrationTests(unittest.TestCase):
                     answers = self.bearer_answers(token)
                     self.assertEqual(self.startup_error, str(error))
                     self.assertIsNotNone(self.engine, 'the engine itself had started')
+                    self.assertEqual(self.readiness_status, 503)
                     self.assertEqual(answers, [UNAVAILABLE] * 3)
 
 

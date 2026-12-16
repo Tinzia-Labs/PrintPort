@@ -39,6 +39,22 @@ previous image still works.
 
 ## Version notes
 
+**Unreleased API availability note:** After Printport records an inventory startup
+failure, HTTP requests carrying a Bearer token to `/api/v1/...` or
+`/api/printport/v1/...` return `503` with the fixed body
+`{"message":"Native inventory is unavailable"}`, regardless of token validity.
+The Spoolman-compatible listener on port 7912 forwards the same behavior for
+`/api/v1/...`. On a healthy instance, an unknown or out-of-scope token continues
+to receive `401`. `/readyz` also returns `503` for any recorded startup failure,
+including an exception with an empty message. A successful restart clears the
+recorded failure and restores normal responses. `/healthz` remains process
+liveness only.
+
+During an upgrade or restart, a transient `503` from inventory API probes is
+expected. Wait for `/readyz` to return `200` before considering the application
+ready. If it remains `503`, inspect the application logs, correct the startup
+failure, and restart successfully; rotating API tokens does not clear it.
+
 **0.9.0-beta.3: the Printers page uses the same pictures as Live.** The printer list, the printer page and each
 filament system show the picture chosen for that device, so a picture chosen on one page appears on every page. A
 bundled photo shows its author and licence wherever it appears. A Creality CFS draws its four internal spools, and
