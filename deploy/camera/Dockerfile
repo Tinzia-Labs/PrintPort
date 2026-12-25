@@ -1,6 +1,6 @@
 # Printport camera relay: the official go2rtc release binary (SHA-256 verified) with ffmpeg on a current Alpine.
 # Only what the relay needs: no shell tools beyond busybox, no Python, no ffplay; runs as a non-root user.
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 ARG TARGETARCH
 ARG GO2RTC_VERSION=1.10.0
 ARG PRINTPORT_VERSION=0.0.0-dev
