@@ -39,6 +39,8 @@ previous image still works.
 
 ## Version notes
 
+**0.9.0-beta.3: the optional camera relay uses Alpine Linux 3.25.** Its pinned base image and corresponding source notice were updated; the relay runtime, go2rtc version, and checksum-verified download are unchanged.
+
 **Unreleased API availability note:** After Printport records an inventory startup
 failure, HTTP requests carrying an Authorization header to `/api/v1/...` or
 `/api/printport/v1/...` on the main listener return `503` with the fixed body
