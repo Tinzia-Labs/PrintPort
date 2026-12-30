@@ -3,7 +3,7 @@
 Self-hosted filament inventory, printer monitoring, labels and filament profiles for 3D printing, with optional
 AI-assisted product import.
 
-> **Status: beta (0.9.0-beta.4).** The database schema and interfaces may still change before 1.0; every change
+> **Status: beta (0.9.0-beta.5).** The database schema and interfaces may still change before 1.0; every change
 > comes with an automatic migration and upgrade notes. Back up before upgrading.
 
 - **Inventory:** spools, filaments and vendors with weights, usage, locations and QR labels. Imports an existing
