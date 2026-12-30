@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 # The packaged relay (deploy/camera/Dockerfile) by default; set PRINTPORT_TEST_CAMERA_IMAGE to test another build.
-IMAGE = os.environ.get('PRINTPORT_TEST_CAMERA_IMAGE', 'ghcr.io/tinzia-labs/printport-camera:0.9.0-beta.1')
+IMAGE = os.environ.get('PRINTPORT_TEST_CAMERA_IMAGE', 'ghcr.io/tinzia-labs/printport-camera:0.9.0-beta.4')
 
 
 def run(*args, **kwargs):

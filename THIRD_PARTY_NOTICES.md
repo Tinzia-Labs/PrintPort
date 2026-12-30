@@ -71,7 +71,7 @@ years after that image was published.
 | Image | Contents and licenses |
 |-------|-----------------------|
 | `postgres:16.16-trixie` (official PostgreSQL image, not part of Printport) | PostgreSQL License; Debian packages under their own licenses |
-| `ghcr.io/tinzia-labs/printport-camera` (built from `deploy/camera/Dockerfile`) | go2rtc release binary by AlexxIT (MIT, https://github.com/AlexxIT/go2rtc); FFmpeg 8 and its libraries from Alpine Linux 3.25 (GPL-2.0-or-later as built by Alpine, LGPL-2.1-or-later for the FFmpeg libraries; x264 GPL-2.0-or-later and other codec libraries under their own licenses); tini (MIT); Alpine base packages as listed above |
+| `ghcr.io/tinzia-labs/printport-camera` (built from `deploy/camera/Dockerfile`) | go2rtc release binary by AlexxIT (MIT, https://github.com/AlexxIT/go2rtc); FFmpeg 9 and its libraries from Alpine Linux 3.25 (GPL-2.0-or-later as built by Alpine, LGPL-2.1-or-later for the FFmpeg libraries; x264 GPL-2.0-or-later and other codec libraries under their own licenses); tini (MIT); Alpine base packages as listed above |
 
 **Corresponding source for the camera relay.** go2rtc: the tagged release in its repository. FFmpeg and the
 other Alpine packages are unmodified Alpine Linux 3.25 packages; their sources and build recipes are in Alpine
