@@ -46,7 +46,9 @@ data. The database schema is the same, so going back to 0.9.0-beta.4 is image-on
   beside it.
 - The Python packages are updated, among them cbor2 6, SQLAlchemy 2.1 and Uvicorn 0.58. The Printport Sign-in app is
   built with Go 1.27.
-- `deploy/compose.yaml` pins a newer build of the same `postgres:16.16-trixie` image.
+- `deploy/compose.yaml` pins a newer build of the same `postgres:16.16-trixie` image. An existing installation keeps
+  its own copy of that file. To update the bundled database too, copy the new `image:` line of the `db` service into
+  it, then run `docker compose pull db && docker compose up -d db`. Printport is briefly unavailable meanwhile.
 
 **0.9.0-beta.5: the optional camera relay uses Alpine Linux 3.25.** This also moves its FFmpeg from 8.0 to 9.1. The
 go2rtc version and its checksum-verified download are unchanged. Releases up to 0.9.0-beta.4 use Alpine Linux 3.23.
@@ -71,7 +73,8 @@ ready. If it remains `503`, inspect the application logs, correct the startup
 failure, and restart successfully; rotating API tokens does not clear it.
 
 **0.9.0-beta.4: manufacturer photos.** Printport bundles product photos of more Creality and Bambu Lab models. A
-printer set to *Automatic* shows the photo of its model, if there is one; choose *Illustration* to keep the drawing.
+printer set to *Automatic* shows the photo of its model, if there is one and you have not uploaded your own; choose
+*Illustration* to keep the drawing.
 Going back to 0.9.0-beta.3 is image-only (same schema). A device for which you chose one of the new photos then shows
 another matching photo or the illustration; set it to *Automatic* to clear that choice.
 
