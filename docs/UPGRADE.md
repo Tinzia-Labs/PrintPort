@@ -39,10 +39,23 @@ previous image still works.
 
 ## Version notes
 
-**Unreleased: the optional camera relay uses Alpine Linux 3.25.** This also moves its FFmpeg from 8.0 to 9.1. The
-go2rtc version and its checksum-verified download are unchanged. Releases up to 0.9.0-beta.4 use Alpine Linux 3.23.
+**0.9.0-beta.5: summary.** Upgrading from 0.9.0-beta.4 needs no action beyond the usual steps and changes no stored
+data. The database schema is the same, so going back to 0.9.0-beta.4 is image-only. Besides the two notes below:
 
-**Unreleased API availability note:** After Printport records an inventory startup
+- The Live page no longer draws the nozzle temperature and print progress on the printer photo. Both are still shown
+  beside it.
+- The Python packages are updated, among them cbor2 6, SQLAlchemy 2.1 and Uvicorn 0.58. The Printport Sign-in app is
+  built with Go 1.27.
+- `deploy/compose.yaml` pins a newer build of the same `postgres:16.16-trixie` image. An existing installation keeps
+  its own copy of that file. To update the bundled database too, copy the new `image:` line of the `db` service into
+  it, then run `docker compose pull db && docker compose up -d db`. Printport is briefly unavailable meanwhile.
+
+**0.9.0-beta.5: the optional camera relay uses Alpine Linux 3.25.** This also moves its FFmpeg from 8.0 to 9.1. The
+go2rtc version and its checksum-verified download are unchanged. Releases up to 0.9.0-beta.4 use Alpine Linux 3.23.
+If you use the relay, set `PRINTPORT_CAMERA_IMAGE` to the new version as well, then run
+`docker compose pull camera && docker compose up -d camera`.
+
+**0.9.0-beta.5: API availability after a failed start.** After Printport records an inventory startup
 failure, HTTP requests carrying an Authorization header to `/api/v1/...` or
 `/api/printport/v1/...` on the main listener return `503` with the fixed body
 `{"message":"Native inventory is unavailable"}`, regardless of token validity.
@@ -58,6 +71,12 @@ During an upgrade or restart, a transient `503` from inventory API probes is
 expected. Wait for `/readyz` to return `200` before considering the application
 ready. If it remains `503`, inspect the application logs, correct the startup
 failure, and restart successfully; rotating API tokens does not clear it.
+
+**0.9.0-beta.4: manufacturer photos.** Printport bundles product photos of more Creality and Bambu Lab models. A
+printer set to *Automatic* shows the photo of its model, if there is one and you have not uploaded your own; choose
+*Illustration* to keep the drawing.
+Going back to 0.9.0-beta.3 is image-only (same schema). A device for which you chose one of the new photos then shows
+another matching photo or the illustration; set it to *Automatic* to clear that choice.
 
 **0.9.0-beta.3: the Printers page uses the same pictures as Live.** The printer list, the printer page and each
 filament system show the picture chosen for that device, so a picture chosen on one page appears on every page. A

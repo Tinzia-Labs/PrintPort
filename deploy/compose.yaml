@@ -74,7 +74,7 @@ services:
   camera:
     profiles: [camera]
     # Printport camera relay: official go2rtc release binary + ffmpeg on a minimal Alpine (deploy/camera/Dockerfile).
-    image: ${PRINTPORT_CAMERA_IMAGE:-ghcr.io/tinzia-labs/printport-camera:0.9.0-beta.4}
+    image: ${PRINTPORT_CAMERA_IMAGE:-ghcr.io/tinzia-labs/printport-camera:0.9.0-beta.5}
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

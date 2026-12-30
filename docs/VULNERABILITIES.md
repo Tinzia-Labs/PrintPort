@@ -4,6 +4,9 @@ Scanner: Trivy 0.77.0 (vulnerability database of 2026-12-04), critical and high 
 `tools/public/vulnreport.py` from the release scans; every remaining finding is listed with its runtime
 applicability. Each release attaches its own full Trivy reports (all severities) and SBOMs.
 
+This page describes 0.9.0-beta.1. For the application and camera images of a later release, read the reports attached
+to that release. They do not cover the database image; scan the digest in `deploy/compose.yaml` for its current findings.
+
 ## Summary
 
 | Image | Critical | High | Notes |
